@@ -1,5 +1,10 @@
 // src/services/seguimientos.test.ts
-import { eliminarSeguimiento, listarSeguimientos, SEGUIMIENTOS_ENDPOINT } from './seguimientos';
+import {
+  crearSeguimiento,
+  eliminarSeguimiento,
+  listarSeguimientos,
+  SEGUIMIENTOS_ENDPOINT,
+} from './seguimientos';
 import { httpClient } from './httpClient';
 import type { Seguimiento } from '../types/domain';
 
@@ -9,6 +14,36 @@ const seguimientoMock: Seguimiento = {
   productoNombre: 'Café de especialidad',
   cafeteriaId: null,
 };
+
+describe('crearSeguimiento', () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+    jest.restoreAllMocks();
+  });
+
+  it('llama a POST /v1/catalog/seguimientos con la cafetería elegida', async () => {
+    const postSpy = jest.spyOn(httpClient, 'post').mockResolvedValue({ data: seguimientoMock });
+
+    const resultado = await crearSeguimiento('prod-1', 'cafe-1');
+
+    expect(postSpy).toHaveBeenCalledWith(SEGUIMIENTOS_ENDPOINT, {
+      productoId: 'prod-1',
+      cafeteriaId: 'cafe-1',
+    });
+    expect(resultado).toEqual(seguimientoMock);
+  });
+
+  it('envía cafeteriaId en null cuando el seguimiento es general', async () => {
+    const postSpy = jest.spyOn(httpClient, 'post').mockResolvedValue({ data: seguimientoMock });
+
+    await crearSeguimiento('prod-1');
+
+    expect(postSpy).toHaveBeenCalledWith(SEGUIMIENTOS_ENDPOINT, {
+      productoId: 'prod-1',
+      cafeteriaId: null,
+    });
+  });
+});
 
 describe('listarSeguimientos', () => {
   afterEach(() => {
