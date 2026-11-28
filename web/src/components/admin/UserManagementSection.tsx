@@ -6,10 +6,15 @@ import {
   type AdminUserPage,
   type AdminUserRole,
   type AdminUserState,
+  changeAdminUserAssignment,
   createPersonnel,
   createPersonnelIdempotencyKey,
+  deactivateAdminUser,
+  deleteAdminUser,
   formatAdminUserError,
   listAdminUsers,
+  reactivateAdminUser,
+  resendAdminUserInvitation,
   updateAdminUser,
 } from '../../services/adminUsers';
 import { type CafeteriaAdminItem, listAdminCafeterias } from '../../services/cafeteriaAdmin';
@@ -42,6 +47,7 @@ interface EditDraft {
 }
 
 type FieldErrors = Partial<Record<keyof PersonnelDraft | keyof EditDraft, string>>;
+type DestructiveAction = 'deactivate' | 'delete';
 
 const EMPTY_PERSONNEL_DRAFT: PersonnelDraft = {
   email: '',
@@ -116,6 +122,12 @@ export function UserManagementSection({
   const [editDraft, setEditDraft] = useState<EditDraft>({ nombre: '', apellido: '', telefono: '' });
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    kind: DestructiveAction;
+    user: AdminUser;
+  } | null>(null);
+  const [assigningUser, setAssigningUser] = useState<AdminUser | null>(null);
+  const [assignmentCafeteriaId, setAssignmentCafeteriaId] = useState('');
   const feedbackRef = useRef<HTMLDivElement>(null);
 
   const reload = useCallback(() => setReloadCount((count) => count + 1), []);
@@ -238,6 +250,86 @@ export function UserManagementSection({
       await updateAdminUser(editingUser.usuarioId, { ...editDraft, version: editingUser.version });
       setFeedback({ type: 'success', message: 'Los datos de la cuenta fueron actualizados.' });
       setEditingUser(null);
+      reload();
+    } catch (caught: unknown) {
+      setFeedback({ type: 'error', message: formatAdminUserError(caught) });
+      reload();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function runImmediateAction(user: AdminUser, action: 'invite' | 'reactivate') {
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      if (action === 'invite') await resendAdminUserInvitation(user.usuarioId);
+      else await reactivateAdminUser(user.usuarioId);
+      setFeedback({
+        type: 'success',
+        message:
+          action === 'invite'
+            ? `Se envió una nueva invitación a ${user.email}. La invitación anterior dejó de ser válida.`
+            : `La cuenta de ${user.nombre} fue reactivada. Ya puede volver a iniciar sesión.`,
+      });
+      reload();
+    } catch (caught: unknown) {
+      setFeedback({ type: 'error', message: formatAdminUserError(caught) });
+      reload();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function confirmDestructiveAction() {
+    if (!pendingAction) return;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      if (pendingAction.kind === 'deactivate') {
+        await deactivateAdminUser(pendingAction.user.usuarioId);
+      } else {
+        await deleteAdminUser(pendingAction.user.usuarioId);
+      }
+      setFeedback({
+        type: 'success',
+        message:
+          pendingAction.kind === 'deactivate'
+            ? `La cuenta de ${pendingAction.user.nombre} fue desactivada y sus sesiones fueron revocadas.`
+            : `La cuenta de ${pendingAction.user.nombre} fue dada de baja de forma irreversible.`,
+      });
+      setPendingAction(null);
+      reload();
+    } catch (caught: unknown) {
+      setFeedback({ type: 'error', message: formatAdminUserError(caught) });
+      reload();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function beginAssignment(user: AdminUser) {
+    setAssigningUser(user);
+    setAssignmentCafeteriaId(user.cafeteriaId ?? '');
+    setFeedback(null);
+  }
+
+  async function submitAssignment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!assigningUser || !assignmentCafeteriaId) return;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      await changeAdminUserAssignment(
+        assigningUser.usuarioId,
+        assignmentCafeteriaId,
+        assigningUser.version,
+      );
+      setFeedback({
+        type: 'success',
+        message: `Se actualizó la cafetería de ${assigningUser.nombre}. Sus sesiones anteriores fueron revocadas para aplicar el nuevo alcance.`,
+      });
+      setAssigningUser(null);
       reload();
     } catch (caught: unknown) {
       setFeedback({ type: 'error', message: formatAdminUserError(caught) });
@@ -405,6 +497,54 @@ export function UserManagementSection({
         </form>
       ) : null}
 
+      {assigningUser ? (
+        <form className="admin-panel-card admin-confirm-box" onSubmit={submitAssignment}>
+          <div>
+            <h3>Reasignar a {assigningUser.nombre} {assigningUser.apellido}</h3>
+            <p>
+              La reasignación revocará sus sesiones activas. La persona deberá iniciar sesión de nuevo
+              y solo tendrá acceso a la cafetería seleccionada.
+            </p>
+          </div>
+          <label>
+            Nueva cafetería
+            <select value={assignmentCafeteriaId} onChange={(event) => setAssignmentCafeteriaId(event.target.value)} required>
+              <option value="">Selecciona una cafetería</option>
+              {cafeterias.map((item) => (
+                <option key={item.cafeteriaId} value={item.cafeteriaId}>{item.nombre}</option>
+              ))}
+            </select>
+          </label>
+          <div className="admin-form-actions">
+            <button type="submit" className="btn-primary" disabled={submitting || !assignmentCafeteriaId}>
+              {submitting ? 'Reasignando…' : 'Confirmar reasignación'}
+            </button>
+            <button type="button" className="admin-btn-secondary" onClick={() => setAssigningUser(null)} disabled={submitting}>Cancelar</button>
+          </div>
+        </form>
+      ) : null}
+
+      {pendingAction ? (
+        <section className="admin-panel-card admin-confirm-box" role="alertdialog" aria-labelledby="admin-confirm-title">
+          <div>
+            <h3 id="admin-confirm-title">
+              {pendingAction.kind === 'deactivate' ? '¿Desactivar esta cuenta?' : '¿Dar de baja esta cuenta?'}
+            </h3>
+            <p>
+              {pendingAction.kind === 'deactivate'
+                ? `${pendingAction.user.nombre} perderá el acceso inmediatamente y todas sus sesiones activas serán revocadas. La cuenta podrá reactivarse más adelante.`
+                : `Esta acción es irreversible: se revocarán las sesiones y se eliminará la asignación de ${pendingAction.user.nombre}.`}
+            </p>
+          </div>
+          <div className="admin-form-actions">
+            <button type="button" className="admin-btn-danger" onClick={confirmDestructiveAction} disabled={submitting}>
+              {submitting ? 'Procesando…' : pendingAction.kind === 'deactivate' ? 'Sí, desactivar' : 'Sí, dar de baja'}
+            </button>
+            <button type="button" className="admin-btn-secondary" onClick={() => setPendingAction(null)} disabled={submitting}>Cancelar</button>
+          </div>
+        </section>
+      ) : null}
+
       <form className="admin-user-filters" onSubmit={submitFilters} role="search">
         <label>
           Buscar por nombre o correo
@@ -494,6 +634,30 @@ export function UserManagementSection({
                 <button type="button" className="admin-btn-secondary" onClick={() => beginEdit(user)}>
                   Editar datos
                 </button>
+                {user.estado === 'pendiente_activacion' ? (
+                  <button type="button" className="admin-btn-secondary" onClick={() => runImmediateAction(user, 'invite')} disabled={submitting}>
+                    Reenviar invitación
+                  </button>
+                ) : null}
+                {isSuperAdmin && ['CAJERO', 'ADMIN_CAFETERIA'].includes(user.rol) ? (
+                  <button type="button" className="admin-btn-secondary" onClick={() => beginAssignment(user)}>
+                    Cambiar cafetería
+                  </button>
+                ) : null}
+                {user.estado === 'inactiva' ? (
+                  <button type="button" className="admin-btn-secondary" onClick={() => runImmediateAction(user, 'reactivate')} disabled={submitting}>
+                    Reactivar
+                  </button>
+                ) : user.usuarioId !== currentUserId ? (
+                  <button type="button" className="admin-btn-danger" onClick={() => setPendingAction({ kind: 'deactivate', user })}>
+                    Desactivar
+                  </button>
+                ) : null}
+                {isSuperAdmin && user.usuarioId !== currentUserId ? (
+                  <button type="button" className="admin-btn-danger" onClick={() => setPendingAction({ kind: 'delete', user })}>
+                    Dar de baja
+                  </button>
+                ) : null}
               </div>
             </li>
           ))}
