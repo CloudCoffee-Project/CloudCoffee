@@ -13,6 +13,11 @@ import DetalleProductoScreen from '../app/(cliente)/producto/[id]';
 import { leerCampusSeleccionado, listarCategorias, obtenerProducto } from '../services/catalog';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ApiError } from '../services/httpClient';
+import {
+  crearSeguimiento,
+  eliminarSeguimiento,
+  listarSeguimientos,
+} from '../services/seguimientos';
 import { CarritoProvider, useCarrito } from '../context/CarritoContext';
 import { limpiarRouter, promesaPendiente, routerMock, textoDe } from '../test-utils';
 import type { Campus, Categoria, Oferta, Producto } from '../types/domain';
@@ -40,6 +45,12 @@ jest.mock('../services/catalog', () => ({
   obtenerProducto: jest.fn(),
 }));
 
+jest.mock('../services/seguimientos', () => ({
+  crearSeguimiento: jest.fn(),
+  eliminarSeguimiento: jest.fn(),
+  listarSeguimientos: jest.fn(),
+}));
+
 jest.mock(
   '@react-native-async-storage/async-storage',
   () => jest.requireActual('../test-utils').asyncStorageMock
@@ -57,6 +68,9 @@ const mockListarCategorias = listarCategorias as unknown as jest.Mock;
 const mockObtenerProducto = obtenerProducto as unknown as jest.Mock;
 const mockUseFocusEffect = useFocusEffect as unknown as jest.Mock;
 const mockParams = useLocalSearchParams as unknown as jest.Mock;
+const mockCrearSeguimiento = crearSeguimiento as unknown as jest.Mock;
+const mockEliminarSeguimiento = eliminarSeguimiento as unknown as jest.Mock;
+const mockListarSeguimientos = listarSeguimientos as unknown as jest.Mock;
 
 const campusMock: Campus = {
   id: 'campus-1',
@@ -136,11 +150,17 @@ beforeEach(() => {
   mockObtenerProducto.mockReset();
   mockUseFocusEffect.mockReset();
   mockParams.mockReset();
+  mockCrearSeguimiento.mockReset();
+  mockEliminarSeguimiento.mockReset();
+  mockListarSeguimientos.mockReset();
   limpiarRouter();
   mockParams.mockReturnValue({ id: 'prod-1' });
   mockLeerCampus.mockResolvedValue(campusMock);
   mockListarCategorias.mockResolvedValue(categoriasMock);
   mockObtenerProducto.mockResolvedValue(producto());
+  mockListarSeguimientos.mockResolvedValue([]);
+  mockCrearSeguimiento.mockResolvedValue(undefined);
+  mockEliminarSeguimiento.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
