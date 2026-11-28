@@ -2,8 +2,9 @@
 
 Versión **1.0.0**. [Decisión de arquitectura](decisiones/0002-administracion-cuatro-roles.md) ·
 [OpenAPI](administracion.openapi.json) · [Eventos](administracion.eventos.json).
-Define lo que implementarán las issues de administración de Sprint 3; no afirma que
-estas rutas existan hoy. Reutiliza `common-security`, Problem Details de
+Define el contrato compartido de las issues de administración de Sprint 3. Las rutas
+de campus, cafeterías, categorías y productos de Catalog ya están implementadas;
+las demás operaciones siguen el estado de sus issues (ver [Estado en Auth](#estado-en-auth-int2-121)). Reutiliza `common-security`, Problem Details de
 `common-errors` y las convenciones de paginación e idempotencia de
 [INT2-50](compra-pago-retiro.md), que no cambian.
 
@@ -72,7 +73,7 @@ Reglas comunes:
 | --- | --- | --- | --- | --- | --- |
 | Compras propias, pago | `/v1/compras/**` (existe, INT2-50) | 👤 | ❌ | ❌ | ❌ |
 | Pedidos y retiro | `/v1/orders/**` (existe, INT2-50) | 👤 lectura | 🏪 | ❌ | ❌ |
-| Ventas y resumen | `GET /v1/orders/ventas` y `/ventas/resumen` | ❌ | ❌ | 🏪 | ✅ |
+| Ventas, resumen y detalle | `GET /v1/orders/ventas`, `/ventas/resumen`, `/ventas/{ordenId}` | ❌ | ❌ | 🏪 | ✅ objetivo INT2-109 |
 | Comprobante interno de una orden | `GET /v1/orders/{ordenId}/comprobante` | 👤 | 🏪 | 🏪 | ✅ |
 | Historial de notificaciones | `GET /v1/notifications` (existe) | ❌ | ❌ | ❌ | ✅ |
 
@@ -138,6 +139,71 @@ Reglas de seguridad:
 * `SUPER_ADMIN` no puede desactivarse ni darse de baja a sí mismo
   (`409 OPERACION_SOBRE_SI_MISMO`). Dar de baja al último `SUPER_ADMIN` activo:
   `409 ULTIMO_SUPER_ADMIN`.
+
+### Estado en Auth (INT2-121)
+
+INT2-121 implementa en Auth las rutas de cuentas para `SUPER_ADMIN`: listar y ver, invitar
+personal (`CAJERO` o `ADMIN_CAFETERIA`), reenviar la invitación, editar contacto, reasignar,
+desactivar, reactivar y dar de baja, además de `POST /v1/auth/activacion` (pública en Gateway).
+Notification envía el correo de invitación. Detalles de la implementación:
+
+* **Actor verificado en cada solicitud:** además del rol del JWT, la cuenta `SUPER_ADMIN` debe
+  seguir activa en Auth. Si se desactiva, pierde la administración en la siguiente solicitud.
+* **Estado derivado:** `pendiente_activacion` es una cuenta activa con el correo sin verificar;
+  `inactiva`, `activo=false`. El personal invitado no puede usar el reenvío de verificación de
+  clientes: debe activar su cuenta con el token.
+* **Último `SUPER_ADMIN`:** desactivar o dar de baja bloquea a los `SUPER_ADMIN` activos antes de
+  decidir, así que dos administradores que se desactivan a la vez nunca dejan la plataforma sin uno.
+* **Eventos:** se publican después del commit. Si la invitación no llega al broker, la cuenta
+  queda `pendiente_activacion` y se usa «Reenviar invitación».
+* **Anonimización:** nombre `Usuario`, apellido `eliminado`, teléfono `000000` y el email descrito
+  abajo; se conserva el `usuarioId`.
+
+### Administración de cajeros por ADMIN_CAFETERIA (INT2-122)
+
+`ADMIN_CAFETERIA` usa las mismas rutas `/v1/auth/admin/**`, limitado a los `CAJERO` de su
+cafetería asignada:
+
+* **Cafetería persistida:** se lee de la asignación en Auth en cada solicitud, nunca del claim
+  `cafeteriaId` del JWT. Sin asignación: `403 ASIGNACION_NO_AUTORIZADA`; cuenta desactivada:
+  `403 ROL_NO_PERMITIDO`. Una reasignación cambia su alcance en la solicitud siguiente.
+* **Listado:** solo `CAJERO` de su cafetería. Un filtro `rol` distinto de `CAJERO` devuelve una
+  página vacía; otra cafetería en `cafeteriaId`, `403 ASIGNACION_NO_AUTORIZADA`.
+* **Cuentas fuera de alcance** (otra cafetería, otro rol o la propia): `404 USUARIO_NO_ENCONTRADO`
+  al consultar, editar o cambiar su estado, sin revelar si existen. Sobre su propia cuenta,
+  desactivar o dar de baja responde `409 OPERACION_SOBRE_SI_MISMO`.
+* **Alta:** solo `CAJERO` (otro rol: `403 ROL_NO_PERMITIDO`) y solo en su cafetería; omitirla o
+  enviar la propia es la misma solicitud para la idempotencia. Otra: `403 ASIGNACION_NO_AUTORIZADA`.
+  Reutiliza el ciclo de invitación, activación, validación con Catalog y unicidad por correo.
+* **Sin reasignar:** `PUT .../asignacion` responde `403 ROL_NO_PERMITIDO`.
+* Repetir la baja de un cajero ya anonimizado responde `404`: ya no pertenece a su cafetería.
+
+**Auditoría** (tabla `auditoria_cuentas` de Auth): cada cambio administrativo efectivo, de
+`SUPER_ADMIN` o `ADMIN_CAFETERIA`, registra actor, rol del actor, acción (`INVITAR`,
+`REENVIAR_INVITACION`, `EDITAR`, `REASIGNAR`, `DESACTIVAR`, `REACTIVAR`, `DAR_DE_BAJA`), cuenta
+afectada, cafetería cuando aplica y fecha, en la misma transacción del cambio. Las repeticiones sin
+cambios y los rechazos no se registran.
+
+### Estado de la baja de cuentas (INT2-129)
+
+INT2-129 implementa `POST /v1/auth/users/me/baja` y habilita la baja administrativa de cuentas
+`CLIENTE`, ambas con las reglas de la sección siguiente. Detalles de la implementación:
+
+* **Compras en curso (Order):** `GET /internal/servicios/compras/usuarios/{id}/en-curso` cuenta
+  las compras en `revision_requerida` o `pendiente_pago`, las que tienen órdenes `pagado`,
+  `listo_para_retiro` o `no_retirado_pendiente_revision`, y las que tienen un pago `pendiente` o
+  `requiere_conciliacion` (puede haber dinero del cliente por resolver). Entregadas, no retiradas
+  en firme y canceladas no impiden la baja.
+* **Política recuperable:** con compras en curso (`409 COMPRAS_EN_CURSO`) u Order sin responder
+  (`503 OPERACION_PENDIENTE`) no cambia nada: la sesión sigue y la persona reintenta más tarde.
+* **Idempotencia y fallo parcial:** repetir la baja de una cuenta ya anonimizada responde `204`
+  sin exigir la contraseña y vuelve a publicar `auth.usuario.anonimizado.v1`. Si el broker falló
+  la primera vez, el reintento recupera el evento; sus consumidores son idempotentes.
+* **Consumidores del evento:** Notification borra los dispositivos de la cuenta y reemplaza
+  email, nombre, apellido y teléfono por `[ELIMINADO]` en su historial. Catalog da de baja lógica
+  todos sus seguimientos de productos (cola `catalog.cuentas-anonimizadas`, con DLQ).
+* **Riesgo aceptado:** el access token ya emitido sigue vigente hasta expirar (15 minutos por
+  defecto), igual que al cambiar la contraseña. Login y refresh quedan bloqueados de inmediato.
 
 ## Baja propia, anonimización y conservación
 
@@ -209,17 +275,36 @@ Efectos comunes:
 
 ## Ventas y comprobante interno
 
-**Ventas** (`ADMIN_CAFETERIA` de su cafetería y `SUPER_ADMIN`):
+**Ventas (INT2-125).** `ADMIN_CAFETERIA` consulta la cafetería que Auth le tiene
+asignada al momento de la solicitud. Un `cafeteriaId` explícito debe coincidir con
+esa asignación. Otra cafetería, una asignación revocada o Auth caído devuelven
+`403 ASIGNACION_NO_AUTORIZADA`. Las respuestas de ventas llevan
+`Cache-Control: no-store`.
 
-* Cuentan las órdenes de compras con pago aprobado: estados `pagado`,
-  `listo_para_retiro`, `entregado`, `no_retirado_pendiente_revision` y
-  `no_retirado_final`.
-* Filtros `desde` y `hasta` (fechas inclusivas en `America/Santiago`, por defecto
-  los últimos 30 días, máximo 92 días) y `estado`. `SUPER_ADMIN` también filtra por
-  `cafeteriaId` y `campusId`. Si `ADMIN_CAFETERIA` pide otra cafetería: `403`.
-* Cada venta incluye código, cafetería, campus, estado, monto, cantidad de ítems y
-  fechas de pago y entrega. **No incluye datos personales del comprador.**
-* `/ventas/resumen` entrega totales del periodo, por estado y por cafetería.
+* `GET /v1/orders/ventas` lista órdenes pagadas, con paginación y orden fijo por
+  `pagadoAt DESC, ordenId DESC`. Cada venta incluye código, snapshots de
+  cafetería y campus, estado, monto CLP, cantidad de líneas de ítems y fechas de
+  pago y entrega. En órdenes antiguas el campus puede ser `null` si no se conserva
+  el plan de creación.
+* `GET /v1/orders/ventas/resumen` usa los mismos filtros y calcula los totales del
+  periodo completo, por estado y por cafetería. Una consulta vacía devuelve
+  `ordenes: 0`, `montoTotal: 0` y desgloses vacíos.
+* `GET /v1/orders/ventas/{ordenId}` devuelve `venta` y los `items` históricos con
+  sus cantidades, precios y subtotales. Una orden ajena, inexistente o sin venta
+  devuelve `404 ORDEN_NO_ENCONTRADA`. Las tres rutas omiten datos del comprador.
+* `desde` y `hasta` filtran por fecha de aprobación del pago en
+  `America/Santiago`. Ambos días son inclusivos, desde el comienzo de `desde`
+  hasta el comienzo del día siguiente a `hasta`, exclusivo. `hasta` toma hoy
+  por defecto y `desde` toma 29 días antes de `hasta`. El rango máximo es de 92
+  días inclusivos.
+* El filtro opcional `estado` admite `pagado`, `listo_para_retiro`, `entregado`,
+  `no_retirado_pendiente_revision` y `no_retirado_final`. Una orden no retirada
+  sigue contando si su pago se aprobó. Las órdenes canceladas, impagas o en
+  revisión se excluyen. Cada orden contribuye una vez con su monto persistido a
+  su propia cafetería, incluso si la compra abarca varias cafeterías.
+
+El contrato objetivo INT2-109 contempla ventas globales de `SUPER_ADMIN` con
+filtros por cafetería y campus.
 
 **Comprobante interno** (`GET /v1/orders/{ordenId}/comprobante`):
 
@@ -280,7 +365,7 @@ Flyway nueva, sin editar las existentes:
 
 | Servicio | Cambio |
 | --- | --- |
-| Auth | Tipo de token `ACTIVACION_CUENTA`; columna `version` en `usuarios` |
+| Auth | Tipo de token `ACTIVACION_CUENTA`; columna `version` en `usuarios`; tabla `auditoria_cuentas` (INT2-122) |
 | Catalog | `campus.activo`; `cafeteria.activa` y `baja_at`; `category.activa`; `offer.activa` y `baja_at`; `version` en campus, cafetería, categoría y producto (la oferta ya la tiene); tabla `ajustes_stock` |
 | Order | Snapshot `campus_id` y `pagado_at` en `ordenes`, para filtrar ventas sin consultar a Catalog |
 

@@ -1,5 +1,6 @@
 package cl.cloudcoffee.catalog_service.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -7,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -42,5 +44,21 @@ public interface ProductFollowRepository extends JpaRepository<ProductFollow, UU
     """)
     Page<ProductFollow> findActivosDe(@Param("userId") UUID userId, Pageable pageable);
 
+    @Query("""
+        SELECT DISTINCT f.userId FROM ProductFollow f
+        WHERE f.product.id = :productId
+          AND f.deletedAt IS NULL
+          AND (f.cafeteriaKey = :generalKey OR f.cafeteriaKey = :cafeteriaKey)
+    """)
+    List<UUID> findActiveRecipientIdsForRestockedOffer(
+            @Param("productId") UUID productId,
+            @Param("cafeteriaKey") UUID cafeteriaKey,
+            @Param("generalKey") UUID generalKey);
+
     Optional<ProductFollow> findByIdAndUserId(UUID id, UUID userId);
+
+    /** INT2-129: baja lógica de todos los seguimientos activos de una cuenta dada de baja. */
+    @Modifying
+    @Query("UPDATE ProductFollow f SET f.deletedAt = :ahora WHERE f.userId = :userId AND f.deletedAt IS NULL")
+    int retirarTodosDe(@Param("userId") UUID userId, @Param("ahora") java.time.Instant ahora);
 }
