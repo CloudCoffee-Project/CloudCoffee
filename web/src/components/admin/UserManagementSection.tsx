@@ -525,7 +525,7 @@ export function UserManagementSection({
       ) : null}
 
       {pendingAction ? (
-        <section className="admin-panel-card admin-confirm-box" role="alertdialog" aria-labelledby="admin-confirm-title">
+        <section className="admin-panel-card admin-confirm-box" role="region" aria-labelledby="admin-confirm-title">
           <div>
             <h3 id="admin-confirm-title">
               {pendingAction.kind === 'deactivate' ? '¿Desactivar esta cuenta?' : '¿Dar de baja esta cuenta?'}
