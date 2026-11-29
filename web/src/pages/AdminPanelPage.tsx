@@ -4,6 +4,7 @@ import {
   SuperAdminCafeteriasSection,
 } from '../components/admin/CafeteriaManagementSections';
 import { SuperAdminCatalogSection } from '../components/admin/CatalogManagementSection';
+import { UserManagementSection } from '../components/admin/UserManagementSection';
 import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router';
 import { ErrorState } from '../components/common/ErrorState';
@@ -217,6 +218,13 @@ export function AdminPanelPage({ panelRole, section }: AdminPanelPageProps) {
           <AdminCafeteriaOperationalSection cafeteriaId={context.cafeteriaId} />
         ) : panelRole === 'ADMIN_CAFETERIA' && section === 'ventas' && context.cafeteriaId ? (
           <CafeteriaSalesSection />
+        ) : (panelRole === 'SUPER_ADMIN' && section === 'usuarios') ||
+          (panelRole === 'ADMIN_CAFETERIA' && section === 'personal') ? (
+          <UserManagementSection
+            panelRole={panelRole}
+            currentUserId={userId}
+            cafeteriaId={context.cafeteriaId}
+          />
         ) : (
           <section className="admin-panel-notice" aria-labelledby="admin-section-heading">
             <h2 id="admin-section-heading">{activeItem.label}</h2>
