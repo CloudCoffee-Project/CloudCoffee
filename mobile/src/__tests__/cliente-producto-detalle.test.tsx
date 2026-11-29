@@ -170,7 +170,7 @@ beforeEach(() => {
   mockListarCategorias.mockResolvedValue(categoriasMock);
   mockObtenerProducto.mockResolvedValue(producto());
   mockListarSeguimientos.mockResolvedValue([]);
-  mockCrearSeguimiento.mockResolvedValue(undefined);
+  mockCrearSeguimiento.mockResolvedValue(seguimiento());
   mockEliminarSeguimiento.mockResolvedValue(undefined);
 });
 
