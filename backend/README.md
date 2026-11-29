@@ -577,7 +577,7 @@ consultar una credencial vigente.
 
 Configurar `ORDER_PICKUP_ENCRYPTION_KEY` con 32 bytes en Base64, generados por
 ejemplo con `openssl rand -base64 32`. Debe conservarse entre reinicios y ser
-la misma en todas las instancias de Order. La migración V11 guarda el hash del
+la misma en todas las instancias de Order. La migración V13 guarda el hash del
 código y su representación cifrada con AES-256-GCM, junto al cajero y fecha de
 preparación. El código solo se devuelve en la consulta privada de QR.
 Sin una clave válida, la preparación responde `503` y revierte la operación.
