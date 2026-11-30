@@ -410,7 +410,11 @@ de negocio. Guardar evento/outbox en la misma transacción del estado (INT2-64).
 Publicar con confirmación del broker; ante caída/reinicio repetir el mismo evento.
 Consumidores deduplican por `(consumidor, eventId)` en la transacción de su efecto.
 Entrega al menos una vez; no se presupone orden global ni entrega exactamente una vez.
-Reintentos agotados usan DLQ existente; falla de correo nunca revierte una compra.
+Reintentos agotados del listener usan la DLQ RabbitMQ existente. Notification
+desacopla el envío SMTP en un outbox idempotente por evento/canal; los fallos de
+correo se reintentan y terminan en su DLQ durable sin reencolar otros canales ni
+revertir una compra. El correo se obtiene de Auth a partir del `clienteId`
+autorizado, no de una dirección incluida en el evento.
 
 Ejemplo de pago rechazado y stock liberado en
 [compra-pago-retiro.eventos.json](compra-pago-retiro.eventos.json).
