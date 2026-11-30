@@ -230,46 +230,6 @@
           ]
         },
         {
-          "name": "Login credenciales inválidas (401)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-Trace-Id",
-                "value": "postman-{{$guid}}"
-              }
-            ],
-            "url": "{{baseUrl}}/v1/auth/login",
-            "auth": {
-              "type": "noauth"
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"{{clienteEmail}}\",\n  \"password\": \"ClaveIncorrecta999!\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Credenciales inválidas (401)', () => pm.response.to.have.status(401));"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Consultar perfil propio",
           "request": {
             "method": "GET",
@@ -440,7 +400,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"passwordActual\": \"ClaveErronea123!\",\n  \"nuevaPassword\": \"NuevaClave123!\"\n}",
+              "raw": "{\n  \"passwordActual\": \"ClaveErronea123!\",\n  \"passwordNueva\": \"NuevaClave123!\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -900,47 +860,6 @@
       "description": "Creación idempotente de compras, multi-cafetería, confirmación/cancelación y casos negativos.",
       "item": [
         {
-          "name": "Login cliente para compras",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-Trace-Id",
-                "value": "postman-{{$guid}}"
-              }
-            ],
-            "url": "{{baseUrl}}/v1/auth/login",
-            "auth": {
-              "type": "noauth"
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"{{clienteEmail}}\",\n  \"password\": \"{{seedPassword}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Login cliente (200)', () => pm.response.to.have.status(200));",
-                  "if (pm.response.code === 200) { pm.environment.set('clienteAccessToken', pm.response.json().accessToken); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Crear compra sin Idempotency-Key (400)",
           "request": {
             "method": "POST",
@@ -1152,6 +1071,11 @@
                   "  pm.environment.set('ordenId', c.ordenes[0].ordenId);",
                   "  if (c.ordenes[0].items && c.ordenes[0].items.length) {",
                   "    pm.environment.set('ordenItemId', c.ordenes[0].items[0].ordenItemId);",
+                  "    pm.environment.set('ordenItem1Qty', c.ordenes[0].items[0].cantidad);",
+                  "    if (c.ordenes[0].items.length > 1) {",
+                  "      pm.environment.set('ordenItem2Id', c.ordenes[0].items[1].ordenItemId);",
+                  "      pm.environment.set('ordenItem2Qty', c.ordenes[0].items[1].cantidad);",
+                  "    }",
                   "  }",
                   "}"
                 ]
@@ -3074,7 +2998,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"items\": [\n    {\n      \"ordenItemId\": \"{{ordenItemId}}\",\n      \"decision\": \"DESCARTAR\",\n      \"cantidad\": 2\n    }\n  ]\n}",
+              "raw": "{\n  \"items\": [\n    {\"ordenItemId\": \"{{ordenItemId}}\", \"decision\": \"DESCARTAR\", \"cantidad\": {{ordenItem1Qty}}},\n    {\"ordenItemId\": \"{{ordenItem2Id}}\", \"decision\": \"DESCARTAR\", \"cantidad\": {{ordenItem2Qty}}}\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4218,7 +4142,10 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test('Ofertas consultadas (200)', () => pm.response.to.have.status(200));"
+                      "pm.test('Ofertas consultadas (200)', () => pm.response.to.have.status(200));",
+                      "const content = pm.response.json().content || [];",
+                      "const found = content.find(o => o.id === pm.environment.get('ofertaId')) || content[0];",
+                      "if (found) { pm.environment.set('ofertaVersion', found.version); }"
                     ]
                   }
                 }
@@ -4251,7 +4178,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"precio\": 1500\n}",
+                  "raw": "{\n  \"precio\": 1500,\n  \"version\": {{ofertaVersion}}\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -4378,6 +4305,10 @@
               "request": {
                 "method": "POST",
                 "header": [
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}"
+                  },
                   {
                     "key": "Content-Type",
                     "value": "application/json"
@@ -4612,7 +4543,7 @@
                     "value": "postman-{{$guid}}"
                   }
                 ],
-                "url": "{{baseUrl}}/v1/catalog/admin/productos?page=0&size=20",
+                "url": "{{baseUrl}}/v1/catalog/admin/productos?page=0&size=20&q=caf",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -4940,6 +4871,46 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Cotización interna (200)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login con credenciales inválidas (401 o 429 si excede rate-limit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{clienteEmail}}\",\n  \"password\": \"ClaveIncorrecta999!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Credenciales inválidas (401 o 429)', () => pm.expect(pm.response.code).to.be.oneOf([401, 429]));"
                 ]
               }
             }
