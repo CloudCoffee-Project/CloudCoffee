@@ -10,6 +10,7 @@ export type AdminSectionKey =
   | 'ofertas'
   | 'inventario'
   | 'ventas'
+  | 'no-retirados'
   | 'cafeterias'
   | 'usuarios'
   | 'catalogo';
@@ -74,6 +75,13 @@ export const ADMIN_CAFETERIA_NAV_ITEMS: AdminNavItem[] = [
     path: '/admin/ventas',
     description: 'Revisa el resumen e historial de órdenes pagadas y entregadas de tu cafetería.',
     operationalActionLabel: 'Consultar ventas de la cafetería',
+  },
+  {
+    key: 'no-retirados',
+    label: 'Pedidos No Retirados',
+    path: '/admin/no-retirados',
+    description: 'Revisa órdenes vencidas pendientes y resuelve el reingreso al stock o descarte por ítem.',
+    operationalActionLabel: 'Revisar pedidos no retirados',
   },
 ];
 

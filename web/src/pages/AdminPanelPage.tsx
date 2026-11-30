@@ -1,4 +1,5 @@
 import { InventoryPage } from './InventoryPage';
+import { UnclaimedOrdersReviewPage } from './UnclaimedOrdersReviewPage';
 import { CafeteriaSalesSection } from '../components/admin/CafeteriaSalesSection';
 import {
   AdminCafeteriaOperationalSection,
@@ -224,6 +225,8 @@ export function AdminPanelPage({ panelRole, section }: AdminPanelPageProps) {
           <OffersManagementSection cafeteriaId={context.cafeteriaId} />
         ) : panelRole === 'ADMIN_CAFETERIA' && section === 'ventas' && context.cafeteriaId ? (
           <CafeteriaSalesSection />
+        ) : panelRole === 'ADMIN_CAFETERIA' && section === 'no-retirados' && context.cafeteriaId ? (
+          <UnclaimedOrdersReviewPage />
         ) : (panelRole === 'SUPER_ADMIN' && section === 'usuarios') ||
           (panelRole === 'ADMIN_CAFETERIA' && section === 'personal') ? (
           <UserManagementSection
