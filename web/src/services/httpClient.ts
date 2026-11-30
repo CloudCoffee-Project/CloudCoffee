@@ -228,9 +228,9 @@ export function createHttpClient(
     }
 
     // Este 401 es una validación del formulario, también si llega tras renovar el JWT.
-    if (response.status === 401 && url.pathname === '/v1/auth/users/me/password') {
+    if (response.status === 401 && (url.pathname === '/v1/auth/users/me/password' || url.pathname === '/v1/auth/users/me/baja')) {
       const error = await responseError(response.clone());
-      if (error.type === '/problems/contrasena-actual-incorrecta') throw error;
+      if (error.type === '/problems/contrasena-actual-incorrecta' || error.code === 'CONTRASENA_INCORRECTA') throw error;
     }
     return response;
   }

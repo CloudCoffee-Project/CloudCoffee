@@ -68,6 +68,13 @@ type PurchaseAction = 'confirmar' | 'cancelar' | 'pagar-sandbox';
 const pendingCreationKey = 'checkout:pending-creation';
 const savedPurchaseKey = 'checkout:last-purchase';
 
+export function clearCheckoutData(): void {
+  for (let i = sessionStorage.length - 1; i >= 0; i--) {
+    const key = sessionStorage.key(i);
+    if (key?.startsWith('checkout:')) sessionStorage.removeItem(key);
+  }
+}
+
 export function newIdempotencyKey(): string {
   return globalThis.crypto.randomUUID();
 }

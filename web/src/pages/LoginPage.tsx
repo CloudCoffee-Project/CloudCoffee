@@ -92,6 +92,11 @@ export function LoginPage() {
     <AuthShell>
       <h2 style={{ marginBottom: '1.5rem', textAlign: 'left' }}>Iniciar Sesión</h2>
 
+      {location.state?.accountDeleted === true && (
+        <p className="profile-message profile-message--success" role="status">
+          Tu cuenta fue eliminada. Ya no puedes iniciar sesión con ella.
+        </p>
+      )}
       {location.state?.passwordChanged === true && (
         <p className="profile-message profile-message--success" role="status">
           Tu contraseña fue actualizada. Inicia sesión con tu nueva contraseña.
