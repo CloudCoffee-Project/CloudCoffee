@@ -14,6 +14,9 @@ spring:
       idle-timeout: 10000
 # El job de pagos cambiaría datos de otras pruebas; ResultadoPagoIntegrationTests lo activa e invoca a mano.
 cloudcoffee:
+  retiro:
+    # Los tests de vencimiento lo activan e invocan manualmente con un reloj controlado.
+    expiration-enabled: false
   idempotencia:
     enabled: false
   creation:

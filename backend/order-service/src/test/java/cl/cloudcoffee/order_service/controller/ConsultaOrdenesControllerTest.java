@@ -170,6 +170,39 @@ class ConsultaOrdenesControllerTest extends JwtTestSupport {
     }
 
     @Test
+    void listaNoRetiradosPendientesSoloDeLaCafeteriaAsignadaYPermiteFiltrarPorCodigo() throws Exception {
+        Compra compra = compra(FECHA);
+        Orden centralNoRetirada = compra.getOrdenes().getFirst();
+        Orden norteNoRetirada = compra.getOrdenes().getLast();
+        jdbc.update("""
+                UPDATE ordenes SET estado='NO_RETIRADO_PENDIENTE_REVISION', retiro_hasta=?, version=version+1
+                WHERE id IN (?, ?)
+                """, cl.cloudcoffee.order_service.persistence.JdbcInstants.utc(FECHA),
+                centralNoRetirada.getId(), norteNoRetirada.getId());
+
+        consultar("/orders?estado=no_retirado_pendiente_revision")
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].ordenId").value(centralNoRetirada.getId().toString()))
+                .andExpect(jsonPath("$.content[0].estado").value("no_retirado_pendiente_revision"))
+                .andExpect(jsonPath("$.content[0].items.length()").value(2));
+
+        consultar("/orders?estado=no_retirado_pendiente_revision&codigoOrden="
+                + centralNoRetirada.getCodigoOrden())
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        consultar("/orders?estado=no_retirado_pendiente_revision&codigoOrden="
+                + norteNoRetirada.getCodigoOrden())
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content").isEmpty());
+
+        mvc.perform(get("/orders").param("estado", "no_retirado_pendiente_revision")
+                .header("Authorization", bearer(otroCajero, "CAJERO", central)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].ordenId").value(norteNoRetirada.getId().toString()));
+    }
+
+    @Test
     void sinPedidosDevuelvePaginaVaciaConPredeterminados() throws Exception {
         consultar("/orders").andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isEmpty())

@@ -854,7 +854,7 @@
           "Órdenes y retiro"
         ],
         "summary": "Listar pedidos de la cafetería asignada",
-        "description": "Solo CAJERO con asignación persistida en Auth, consultada en cada solicitud. 403 si no tiene asignación o no se puede verificar. Orden creadoAt DESC e ID DESC como desempate. No admite cafeteriaId del frontend ni autoriza con claims de cafetería. Búsqueda exacta por codigoOrden, combinable con estado; un código ajeno o inexistente devuelve una página vacía. Lectura sin cambios de estado ni validación de retiro.",
+        "description": "Solo CAJERO con asignación persistida en Auth, consultada en cada solicitud. 403 si no tiene asignación o no se puede verificar. Orden creadoAt DESC e ID DESC como desempate. No admite cafeteriaId del frontend ni autoriza con claims de cafetería. Búsqueda exacta por codigoOrden, combinable con estado; estado=no_retirado_pendiente_revision lista los retiros vencidos de la cafetería asignada. Un código ajeno o inexistente devuelve una página vacía. Lectura sin cambios de estado ni validación de retiro.",
         "x-roles": [
           "CAJERO"
         ],
@@ -949,6 +949,7 @@
             "name": "estado",
             "in": "query",
             "required": false,
+            "description": "Estado en snake_case. Usar no_retirado_pendiente_revision para las órdenes cuyo retiroHasta ya venció y esperan revisión.",
             "schema": {
               "$ref": "#/components/schemas/EstadoOrden"
             }

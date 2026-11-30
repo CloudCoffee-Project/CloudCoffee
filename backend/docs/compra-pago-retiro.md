@@ -188,6 +188,7 @@ solo consulta. Las respuestas con datos de compra, pago y QR usan `Cache-Control
 | `POST /v1/compras/{compraId}/pago` | Propietario CLIENTE | `201 Pago` con `{escenario: aprobar\|rechazar\|pendiente}`. |
 | `GET /v1/compras/{compraId}/pago` | Propietario CLIENTE | `200 Pago`; `404` si aún no se inició. |
 | `GET /v1/orders?page=0&size=20&estado=listo_para_retiro` | CAJERO asignado | `200 PaginaOrdenes`, solo cafetería asignada; filtro de estado opcional. |
+| `GET /v1/orders?estado=no_retirado_pendiente_revision` | CAJERO asignado | `200 PaginaOrdenes`, solo vencidas pendientes de revisión de su cafetería. |
 | `GET /v1/orders?codigoOrden=CC-000001` | CAJERO asignado | `200 PaginaOrdenes`, búsqueda exacta por código legible en su cafetería; código ajeno o inexistente devuelve página vacía. |
 | `GET /v1/orders/{ordenId}` | Propietario CLIENTE o CAJERO asignado | `200 Orden`. |
 | `POST /v1/orders/{ordenId}/listo` | CAJERO asignado | `200 Orden`, habilita retiro. Sin cuerpo. |
@@ -200,6 +201,12 @@ Páginas: `page >= 0`, `1 <= size <= 100`, predeterminado 20. Forma:
 rango devuelve contenido vacío; sin resultados `totalPages: 0`, `first/last: true`.
 Compras y órdenes se ordenan por `creadoAt DESC, id DESC`.
 No hay parámetro público `clienteId` ni `cafeteriaId` para ampliar acceso.
+
+Al alcanzar `retiroHasta`, inclusive, un worker recuperable cambia órdenes `pagado`
+o `listo_para_retiro` a `no_retirado_pendiente_revision`. La transición compite
+atómicamente con entregar, invalida el QR y publica
+`order.orden.estado-cambiado.v1` mediante el outbox. No reingresa stock; la decisión
+posterior por ítem corresponde al flujo de revisión de no retirados.
 
 Compatibilidad de lectura: las compras anteriores a V4 y los seeds mínimos de
 pagos no guardaron órdenes ni ítems. Se devuelven con `ordenes: []`, conservando
