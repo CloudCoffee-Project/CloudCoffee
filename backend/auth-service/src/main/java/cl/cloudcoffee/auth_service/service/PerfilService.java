@@ -57,10 +57,18 @@ public class PerfilService {
     }
 
     private Usuario buscarUsuario(String idUsuario) {
-        return usuarioRepository.findById(java.util.UUID.fromString(idUsuario))
+        Usuario usuario = usuarioRepository.findById(java.util.UUID.fromString(idUsuario))
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND,
                         URI.create("/problems/usuario-no-encontrado"), "Usuario no encontrado",
                         "No existe una cuenta asociada al usuario autenticado."));
+        // INT2-59: el access token sigue vigente hasta expirar (15 min) aunque la cuenta se desactive o se dé
+        // de baja. El perfil propio se rechaza de inmediato: una cuenta anonimizada no debe volver a recibir
+        // datos personales ni cambiar su contraseña.
+        if (!usuario.isActivo() || usuario.isEliminado()) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, URI.create("/problems/cuenta-inactiva"),
+                    "Cuenta inactiva", "La cuenta está desactivada o fue dada de baja.", "CUENTA_INACTIVA");
+        }
+        return usuario;
     }
 
     private PerfilResponse mapToResponse(Usuario usuario) {
