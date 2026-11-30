@@ -292,6 +292,34 @@ class DevCatalogSeedIntegrationTests extends JwtTestSupport {
         assertThat(stock(oferta)).isEqualTo(40);
     }
 
+    @Test
+    void ultimaUnidadProductoRetiradoOfertaInactivaYSeguimientosQuedanSembrados() {
+        assertThat(stock(UUID.fromString("55555555-5555-4555-8555-555555555515"))).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT status FROM product WHERE id = ?", String.class,
+                UUID.fromString("33333333-3333-4333-8333-33333333333f"))).isEqualTo("INACTIVE");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT administrative_active FROM offer WHERE id = ?", Boolean.class,
+                UUID.fromString("55555555-5555-4555-8555-555555555516"))).isFalse();
+        int seededFollows = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM product_follow
+                WHERE id IN (
+                    '99999999-9999-4999-8999-999999999901',
+                    '99999999-9999-4999-8999-999999999902',
+                    '99999999-9999-4999-8999-999999999903',
+                    '99999999-9999-4999-8999-999999999904'
+                )
+                """, Integer.class);
+        assertThat(seededFollows).isEqualTo(4);
+        int totalFollowsAntes = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM product_follow", Integer.class);
+
+        new ResourceDatabasePopulator(new ClassPathResource(SEED)).execute(dataSource);
+
+        assertThat(stock(UUID.fromString("55555555-5555-4555-8555-555555555515"))).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM product_follow", Integer.class))
+                .isEqualTo(totalFollowsAntes);
+    }
+
     private int stock(UUID oferta) {
         return jdbcTemplate.queryForObject("SELECT stock FROM offer WHERE id = ?", Integer.class, oferta);
     }

@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { PickupValidationPanel } from '../components/cashier/PickupValidationPanel';
 import { useAuth } from '../hooks/useAuth';
 import { ApiRequestError } from '../services/httpClient';
 import {
@@ -32,7 +33,7 @@ const STREAM_STATE_LABELS: Record<StreamConnectionState, string> = {
 };
 
 export function CashierOrdersPage() {
-  const { cafeteriaId } = useAuth();
+  const { userId, cafeteriaId } = useAuth();
   const [estadoFilter, setEstadoFilter] = useState<string>('');
   const [codigoInput, setCodigoInput] = useState<string>('');
   const [appliedCodigo, setAppliedCodigo] = useState<string>('');
@@ -40,6 +41,7 @@ export function CashierOrdersPage() {
   const [reloadToken, setReloadToken] = useState<number>(0);
   const [streamState, setStreamState] = useState<StreamConnectionState>('disconnected');
   const [lastSyncMessage, setLastSyncMessage] = useState<string | null>(null);
+  const [accessRevoked, setAccessRevoked] = useState<boolean>(false);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   const estadoFilterRef = useRef(estadoFilter);
@@ -57,6 +59,7 @@ export function CashierOrdersPage() {
 
   useEffect(() => {
     if (!cafeteriaId) {
+      setAccessRevoked(false);
       setState({
         status: 'error',
         message: 'Tu sesión de cajero no tiene una cafetería asignada.',
@@ -78,12 +81,18 @@ export function CashierOrdersPage() {
     )
       .then((pageData) => {
         if (!controller.signal.aborted) {
+          setAccessRevoked(false);
           setState({ status: 'success', pageData });
         }
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) {
           return;
+        }
+        if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) {
+          setAccessRevoked(true);
+        } else {
+          setAccessRevoked(false);
         }
         const message =
           error instanceof ApiRequestError
@@ -235,6 +244,8 @@ export function CashierOrdersPage() {
         </div>
 
         <div className="cashier-orders-status-bar">
+          <Link className="cashier-sync-button" to="/cajero/validar-retiro">Validar QR / código</Link>
+          <Link className="cashier-sync-button" to="/cajero/no-retirados">Pedidos no retirados</Link>
           <Link className="cashier-sync-button" to="/cajero/inventario">Inventario y stock</Link>
           <span
             className={`cashier-stream-pill cashier-stream-pill--${streamState}`}
@@ -257,6 +268,14 @@ export function CashierOrdersPage() {
         <output className="cashier-sync-banner" aria-live="polite">
           {lastSyncMessage}
         </output>
+      )}
+
+      {cafeteriaId && !accessRevoked && (
+        <PickupValidationPanel
+          key={`${userId ?? ''}:${cafeteriaId}`}
+          cafeteriaId={cafeteriaId}
+          headingLevel="h2"
+        />
       )}
 
       <section className="cashier-filters-card" aria-label="Filtros de pedidos">
@@ -368,6 +387,17 @@ export function CashierOrdersPage() {
                     {formatCurrency(order.montoTotal, order.moneda)}
                   </strong>
                 </div>
+
+                {order.estado === 'no_retirado_pendiente_revision' && (
+                  <div className="cashier-order-card__actions">
+                    <Link
+                      className="cashier-btn-primary cashier-order-review-link"
+                      to={`/cajero/no-retirados?ordenId=${encodeURIComponent(order.ordenId)}&codigo=${encodeURIComponent(order.codigoOrden)}`}
+                    >
+                      Revisar ítems no retirados
+                    </Link>
+                  </div>
+                )}
               </article>
             ))}
           </section>

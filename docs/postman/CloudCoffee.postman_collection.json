@@ -1,0 +1,4922 @@
+{
+  "info": {
+    "_postman_id": "ec7827c6-e24c-43c3-a214-9103e73c3fc7",
+    "name": "CloudCoffee - APIs Finales (INT2-37)",
+    "description": "Colección reproducible de las APIs finales de CloudCoffee (Sprint 3). Ejecutar en orden con el environment 'CloudCoffee local'.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Entorno y Salud",
+      "description": "Verificación inicial del API Gateway.",
+      "item": [
+        {
+          "name": "Health check API Gateway",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/actuator/health",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Gateway UP (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Autenticación y Perfil",
+      "description": "Flujo completo de registro, verificación, login, perfil, recuperación/cambio de contraseña, refresh, logout y baja.",
+      "item": [
+        {
+          "name": "Registrar cliente nuevo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{registroEmail}}\",\n  \"password\": \"{{registroPassword}}\",\n  \"nombre\": \"Cliente\",\n  \"apellido\": \"Postman\",\n  \"telefono\": \"+56 9 1234 5678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Crea una cuenta CLIENTE nueva. El token de verificación llega a Mailpit."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = 'cliente.' + Date.now() + '@cloudcoffee.local';",
+                  "pm.environment.set('registroEmail', email);",
+                  "const pwd = pm.environment.get('seedPassword') || 'DemoTemporal123!';",
+                  "pm.environment.set('registroPassword', pwd);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registro creado (201)', () => pm.response.to.have.status(201));",
+                  "pm.test('Content-Type JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "if (pm.response.code === 201) { pm.environment.set('userId', pm.response.json().id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reenviar verificación",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/verificacion/reenviar",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{registroEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Reenvío aceptado (202)', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificar correo (token inválido -> 400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/verificacion",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"token-invalido-000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Token inválido rechazado (400)', () => pm.response.to.have.status(400));",
+                  "pm.test('Problem JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login cliente seed (captura JWT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{clienteEmail}}\",\n  \"password\": \"{{seedPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login correcto (200)', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.refreshToken).to.be.a('string').and.not.empty;",
+                  "  pm.environment.set('accessToken', b.accessToken);",
+                  "  pm.environment.set('refreshToken', b.refreshToken);",
+                  "  pm.environment.set('clienteAccessToken', b.accessToken);",
+                  "  pm.environment.set('clienteRefreshToken', b.refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar perfil propio",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/users/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Perfil obtenido (200)', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.email).to.eql(pm.environment.get('clienteEmail'));",
+                  "  pm.environment.set('userId', b.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar perfil sin autenticación (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/users/me",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Requiere autenticación (401)', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar perfil con token inválido (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer token.invalido.jwt"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/users/me",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Token inválido rechazado (401)', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar perfil propio",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/users/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Camila\",\n  \"apellido\": \"Compradora\",\n  \"telefono\": \"+56 9 8765 4321\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Perfil actualizado (200)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambiar contraseña con clave actual errónea (401)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/users/me/password",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"passwordActual\": \"ClaveErronea123!\",\n  \"passwordNueva\": \"NuevaClave123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Contraseña actual incorrecta (401)', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solicitar recuperación de contraseña",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/password/recovery",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{registroEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Recuperación aceptada (202)', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restablecer contraseña (token inválido -> 400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/password/reset",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"token-reset-invalido\",\n  \"nuevaPassword\": \"NuevaClave123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Token de reset inválido (400)', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refrescar sesión (rotación de tokens)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/refresh",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{clienteRefreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Refresh exitoso (200)', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const b = pm.response.json();",
+                  "  pm.environment.set('accessToken', b.accessToken);",
+                  "  pm.environment.set('refreshToken', b.refreshToken);",
+                  "  pm.environment.set('clienteAccessToken', b.accessToken);",
+                  "  pm.environment.set('clienteRefreshToken', b.refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dar de baja cuenta propia con clave errónea (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/users/me/baja",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"passwordActual\": \"ClaveIncorrecta999!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Valida rechazo sin desactivar la cuenta seed principal."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Clave incorrecta en baja (401)', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout sesión actual (ejecutar al finalizar flujo de cliente si se desea revocar)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/logout",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{clienteRefreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Revoca el refresh token actual. Si se ejecuta antes de otras carpetas, volver a ejecutar Login."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Logout (204)', () => pm.response.to.have.status(204));",
+                  "if (pm.response.code === 204) { pm.environment.unset('clienteRefreshToken'); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Catálogo Público",
+      "description": "Consultas públicas de campus, categorías, cafeterías, productos y ofertas.",
+      "item": [
+        {
+          "name": "Listar campus y cafeterías",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/catalog/campus",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Campus obtenidos (200)', () => pm.response.to.have.status(200));",
+                  "const arr = pm.response.json();",
+                  "pm.test('Lista no vacía', () => pm.expect(arr).to.be.an('array').and.not.empty);",
+                  "if (arr.length) { pm.environment.set('campusId', arr[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar categorías",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/catalog/categorias",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Categorías obtenidas (200)', () => pm.response.to.have.status(200));",
+                  "const arr = pm.response.json();",
+                  "if (arr.length) { pm.environment.set('categoryId', arr[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buscar y paginar productos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/catalog/productos?campusId={{campusId}}&page=0&size=20&sort=name,asc",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Productos obtenidos (200)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Tiene content', () => pm.expect(body.content).to.be.an('array').and.not.empty);",
+                  "if (body.content && body.content.length) { pm.environment.set('productId', body.content[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar detalle de producto",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/catalog/productos/{{productId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Detalle obtenido (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Coincide productId', () => pm.expect(pm.response.json().id).to.eql(pm.environment.get('productId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Comparar ofertas del producto en campus",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/catalog/productos/{{productId}}/ofertas?campusId={{campusId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ofertas obtenidas (200)', () => pm.response.to.have.status(200));",
+                  "const offers = pm.response.json();",
+                  "pm.test('No incluye cafetería cerrada', () => {",
+                  "  const closed = offers.filter(o => o.cafeteriaId === pm.environment.get('cafeteriaCerradaId'));",
+                  "  pm.expect(closed).to.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Producto con UUID inválido (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/catalog/productos/no-es-uuid",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('UUID inválido (400)', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Producto inexistente (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/catalog/productos/00000000-0000-4000-8000-000000000999",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No encontrado (404)', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Compra y Revisión",
+      "description": "Creación idempotente de compras, multi-cafetería, confirmación/cancelación y casos negativos.",
+      "item": [
+        {
+          "name": "Crear compra sin Idempotency-Key (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ofertaId\": \"{{ofertaId}}\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Requiere Idempotency-Key (400)', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear compra con cuerpo inválido (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ofertaId\": \"{{ofertaId}}\",\n      \"cantidad\": 0\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cantidad inválida (400)', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear compra con oferta de cafetería cerrada (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ofertaId\": \"{{ofertaCerradaId}}\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cafetería cerrada rechazada (409)', () => pm.response.to.have.status(409));",
+                  "pm.test('Código OFERTA_NO_DISPONIBLE', () => pm.expect(pm.response.json().code).to.eql('OFERTA_NO_DISPONIBLE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear compra con Idempotency-Key estable",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{compraIdempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ofertaId\": \"{{ofertaId}}\",\n      \"cantidad\": 2\n    },\n    {\n      \"ofertaId\": \"{{ofertaSecundariaId}}\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const uuid = pm.variables.replaceIn('{{$guid}}');",
+                  "pm.environment.set('compraIdempotencyKey', uuid);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compra creada (201)', () => pm.response.to.have.status(201));",
+                  "const c = pm.response.json();",
+                  "pm.environment.set('compraId', c.compraId);",
+                  "if (c.ordenes && c.ordenes.length) {",
+                  "  pm.environment.set('ordenId', c.ordenes[0].ordenId);",
+                  "  if (c.ordenes[0].items && c.ordenes[0].items.length) {",
+                  "    pm.environment.set('ordenItemId', c.ordenes[0].items[0].ordenItemId);",
+                  "    pm.environment.set('ordenItem1Qty', c.ordenes[0].items[0].cantidad);",
+                  "    if (c.ordenes[0].items.length > 1) {",
+                  "      pm.environment.set('ordenItem2Id', c.ordenes[0].items[1].ordenItemId);",
+                  "      pm.environment.set('ordenItem2Qty', c.ordenes[0].items[1].cantidad);",
+                  "    }",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repetir creación con misma Idempotency-Key (replay sin duplicar)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{compraIdempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ofertaId\": \"{{ofertaId}}\",\n      \"cantidad\": 2\n    },\n    {\n      \"ofertaId\": \"{{ofertaSecundariaId}}\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Replay devuelve 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Header Idempotency-Replayed', () => pm.expect(pm.response.headers.get('Idempotency-Replayed')).to.eql('true'));",
+                  "pm.test('Mismo compraId', () => pm.expect(pm.response.json().compraId).to.eql(pm.environment.get('compraId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Misma Idempotency-Key con cuerpo distinto (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{compraIdempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ofertaId\": \"{{ofertaId}}\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Conflicto de idempotencia (409)', () => pm.response.to.have.status(409));",
+                  "pm.test('Código IDEMPOTENCY_CONFLICT', () => pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_CONFLICT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar historial de compras",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras?page=0&size=20",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Historial obtenido (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Tiene content', () => pm.expect(pm.response.json().content).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar detalle de compra",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Detalle de compra (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado pendiente_pago', () => pm.expect(pm.response.json().estado).to.eql('pendiente_pago'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar detalle de orden",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Detalle de orden (200)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear compra multi-cafetería (Central + Biblioteca)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ofertaId\": \"{{ofertaId}}\",\n      \"cantidad\": 1\n    },\n    {\n      \"ofertaId\": \"{{ofertaBibliotecaId}}\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compra multi-cafetería creada (201)', () => pm.response.to.have.status(201));",
+                  "const c = pm.response.json();",
+                  "pm.test('Genera 2 órdenes', () => pm.expect(c.ordenes.length).to.eql(2));",
+                  "pm.environment.set('compraMultiId', c.compraId);",
+                  "pm.environment.set('ordenPendienteId', c.ordenes[0].ordenId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelar una orden de compra multi-cafetería",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenPendienteId}}/cancelar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Orden cancelada (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado cancelado', () => pm.expect(pm.response.json().estado).to.eql('cancelado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelar compra multi-cafetería completa",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraMultiId}}/cancelar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compra cancelada (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado cancelado', () => pm.expect(pm.response.json().estado).to.eql('cancelado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear compra en revisión por falta de stock (oferta agotada)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ofertaId\": \"{{ofertaAgotadaId}}\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compra en revisión creada (201)', () => pm.response.to.have.status(201));",
+                  "const c = pm.response.json();",
+                  "pm.test('Estado revision_requerida', () => pm.expect(c.estado).to.eql('revision_requerida'));",
+                  "pm.environment.set('compraPendienteId', c.compraId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Intentar confirmar compra aún sin stock (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraPendienteId}}/confirmar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sin stock para confirmar (409)', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelar compra en revisión",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraPendienteId}}/cancelar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compra en revisión cancelada (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado cancelado', () => pm.expect(pm.response.json().estado).to.eql('cancelado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar compra ajena (seed otro usuario -> 404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/77777777-7777-4777-8777-777777777703",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compra ajena oculta con 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Pago Simulado (Order)",
+      "description": "Flujo final de pago simulado en Order: aprobar, rechazar, pendiente, idempotencia y casos negativos.",
+      "item": [
+        {
+          "name": "Iniciar pago con escenario inválido (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraId}}/pago",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"escenario\": \"invalido\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Escenario inválido (400)', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Iniciar pago sin Idempotency-Key (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraId}}/pago",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"escenario\": \"aprobar\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Falta Idempotency-Key (400)', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar pago aún no iniciado (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraId}}/pago",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pago no iniciado (404)', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Iniciar pago escenario APROBAR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{pagoIdempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraId}}/pago",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"escenario\": \"aprobar\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('pagoIdempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pago aprobado (201)', () => pm.response.to.have.status(201));",
+                  "const p = pm.response.json();",
+                  "pm.test('Estado aprobado', () => pm.expect(p.estado).to.eql('aprobado'));",
+                  "pm.test('Simulado true', () => pm.expect(p.simulado).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repetir pago con misma Idempotency-Key (replay)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{pagoIdempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraId}}/pago",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"escenario\": \"aprobar\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Replay devuelve 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Idempotency-Replayed true', () => pm.expect(pm.response.headers.get('Idempotency-Replayed')).to.eql('true'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Iniciar segundo pago con nueva clave (409 PAGO_YA_INICIADO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraId}}/pago",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"escenario\": \"aprobar\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pago duplicado rechazado (409)', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar resultado del pago aprobado",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraId}}/pago",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pago consultado (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado aprobado', () => pm.expect(pm.response.json().estado).to.eql('aprobado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear compra para escenario RECHAZAR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ofertaId\": \"{{ofertaId}}\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compra creada (201)', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('compraRechazadaId', pm.response.json().compraId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Iniciar pago escenario RECHAZAR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraRechazadaId}}/pago",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"escenario\": \"rechazar\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pago rechazado registrado (201)', () => pm.response.to.have.status(201));",
+                  "pm.test('Estado rechazado', () => pm.expect(pm.response.json().estado).to.eql('rechazado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear compra para escenario PENDIENTE",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ofertaId\": \"{{ofertaId}}\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compra creada (201)', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('compraPagoPendienteId', pm.response.json().compraId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Iniciar pago escenario PENDIENTE",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/{{compraPagoPendienteId}}/pago",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"escenario\": \"pendiente\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pago pendiente registrado (201)', () => pm.response.to.have.status(201));",
+                  "pm.test('Estado pendiente', () => pm.expect(pm.response.json().estado).to.eql('pendiente'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Iniciar pago en compra ajena (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras/77777777-7777-4777-8777-777777777703/pago",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"escenario\": \"aprobar\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compra ajena (404)', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Preparación, QR y Entrega",
+      "description": "Flujo del cajero y comprador: marcar listo, emitir QR, validar código y entrega única.",
+      "item": [
+        {
+          "name": "Login cajero Cafetería Central",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{cajeroCentralEmail}}\",\n  \"password\": \"{{seedPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login cajero (200)', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) { pm.environment.set('cajeroAccessToken', pm.response.json().accessToken); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login cajero otra cafetería (Patio Norte)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{cajeroPatioEmail}}\",\n  \"password\": \"{{seedPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login otro cajero (200)', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) { pm.environment.set('cajeroOtraCafeteriaAccessToken', pm.response.json().accessToken); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar órdenes de mi cafetería",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders?page=0&size=20&estado=pagado",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Órdenes listadas (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Tiene content', () => pm.expect(pm.response.json().content).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cliente intenta marcar orden como lista (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/listo",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cliente no autorizado (403)', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cajero de otra cafetería intenta marcar lista (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/listo",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroOtraCafeteriaAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cafetería ajena oculta (404)', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marcar orden como lista para retiro",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/listo",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Orden lista (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado listo_para_retiro', () => pm.expect(pm.response.json().estado).to.eql('listo_para_retiro'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Obtener QR de retiro como cliente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/qr",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('QR obtenido (200)', () => pm.response.to.have.status(200));",
+                  "const q = pm.response.json();",
+                  "pm.expect(q.codigo).to.be.a('string').and.not.empty;",
+                  "pm.environment.set('qrCodigo', q.codigo);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validar QR inválido (400 QR_INVALIDO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/validar-retiro",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"codigo-invalido-000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('QR inválido (400)', () => pm.response.to.have.status(400));",
+                  "pm.test('Código QR_INVALIDO', () => pm.expect(pm.response.json().code).to.eql('QR_INVALIDO'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validar QR válido antes de entregar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/validar-retiro",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"{{qrCodigo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('QR válido (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Orden coincide', () => pm.expect(pm.response.json().orden.ordenId).to.eql(pm.environment.get('ordenId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Entregar orden con Idempotency-Key estable",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{entregaIdempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/entregar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"{{qrCodigo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('entregaIdempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Entrega registrada (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado entregado', () => pm.expect(pm.response.json().estado).to.eql('entregado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repetir entrega con misma Idempotency-Key (replay sin efecto doble)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{entregaIdempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/entregar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"{{qrCodigo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Replay devuelve 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Idempotency-Replayed true', () => pm.expect(pm.response.headers.get('Idempotency-Replayed')).to.eql('true'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repetir entrega con nueva Idempotency-Key (409 QR_UTILIZADO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/entregar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"{{qrCodigo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('QR ya utilizado (409)', () => pm.response.to.have.status(409));",
+                  "pm.test('Código QR_UTILIZADO', () => pm.expect(pm.response.json().code).to.eql('QR_UTILIZADO'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Comprobantes (Boleta PDF)",
+      "description": "Descarga de comprobante PDF de orden pagada y validaciones de acceso/estado.",
+      "item": [
+        {
+          "name": "Descargar comprobante PDF de orden pagada",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/boleta",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Boleta PDF generada (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Content-Type PDF', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf'));",
+                  "pm.test('Cabecera PDF válida', () => pm.expect(pm.response.text().startsWith('%PDF-')).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Descargar comprobante con rol CAJERO (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/boleta",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rol cajero rechazado (403)', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Descargar comprobante de orden inexistente o ajena (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/00000000-0000-4000-8000-000000000999/boleta",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Orden no encontrada (404)', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear compra pendiente para probar boleta no disponible",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/compras",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ofertaId\": \"{{ofertaId}}\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compra creada (201)', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('ordenPendienteId', pm.response.json().ordenes[0].ordenId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Intentar descargar boleta de orden no pagada (409)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenPendienteId}}/boleta",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Orden aún no permite boleta (409)', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Pedidos No Retirados (INT2-127)",
+      "description": "Listado de órdenes no_retirado_pendiente_revision, validaciones y resolución por ítem/cantidad (REINGRESAR / DESCARTAR).",
+      "item": [
+        {
+          "name": "Listar órdenes no retiradas pendientes de revisión",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders?estado=no_retirado_pendiente_revision&page=0&size=20",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Listado consultado (200)', () => pm.response.to.have.status(200));",
+                  "const content = pm.response.json().content || [];",
+                  "if (content.length > 0) {",
+                  "  pm.environment.set('noRetiradoOrdenId', content[0].ordenId);",
+                  "  if (content[0].items && content[0].items.length > 0) {",
+                  "    pm.environment.set('noRetiradoItemId', content[0].items[0].ordenItemId);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revisar no retirado en orden entregada / estado incompatible (409 ESTADO_INVALIDO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/no-retirado/revisar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\"ordenItemId\": \"{{ordenItemId}}\", \"decision\": \"DESCARTAR\", \"cantidad\": {{ordenItem1Qty}}},\n    {\"ordenItemId\": \"{{ordenItem2Id}}\", \"decision\": \"DESCARTAR\", \"cantidad\": {{ordenItem2Qty}}}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estado incompatible rechazado (409)', () => pm.response.to.have.status(409));",
+                  "pm.test('Código ESTADO_INVALIDO', () => pm.expect(pm.response.json().code).to.eql('ESTADO_INVALIDO'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revisar no retirado con cantidad negativa (400 CANTIDAD_INVALIDA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/no-retirado/revisar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ordenItemId\": \"{{ordenItemId}}\",\n      \"decision\": \"REINGRESAR\",\n      \"cantidad\": -1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Nota: si no hay orden vencida en BD aún, se valida contra ordenId o noRetiradoOrdenId."
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cantidad negativa rechazada (400)', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revisar no retirado con rol CLIENTE no autorizado (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/no-retirado/revisar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ordenItemId\": \"{{ordenItemId}}\",\n      \"decision\": \"DESCARTAR\",\n      \"cantidad\": 2\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rol cliente rechazado (403)', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revisar no retirado de cafetería ajena (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{ordenId}}/no-retirado/revisar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroOtraCafeteriaAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ordenItemId\": \"{{ordenItemId}}\",\n      \"decision\": \"DESCARTAR\",\n      \"cantidad\": 2\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cafetería ajena oculta (404)', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resolver orden no retirada (decisión mixta cuando existe noRetiradoOrdenId)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{noRetiradoIdempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{noRetiradoOrdenId}}/no-retirado/revisar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ordenItemId\": \"{{noRetiradoItemId}}\",\n      \"decision\": \"REINGRESAR\",\n      \"cantidad\": 1\n    },\n    {\n      \"ordenItemId\": \"{{noRetiradoItemId}}\",\n      \"decision\": \"DESCARTAR\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Se ejecuta automáticamente si el entorno tiene una orden en no_retirado_pendiente_revision."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('noRetiradoOrdenId')) {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.environment.set('noRetiradoIdempotencyKey', pm.variables.replaceIn('{{$guid}}'));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Revisión completada (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado final no_retirado_final', () => pm.expect(pm.response.json().orden.estado).to.eql('no_retirado_final'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repetir revisión no retirada con misma Idempotency-Key (replay)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{noRetiradoIdempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{noRetiradoOrdenId}}/no-retirado/revisar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"ordenItemId\": \"{{noRetiradoItemId}}\",\n      \"decision\": \"REINGRESAR\",\n      \"cantidad\": 1\n    },\n    {\n      \"ordenItemId\": \"{{noRetiradoItemId}}\",\n      \"decision\": \"DESCARTAR\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('noRetiradoOrdenId')) { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Replay devuelve 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Idempotency-Replayed true', () => pm.expect(pm.response.headers.get('Idempotency-Replayed')).to.eql('true'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Notificaciones y Seguimientos",
+      "description": "Tokens de dispositivo propios y seguimientos de productos por usuario.",
+      "item": [
+        {
+          "name": "Registrar device token propio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/notifications/device-token",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"fcm-demo-token-{{$guid}}\",\n  \"plataforma\": \"android\",\n  \"tipoToken\": \"FCM\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Device token registrado (204)', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar device token con plataforma inválida (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/notifications/device-token",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"fcm-demo-token\",\n  \"plataforma\": \"windows\",\n  \"tipoToken\": \"FCM\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Plataforma inválida (400)', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar device token propio",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/notifications/device-token",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"fcm-demo-token-dummy\",\n  \"plataforma\": \"android\",\n  \"tipoToken\": \"FCM\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Device token eliminado (204)', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear seguimiento de producto propio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/catalog/seguimientos",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productoId\": \"{{productId}}\",\n  \"cafeteriaId\": \"{{cafeteriaId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Seguimiento creado o existente (200/201)', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "pm.environment.set('seguimientoId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar seguimientos propios",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/catalog/seguimientos?page=0&size=20",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Seguimientos listados (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Es un arreglo', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cajero intenta crear seguimiento (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/catalog/seguimientos",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cajeroAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productoId\": \"{{productId}}\",\n  \"cafeteriaId\": \"{{cafeteriaId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cajero rechazado (403)', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar seguimiento inexistente o ajeno (404)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/catalog/seguimientos/00000000-0000-4000-8000-000000000999",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Seguimiento ajeno/inexistente (404)', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar seguimiento propio",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/catalog/seguimientos/{{seguimientoId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clienteAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Seguimiento eliminado (204)', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Administración por Rol",
+      "description": "Carpetas separadas por rol (Cliente, Cajero, Admin de Cafetería y Superadmin) con casos permitidos y denegados.",
+      "item": [
+        {
+          "name": "9.1 Cliente (límites de acceso)",
+          "item": [
+            {
+              "name": "Cliente intenta listar órdenes de cafetería (403)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/orders",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clienteAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Denegado a cliente (403)', () => pm.response.to.have.status(403));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cliente intenta consultar ventas (403)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/orders/ventas",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clienteAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Denegado a cliente (403)', () => pm.response.to.have.status(403));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cliente intenta listar usuarios admin (403)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/admin/usuarios",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clienteAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Denegado a cliente (403)', () => pm.response.to.have.status(403));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cliente intenta administrar productos (403)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/admin/productos",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clienteAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Denegado a cliente (403)', () => pm.response.to.have.status(403));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "9.2 Cajero",
+          "item": [
+            {
+              "name": "Cajero consulta ofertas/inventario de su cafetería",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/cafeterias/{{cafeteriaId}}/ofertas?page=0&size=20",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{cajeroAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Inventario consultado (200)', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cajero ajusta stock con Idempotency-Key estable",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{ajusteStockIdempotencyKey}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/cafeterias/{{cafeteriaId}}/ofertas/{{ofertaId}}/ajustes-stock",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{cajeroAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cantidad\": 5,\n  \"motivo\": \"REPOSICION\",\n  \"nota\": \"Reposición desde Postman\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('ajusteStockIdempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Stock ajustado (201)', () => pm.response.to.have.status(201));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Repetir ajuste de stock con misma Idempotency-Key (replay)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{ajusteStockIdempotencyKey}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/cafeterias/{{cafeteriaId}}/ofertas/{{ofertaId}}/ajustes-stock",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{cajeroAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cantidad\": 5,\n  \"motivo\": \"REPOSICION\",\n  \"nota\": \"Reposición desde Postman\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Replay ajuste (201/200)', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "pm.test('Idempotency-Replayed true', () => pm.expect(pm.response.headers.get('Idempotency-Replayed')).to.eql('true'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cajero intenta ajustar stock de otra cafetería (403)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/cafeterias/{{cafeteriaPatioId}}/ofertas/{{ofertaId}}/ajustes-stock",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{cajeroAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cantidad\": 1,\n  \"motivo\": \"REPOSICION\",\n  \"nota\": \"Intento ajeno\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Cafetería ajena denegada (403)', () => pm.response.to.have.status(403));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cajero intenta consultar ventas (403)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/orders/ventas",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{cajeroAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Ventas denegadas a cajero (403)', () => pm.response.to.have.status(403));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "9.3 Administrador de Cafetería",
+          "item": [
+            {
+              "name": "Login ADMIN_CAFETERIA Central",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/login",
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{adminCentralEmail}}\",\n  \"password\": \"{{seedPassword}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Login admin cafetería (200)', () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) { pm.environment.set('adminCafeteriaAccessToken', pm.response.json().accessToken); }"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Admin cafetería lista productos activos para ofertar",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/cafeterias/{{cafeteriaId}}/productos-activos",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminCafeteriaAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Productos activos (200)', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Admin cafetería consulta ofertas de su cafetería",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/cafeterias/{{cafeteriaId}}/ofertas?page=0&size=20",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminCafeteriaAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Ofertas consultadas (200)', () => pm.response.to.have.status(200));",
+                      "const content = pm.response.json().content || [];",
+                      "const found = content.find(o => o.id === pm.environment.get('ofertaId')) || content[0];",
+                      "if (found) { pm.environment.set('ofertaVersion', found.version); }"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Admin cafetería edita precio de oferta existente",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/cafeterias/{{cafeteriaId}}/ofertas/{{ofertaId}}",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminCafeteriaAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"precio\": 1500,\n  \"version\": {{ofertaVersion}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Oferta actualizada (200)', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Admin cafetería consulta ventas de su cafetería",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/orders/ventas?page=0&size=20",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminCafeteriaAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Ventas listadas (200)', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Admin cafetería consulta resumen de ventas",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/orders/ventas/resumen",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminCafeteriaAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Resumen de ventas (200)', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Admin cafetería lista cajeros de su cafetería",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/admin/usuarios?page=0&size=20",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminCafeteriaAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Cajeros listados (200)', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Admin cafetería intenta crear otro ADMIN_CAFETERIA (403)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/admin/personal",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminCafeteriaAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"admin.no.permitido@cloudcoffee.local\",\n  \"nombre\": \"No\",\n  \"apellido\": \"Permitido\",\n  \"telefono\": \"+56912345678\",\n  \"rol\": \"ADMIN_CAFETERIA\",\n  \"cafeteriaId\": \"{{cafeteriaId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('No puede invitar ADMIN_CAFETERIA (403)', () => pm.response.to.have.status(403));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Admin cafetería intenta administrar catálogo maestro (403)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/admin/productos",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminCafeteriaAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Catálogo maestro denegado (403)', () => pm.response.to.have.status(403));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "9.4 Superadministrador",
+          "item": [
+            {
+              "name": "Login SUPER_ADMIN",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/login",
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{superAdminEmail}}\",\n  \"password\": \"{{seedPassword}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Login superadmin (200)', () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) { pm.environment.set('superAdminAccessToken', pm.response.json().accessToken); }"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Superadmin lista campus",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/admin/campus?page=0&size=20",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{superAdminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Campus listados (200)', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Superadmin lista cafeterías",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/admin/cafeterias?page=0&size=20",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{superAdminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Cafeterías listadas (200)', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Superadmin lista categorías",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/admin/categorias?page=0&size=20",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{superAdminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Categorías listadas (200)', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Superadmin lista productos maestros",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/catalog/admin/productos?page=0&size=20&q=caf",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{superAdminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Productos listados (200)', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Superadmin lista todos los usuarios",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/admin/usuarios?page=0&size=20",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{superAdminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Usuarios listados (200)', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Superadmin consulta historial global de notificaciones",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/notifications?page=0&size=20",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{superAdminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Notificaciones listadas (200)', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Superadmin intenta crear compra (403)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Trace-Id",
+                    "value": "postman-{{$guid}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/compras",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{superAdminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"items\": [\n    {\n      \"ofertaId\": \"{{ofertaId}}\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Superadmin no compra (403)', () => pm.response.to.have.status(403));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10. Endpoints Internos (Solo Servicio a Servicio)",
+      "description": "Rutas /internal/servicios/** NO expuestas por API Gateway. Exigen X-Internal-Service-Token y rechazan tráfico público (401/403).",
+      "item": [
+        {
+          "name": "Auth interno sin token (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{authDirectUrl}}/internal/servicios/asignaciones/66666666-6666-4666-8666-666666666602",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sin credencial interna (401)', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Auth interno con JWT de usuario en vez de token interno (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{authDirectUrl}}/internal/servicios/asignaciones/66666666-6666-4666-8666-666666666602",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{superAdminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('JWT de usuario rechazado en ruta interna (403)', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Catalog reingreso interno sin token (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{catalogDirectUrl}}/internal/servicios/catalogo/reingresos",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"00000000-0000-4000-8000-000000000001\",\n  \"offerId\": \"{{ofertaId}}\",\n  \"actorId\": \"66666666-6666-4666-8666-666666666602\",\n  \"idempotencyKey\": \"{{$guid}}\",\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sin credencial interna (401)', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Order compras en curso sin token (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{orderDirectUrl}}/internal/servicios/compras/usuarios/66666666-6666-4666-8666-666666666601/en-curso",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sin credencial interna (401)', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Catalog cotización interna con X-Internal-Service-Token (opcional si se configura)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Service-Token",
+                "value": "{{internalServiceToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{catalogDirectUrl}}/internal/servicios/catalogo/cotizaciones",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  \"{{ofertaId}}\"\n]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Solo se ejecuta si el desarrollador configura internalServiceToken en su environment local."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('internalServiceToken')) { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cotización interna (200)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login con credenciales inválidas (401 o 429 si excede rate-limit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "postman-{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{clienteEmail}}\",\n  \"password\": \"ClaveIncorrecta999!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Credenciales inválidas (401 o 429)', () => pm.expect(pm.response.code).to.be.oneOf([401, 429]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

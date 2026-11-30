@@ -6,6 +6,7 @@ import './OrdersPage.css';
 import { useAuth } from '../hooks/useAuth';
 import { PaymentCheckout } from '../components/PaymentCheckout';
 import { ReceiptDownload } from '../components/ReceiptDownload';
+import { PickupCode } from '../components/PickupCode';
 import { canDownloadReceipt } from '../services/receipts';
 import { ApiRequestError } from '../services/httpClient';
 import { cancelPurchase, clearPurchaseActionKey, confirmPurchase, connectPurchaseRealtimeStream,
@@ -98,6 +99,7 @@ function PurchaseDetail({ compraId }: { compraId: string }) {
             </li>)}</ul> : <p>El detalle de productos no está disponible.</p>}
             <div className="order-total"><span>Total de la orden</span><strong>{purchaseMoney(selectedOrder.montoTotal)}</strong></div>
             {selectedOrder.retiroHasta && <p className="order-pickup">Plazo de retiro: {purchaseDate(selectedOrder.retiroHasta)}</p>}
+            <PickupCode key={selectedOrder.ordenId} order={selectedOrder} onStale={() => refresh.current()} />
             {canDownloadReceipt(purchase, selectedOrder) && <div className="order-receipt"><p>Comprobante de tu pedido</p><ReceiptDownload orderId={selectedOrder.ordenId} /></div>}
           </article>}
           <section className="purchase-summary" aria-label="Resumen de la compra">

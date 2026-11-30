@@ -12,8 +12,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { agregarNotificacion } from '../services/historialNotificaciones';
 import { notificacionDeEventoStock, transicionDeStock } from '../services/notificacionesStock';
-import { parsearEventoStock } from '../services/parsearEventoStock';
 import { subscribeToTopic, topicCafeteriaStock } from '../services/websocket';
+import type { StockCafeteriaEvento } from '../types/domain';
 import type { NotificacionRecibida } from './useNotificacionesPush';
 
 export function useNotificacionesStock(
@@ -30,21 +30,24 @@ export function useNotificacionesStock(
     }
 
     const unsubscribe = subscribeToTopic(topicCafeteriaStock(cafeteriaId), (message) => {
-      const evento = parsearEventoStock(message.body);
-      if (!evento) {
-        // Mensaje malformado: se ignora y se espera el siguiente evento.
-        return;
+      try {
+        const evento = JSON.parse(message.body) as StockCafeteriaEvento;
+        const payload = evento?.payload;
+        if (typeof payload?.ofertaId !== 'string' || typeof payload.stockActual !== 'number') {
+          return;
+        }
+        const anterior = previosRef.current[payload.ofertaId] ?? null;
+        const tipo = transicionDeStock(anterior, payload.stockActual);
+        previosRef.current[payload.ofertaId] = payload.stockActual;
+        if (!tipo) {
+          return;
+        }
+        const entrada = notificacionDeEventoStock(payload, tipo);
+        void agregarNotificacion(entrada);
+        setUltimaNotificacion({ titulo: entrada.titulo, cuerpo: entrada.cuerpo, url: entrada.url });
+      } catch {
+        // Mensaje malformado o sin envelope: se ignora y se espera el siguiente.
       }
-
-      const anterior = previosRef.current[evento.ofertaId] ?? null;
-      const tipo = transicionDeStock(anterior, evento.stockActual);
-      previosRef.current[evento.ofertaId] = evento.stockActual;
-      if (!tipo) {
-        return;
-      }
-      const entrada = notificacionDeEventoStock(evento, tipo);
-      void agregarNotificacion(entrada);
-      setUltimaNotificacion({ titulo: entrada.titulo, cuerpo: entrada.cuerpo, url: entrada.url });
     });
 
     return unsubscribe;

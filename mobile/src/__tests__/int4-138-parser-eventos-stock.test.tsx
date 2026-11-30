@@ -3,10 +3,11 @@
 // INT4-138 · Parser de eventos de stock del topic
 // /topic/cafeteria/{cafeteriaId}/stock.
 //
-// El parser acepta el payload plano de `main` (StockCafeteriaEvento) y el
-// envelope CloudCoffeeEvent de INT4-137. Estas pruebas cubren ambos formatos,
-// la clasificación agotado/disponible, la línea base del primer evento y que
-// un mensaje malformado no rompe la pantalla.
+// Tras fusionar INT4-137 los hooks consumen el envelope CloudCoffeeEvent
+// (eventId/eventType/payload); el payload plano de main ya no alimenta la
+// pantalla. Estas pruebas cubren el formato vigente, la clasificación
+// agotado/disponible, la línea base del primer evento y que un mensaje
+// malformado no rompe la pantalla.
 
 import { act, create } from 'react-test-renderer';
 import type { ReactTestRenderer } from 'react-test-renderer';
@@ -97,14 +98,18 @@ function mensajeCrudo(body: string): IMessage {
   return { body } as IMessage;
 }
 
-// Payload plano vigente en main (StockCafeteriaEvento).
+// Envelope CloudCoffeeEvent vigente tras INT4-137.
 function evento(stockActual: number, ofertaId = 'o-1'): Record<string, unknown> {
   return {
-    ofertaId,
-    productoId: 'p-1',
-    cafeteriaId: 'cafe-1',
-    campusId: 'san-juan-pablo-ii',
-    stockActual,
+    eventId: 'e-1',
+    eventType: 'catalog.stock.actualizado.v1',
+    payload: {
+      ofertaId,
+      productoId: 'p-1',
+      cafeteriaId: 'cafe-1',
+      campusId: 'san-juan-pablo-ii',
+      stockActual,
+    },
   };
 }
 
@@ -192,9 +197,10 @@ describe('INT4-138 · parser de eventos de stock', () => {
         callback(
           mensaje({
             ...evento(2),
-            eventId: 'e-1',
-            eventType: 'catalog.stock.actualizado.v1',
             cafeteriaId: 'otra-cafeteria',
+            // Campos planos duplicados: el envelope payload tiene prioridad.
+            ofertaId: 'o-plano',
+            stockActual: 99,
           })
         );
       });
@@ -203,8 +209,7 @@ describe('INT4-138 · parser de eventos de stock', () => {
     });
 
     it('lee el payload de un envelope CloudCoffeeEvent', async () => {
-      // El contrato de INT4-137 (eventId/eventType/payload) se acepta aunque
-      // ese branch todavía no esté fusionado en main.
+      // El contrato de INT4-137 (eventId/eventType/payload) es el vigente.
       const tree = await renderizarSonda(<SondaStock />);
       const callback = ultimoCallback();
 
@@ -213,7 +218,13 @@ describe('INT4-138 · parser de eventos de stock', () => {
           mensaje({
             eventId: 'e-1',
             eventType: 'catalog.stock.actualizado.v1',
-            payload: evento(3),
+            payload: {
+              ofertaId: 'o-1',
+              productoId: 'p-1',
+              cafeteriaId: 'cafe-1',
+              campusId: 'san-juan-pablo-ii',
+              stockActual: 3,
+            },
           })
         );
       });

@@ -1,21 +1,24 @@
 package cl.cloudcoffee.order_service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import cl.cloudcoffee.security.testing.JwtTestSupport;
+import com.nimbusds.jose.JWSAlgorithm;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-
-import com.nimbusds.jose.JWSAlgorithm;
-
-import cl.cloudcoffee.security.testing.JwtTestSupport;
 
 /** INT2-76: con el perfil dev, el comprador de prueba puede simular el pago de sus compras. */
 // Base propia: en CI las demás pruebas comparten un PostgreSQL sin datos de prueba.
@@ -36,6 +39,12 @@ class DevComprasSeedIntegrationTests extends JwtTestSupport {
     @Autowired
     MockMvc mvc;
 
+    @Autowired
+    DataSource dataSource;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
     @Test
     void compradorSimulaElPagoDeSuCompraSembrada() throws Exception {
         mvc.perform(post("/compras/{id}/pago", COMPRA_DEL_COMPRADOR)
@@ -50,6 +59,26 @@ class DevComprasSeedIntegrationTests extends JwtTestSupport {
     void compradorNoVeLaCompraSembradaDeOtroUsuario() throws Exception {
         mvc.perform(get("/compras/{id}/pago", COMPRA_AJENA).header("Authorization", "Bearer " + comprador()))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void seedCargaTodosLosEstadosYEsIdempotenteSinSobrescribirOperaciones() {
+        Integer comprasIniciales = jdbc.queryForObject("SELECT COUNT(*) FROM compras", Integer.class);
+        Integer ordenesIniciales = jdbc.queryForObject("SELECT COUNT(*) FROM ordenes", Integer.class);
+        assertThat(comprasIniciales).isGreaterThanOrEqualTo(14);
+        assertThat(ordenesIniciales).isEqualTo(12);
+
+        // Simula una mutación operativa en la orden 88888888-...-04
+        jdbc.update("UPDATE ordenes SET estado = 'LISTO_PARA_RETIRO' WHERE id = CAST('88888888-8888-4888-8888-888888888804' AS UUID)");
+
+        new ResourceDatabasePopulator(new ClassPathResource("db/seed/dev/R__seed_compras_desarrollo.sql"))
+                .execute(dataSource);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM compras", Integer.class)).isEqualTo(comprasIniciales);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ordenes", Integer.class)).isEqualTo(ordenesIniciales);
+        assertThat(jdbc.queryForObject(
+                "SELECT estado FROM ordenes WHERE id = CAST('88888888-8888-4888-8888-888888888804' AS UUID)",
+                String.class)).isEqualTo("LISTO_PARA_RETIRO");
     }
 
     private static String comprador() {
