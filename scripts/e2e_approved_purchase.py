@@ -384,6 +384,199 @@ def run_creation_stage(
     }
 
 
+def _assert_outbox_events(
+    db: ComposeDbInspector,
+    entity_id: str,
+    expected_types: list[str],
+) -> None:
+    if not db.enabled:
+        return
+
+    sql = (
+        f"SELECT event_type, publicado, event_id, created_at, cuerpo "
+        f"FROM order_outbox WHERE cuerpo LIKE '%{entity_id}%'"
+    )
+
+    def _ready() -> bool:
+        rows = db.query_rows("order-db", sql)
+        found = {r[0] for r in rows if len(r) >= 5 and r[1] == "t"}
+        return all(t in found for t in expected_types)
+
+    db.poll_until(f"eventos outbox publicados {expected_types}", _ready, timeout_seconds=25.0)
+    rows = db.query_rows("order-db", sql)
+    for event_type, publicado, event_id, created_at, cuerpo in rows:
+        assert_eq(publicado, "t", f"Evento {event_type} publicado en RabbitMQ")
+        assert_true(bool(event_id), f"event_id presente en {event_type}")
+        assert_true(bool(created_at), f"created_at presente en {event_type}")
+        evt = json.loads(cuerpo)
+        assert_eq(evt.get("eventId"), event_id, f"eventId coincide en {event_type}")
+        assert_eq(evt.get("eventType"), event_type, f"eventType coincide en {event_type}")
+        assert_true(bool(evt.get("traceId")), f"traceId presente en {event_type}")
+        assert_true(
+            bool(evt.get("occurredAt") or evt.get("timestamp")),
+            f"timestamp presente en {event_type}",
+        )
+        payload = evt.get("payload") or {}
+        assert_true(
+            bool(evt.get("aggregateId") or payload.get("compraId") or payload.get("ordenId")),
+            f"identificador de agregado presente en {event_type}",
+        )
+
+
+def run_approved_payment_stage(
+    client: ApiClient,
+    db: ComposeDbInspector,
+    tokens: dict[str, str],
+    ctx: dict[str, Any],
+) -> dict[str, Any]:
+    print("==> [Etapa 2] Pago simulado aprobado, idempotencia y confirmación de stock")
+    compra_id = ctx["compra_id"]
+    total_esperado = ctx["total_esperado"]
+
+    # Seguridad: otro cliente no puede pagar compra ajena; campos extra (monto/estado) son 400.
+    assert_eq(
+        client.request(
+            "POST",
+            f"/v1/compras/{compra_id}/pago",
+            token=tokens["cliente_b"],
+            body={"escenario": "aprobar"},
+            idempotency_key=str(uuid.uuid4()),
+        ).status,
+        404,
+        "Cliente B no puede pagar compra ajena",
+    )
+    assert_eq(
+        client.request(
+            "POST",
+            f"/v1/compras/{compra_id}/pago",
+            token=tokens["cliente_a"],
+            body={"escenario": "aprobar", "montoTotal": 1},
+            idempotency_key=str(uuid.uuid4()),
+        ).status,
+        400,
+        "El cliente no puede alterar el importe en el pago simulado",
+    )
+
+    # Solicitud canónica aprobar con Idempotency-Key estable.
+    pago_key = str(uuid.uuid4())
+    trace_pago = uuid.uuid4().hex
+    pago_resp = client.request(
+        "POST",
+        f"/v1/compras/{compra_id}/pago",
+        token=tokens["cliente_a"],
+        body={"escenario": "aprobar"},
+        idempotency_key=pago_key,
+        trace_id=trace_pago,
+    )
+    assert_eq(pago_resp.status, 201, "Simulación de pago aprobar")
+    pago = pago_resp.body_json
+    pago_id = pago["pagoId"]
+    assert_eq(pago["compraId"], compra_id, "compraId del pago")
+    assert_eq(pago["estado"], "aprobado", "Estado del pago aprobado")
+    assert_eq(pago["motivo"], "aprobacion_simulada", "Motivo del pago simulado")
+    assert_eq(pago["proveedor"], "simulado", "Proveedor simulado")
+    assert_eq(pago["simulado"], True, "Bandera simulado=true")
+    assert_eq(Decimal(str(pago["montoTotal"])), total_esperado, "Monto del pago calculado por servidor")
+    assert_eq(pago["moneda"], "CLP", "Moneda del pago")
+
+    # Idempotencia del pago: misma clave y escenario -> replay 201 sin duplicar pago ni stock.
+    pago_replay = client.request(
+        "POST",
+        f"/v1/compras/{compra_id}/pago",
+        token=tokens["cliente_a"],
+        body={"escenario": "aprobar"},
+        idempotency_key=pago_key,
+    )
+    assert_eq(pago_replay.status, 201, "Replay de pago con misma Idempotency-Key")
+    assert_eq(pago_replay.headers.get("idempotency-replayed"), "true", "Header Idempotency-Replayed en pago")
+    assert_eq(pago_replay.body_json["pagoId"], pago_id, "Mismo pagoId en replay")
+
+    # Misma clave con contenido diferente -> conflicto.
+    pago_conflict = client.request(
+        "POST",
+        f"/v1/compras/{compra_id}/pago",
+        token=tokens["cliente_a"],
+        body={"escenario": "rechazar"},
+        idempotency_key=pago_key,
+    )
+    assert_true(
+        pago_conflict.status in (409, 422),
+        f"Conflicto esperado en pago con misma clave y escenario distinto: {pago_conflict.status}",
+    )
+
+    # Nueva clave sobre compra ya pagada -> 409 (no crea segundo pago).
+    assert_eq(
+        client.request(
+            "POST",
+            f"/v1/compras/{compra_id}/pago",
+            token=tokens["cliente_a"],
+            body={"escenario": "aprobar"},
+            idempotency_key=str(uuid.uuid4()),
+        ).status,
+        409,
+        "Segundo intento de pago sobre compra ya pagada rechazado con 409",
+    )
+
+    # Consultar compra y órdenes tras el pago aprobado.
+    compra_pagada_resp = client.request("GET", f"/v1/compras/{compra_id}", token=tokens["cliente_a"])
+    assert_eq(compra_pagada_resp.status, 200, "Consulta de compra tras pago aprobado")
+    compra_pagada = compra_pagada_resp.body_json
+    assert_eq(compra_pagada["estado"], "pagado", "Compra en estado pagado")
+    assert_eq(compra_pagada["pago"]["estado"], "aprobado", "Pago embebido aprobado")
+    for orden in compra_pagada["ordenes"]:
+        assert_eq(orden["estado"], "pagado", f"Orden {orden['ordenId']} en estado pagado")
+
+    # Stock definitivo coherente (no se descuenta dos veces al confirmar reserva).
+    if db.enabled:
+        db_stock_central = int(
+            db.query_scalar("catalog-db", f"SELECT stock FROM offer WHERE id = '{OFERTA_AMERICANO_CENTRAL}'")
+        )
+        db_stock_biblio = int(
+            db.query_scalar("catalog-db", f"SELECT stock FROM offer WHERE id = '{OFERTA_AMERICANO_BIBLIOTECA}'")
+        )
+        assert_eq(db_stock_central, ctx["stock_central_reservado"], "Stock Central sin doble descuento tras pago")
+        assert_eq(db_stock_biblio, ctx["stock_biblio_reservado"], "Stock Biblioteca sin doble descuento tras pago")
+
+        pagos_count = int(
+            db.query_scalar("order-db", f"SELECT COUNT(*) FROM pagos WHERE compra_id = '{compra_id}'")
+        )
+        assert_eq(pagos_count, 1, "Exactamente 1 registro de pago en order-db")
+
+        db.poll_until(
+            "reservas confirmadas (CONFIRMED) en catalog-db",
+            lambda: int(
+                db.query_scalar(
+                    "catalog-db",
+                    f"SELECT COUNT(*) FROM stock_reservation "
+                    f"WHERE order_id IN ('{ctx['orden_central_id']}', '{ctx['orden_biblio_id']}') "
+                    f"AND status = 'CONFIRMED'",
+                )
+            )
+            == 2,
+            timeout_seconds=25.0,
+        )
+
+        _assert_outbox_events(
+            db,
+            compra_id,
+            ["order.compra.creada.v1", "order.pago.resultado.v1", "order.compra.estado-cambiado.v1"],
+        )
+        pago_event_rows = db.query_rows(
+            "order-db",
+            f"SELECT cuerpo FROM order_outbox "
+            f"WHERE event_type = 'order.pago.resultado.v1' AND cuerpo LIKE '%{compra_id}%'",
+        )
+        pago_estados = [json.loads(r[0]).get("payload", {}).get("estado") for r in pago_event_rows]
+        assert_eq(pago_estados.count("aprobado"), 1, "Exactamente 1 evento final order.pago.resultado.v1 aprobado")
+        assert_true("pendiente" in pago_estados, "Registro inicial pendiente del intento de pago en outbox")
+
+    print(
+        f"    OK pagoId={pago_id} estado=aprobado | compra=pagado | "
+        f"reservas=CONFIRMED | stock Central={ctx['stock_central_reservado']}, Biblioteca={ctx['stock_biblio_reservado']}"
+    )
+    return {**ctx, "pago_id": pago_id}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Prueba integrada E2E flujo aprobado INT2-82")
     parser.add_argument(
@@ -414,8 +607,9 @@ def main() -> int:
         "cajero_biblio": login(client, CAJERO_BIBLIOTECA_EMAIL, args.seed_password),
     }
 
-    run_creation_stage(client, db, tokens)
-    print("==> Etapa 1 completada correctamente")
+    ctx = run_creation_stage(client, db, tokens)
+    run_approved_payment_stage(client, db, tokens, ctx)
+    print("==> Etapas 1 y 2 completadas correctamente")
     return 0
 
 
