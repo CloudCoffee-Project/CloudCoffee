@@ -11,6 +11,8 @@
 /secrets/
 **/*.pem
 **/*.key
+**/firebase-admin*.json
+**/firebase-service-account*.json
 
 # Archivos de compilación de Java / Maven (evita subir carpetas target)
 target/
@@ -24,3 +26,6 @@ target/
 .classpath
 .settings/
 bin/
+
+# Imágenes persistidas localmente: se guardan en volumen, no en Git.
+**/data/product-images/

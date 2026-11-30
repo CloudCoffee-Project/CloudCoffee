@@ -47,6 +47,10 @@ services:
             JWT_PRIVATE_KEY_LOCATION: file:/run/cloudcoffee-jwt/jwt_private_key
             # INT2-65/INT2-50: token para consultar asignaciones entre servicios.
             INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Definir INTERNAL_SERVICE_TOKEN en .env}
+            # INT2-121: valida la cafetería con Catalog al invitar o reasignar personal.
+            CATALOG_SERVICE_URL: http://catalog-service:8082
+            # INT2-129: antes de dar de baja una cuenta CLIENTE se consultan sus compras en curso.
+            ORDER_SERVICE_URL: http://order-service:8083
             # INT2-65: "docker,dev" carga las cuentas de prueba; por defecto no se cargan.
             SPRING_PROFILES_ACTIVE: ${AUTH_SPRING_PROFILES:-docker}
             SERVER_PORT: 8081
@@ -96,6 +100,7 @@ services:
             args:
                 SERVICE_NAME: catalog-service
         environment:
+            CATALOG_IMAGE_STORAGE_PATH: /var/lib/cloudcoffee/product-images
             OPENAPI_ENABLED: ${OPENAPI_ENABLED:-false}
             ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
             TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
@@ -115,6 +120,8 @@ services:
             SPRING_RABBITMQ_PORT: 5672
             SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER}
             SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+        volumes:
+            - catalog_product_images:/var/lib/cloudcoffee/product-images
         secrets:
             - jwt_public_key
         ports:
@@ -146,6 +153,14 @@ services:
             ORDER_PAYMENT_PROVIDER: ${ORDER_PAYMENT_PROVIDER:-simulado}
             PAYMENT_SERVICE_URL: http://payment-service:8085
             ORDER_PAYMENT_RECONCILIATION_INTERVAL: ${ORDER_PAYMENT_RECONCILIATION_INTERVAL:-PT2M}
+            ORDER_IDEMPOTENCY_CLEANUP_ENABLED: ${ORDER_IDEMPOTENCY_CLEANUP_ENABLED:-true}
+            ORDER_IDEMPOTENCY_RETENTION: ${ORDER_IDEMPOTENCY_RETENTION:-P30D}
+            ORDER_IDEMPOTENCY_BATCH_SIZE: ${ORDER_IDEMPOTENCY_BATCH_SIZE:-100}
+            ORDER_IDEMPOTENCY_CLEANUP_INTERVAL: ${ORDER_IDEMPOTENCY_CLEANUP_INTERVAL:-PT1H}
+            ORDER_PICKUP_ENCRYPTION_KEY: ${ORDER_PICKUP_ENCRYPTION_KEY:-}
+            ORDER_PICKUP_EXPIRATION_ENABLED: ${ORDER_PICKUP_EXPIRATION_ENABLED:-true}
+            ORDER_PICKUP_EXPIRATION_SCAN_MS: ${ORDER_PICKUP_EXPIRATION_SCAN_MS:-30000}
+            ORDER_PICKUP_EXPIRATION_BATCH_SIZE: ${ORDER_PICKUP_EXPIRATION_BATCH_SIZE:-100}
             INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Definir INTERNAL_SERVICE_TOKEN en .env}
             SPRING_RABBITMQ_HOST: rabbitmq
             SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER}
@@ -272,6 +287,10 @@ services:
             FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
             RESET_PASSWORD_URL: ${RESET_PASSWORD_URL:-http://localhost:3000/restaurar-contrasena}
             WEBSOCKET_ALLOWED_ORIGINS: ${WEBSOCKET_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+            FCM_ENABLED: ${FCM_ENABLED:-false}
+            FCM_CREDENTIALS_FILE: ${FCM_CREDENTIALS_FILE:-}
+            FCM_CREDENTIALS_JSON: ${FCM_CREDENTIALS_JSON:-}
+            FCM_DISPATCH_MS: ${FCM_DISPATCH_MS:-5000}
             MANAGEMENT_HEALTH_MAIL_ENABLED: "true"
         secrets:
             - jwt_public_key
@@ -483,6 +502,7 @@ networks:
     driver: bridge
 
 volumes:
+  catalog_product_images:
   web_node_modules:
   mailpit_data:
   rabbitmq_data:

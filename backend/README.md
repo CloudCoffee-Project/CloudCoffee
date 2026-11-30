@@ -5,6 +5,10 @@ Backend de CloudCoffee construido con arquitectura de microservicios.
 La [guía de eventos durables (INT2-64)](docs/eventos-durables.md) documenta las
 transacciones y publicadores de Order/Catalog, recuperación, configuración y pruebas.
 
+La [integración CI de Catalog y Order (INT2-103)](docs/integracion-ci-catalog-order.md)
+explica la cobertura con PostgreSQL y RabbitMQ reales, el pago simulado sin proveedor
+externo y los comandos equivalentes para reproducir la prueba localmente.
+
 El contrato objetivo de Sprint 3 para Payment y Mercado Pago sandbox está en
 [Payment (INT2-108)](docs/payment-service.md), con OpenAPI, eventos y decisión de
 arquitectura. El contrato del simulador de INT2-50 se conserva como historial;
@@ -13,6 +17,9 @@ consultar el estado de implementación antes de integrar un cliente.
 El contrato objetivo de administración para los cuatro roles (cuentas, catálogo,
 stock, ventas y comprobantes) está en [Administración (INT2-109)](docs/administracion.md),
 con matriz de permisos, OpenAPI, eventos y decisión de arquitectura.
+
+Las [pruebas de aislamiento por usuario, rol y cafetería (INT2-59)](docs/aislamiento-acceso.md)
+recorren esa matriz en todas las APIs y documentan lo que se corrigió al aplicarlas.
 
 INT2-110 incorpora el [módulo base Payment](payment-service/README.md), su esquema
 propio, ejecución Compose y CI. El proveedor permanece deshabilitado y el webhook
@@ -78,6 +85,33 @@ FCM, pero no puede usarse para enviar mediante Firebase Cloud Messaging: las
 notificaciones FCM a iOS dependen de que el cliente registre un token FCM válido.
 Esta limitación no abre ni modifica el historial global y no cambia el cliente
 mobile en esta entrega.
+
+### Push FCM de compras y reposición (INT2-115)
+
+Notification encola una entrega por evento, canal FCM y dispositivo del
+`clienteId` del evento de compra/retiro. La navegación usa `data.url` con las
+rutas internas que consume la app (`/(cliente)/mis-compras`,
+`/(cliente)/orden/{ordenId}` y `/(cliente)/producto/{productoId}`). El evento
+genérico `catalog.stock.actualizado.v1` continúa publicándose solo por WebSocket.
+El push de reposición solo procesa `catalog.producto.disponible.v1` y los UUID
+incluidos en `payload.destinatarios`; no consulta ni expande seguidores.
+
+FCM está desactivado por omisión. Para habilitarlo en Docker, configurar
+`FCM_ENABLED=true`, montar el archivo de credenciales de Firebase Admin fuera
+del repositorio y asignar a `FCM_CREDENTIALS_FILE` la ruta del archivo dentro
+del contenedor; alternativamente, inyectar el JSON mediante un gestor de secretos
+en `FCM_CREDENTIALS_JSON`. No guardar ni versionar el JSON de cuenta de servicio.
+`FCM_DISPATCH_MS`
+controla el intervalo del despachador (5 s por omisión). Si FCM está desactivado,
+no se encolan pushes y correo/WebSocket mantienen su comportamiento.
+
+El consumidor RabbitMQ persiste las entregas pendientes sin llamar a Firebase.
+El worker ejecuta los envíos en segundo plano, con máximo 3 intentos para errores
+transitorios, backoff de 30/60 segundos y estado independiente del historial del
+evento. Un `UNREGISTERED` elimina el token inválido. Los logs identifican evento,
+entrega y dispositivo por UUID; nunca imprimen el token ni el detalle del SDK.
+La migración `V5__create_notification_push_deliveries.sql` crea esta cola durable.
+Los errores permanentes y los reintentos agotados quedan como `FAILED`.
 
 ### Eventos WebSocket autorizados (INT2-80)
 
@@ -528,6 +562,64 @@ JWT ausente, vencido o inválido devuelve `401`.
 `ConsultaOrdenesControllerTest` verifica comprador, dos cafeterías, claims obsoletos,
 revocación y caída de Auth, búsqueda y paginación con ítems completos. Ejecutar
 desde `backend`: `./auth-service/mvnw -pl order-service -am clean verify`.
+
+## Preparación y credencial de retiro (INT2-54)
+
+`POST /v1/orders/{ordenId}/listo` prepara una orden pagada de la cafetería
+asignada al `CAJERO` en Auth. Requiere `Idempotency-Key` y cuerpo vacío.
+La preparación, auditoría y evento de estado se guardan en una transacción.
+Repetir la misma intención devuelve la respuesta original con
+`Idempotency-Replayed: true`.
+
+`GET /v1/orders/{ordenId}/qr` devuelve `{ordenId, codigo, expiraAt}` al
+`CLIENTE` propietario o al `CAJERO` asignado, con `Cache-Control: no-store`.
+El código contiene 32 bytes aleatorios en Base64URL. Las consultas conservan
+el mismo código y el vencimiento establecido al aprobar el pago, que es de
+dos horas. Las órdenes impagas, canceladas, entregadas o vencidas no permiten
+consultar una credencial vigente.
+
+Configurar `ORDER_PICKUP_ENCRYPTION_KEY` con 32 bytes en Base64, generados por
+ejemplo con `openssl rand -base64 32`. Debe conservarse entre reinicios y ser
+la misma en todas las instancias de Order. La migración V13 guarda el hash del
+código y su representación cifrada con AES-256-GCM, junto al cajero y fecha de
+preparación. El código solo se devuelve en la consulta privada de QR.
+Sin una clave válida, la preparación responde `503` y revierte la operación.
+
+`RetiroIntegrationTests` cubre el flujo de pago, preparación, consultas,
+idempotencia, concurrencia, vencimiento y permisos. `CredencialesRetiroTest`
+comprueba recuperación tras reinicio y rechazo de ciphertext alterado.
+
+## Vencimiento y listado de órdenes no retiradas (INT2-126)
+
+Order revisa periódicamente órdenes `pagado` y `listo_para_retiro`. En el instante
+exacto `ahora >= retiroHasta`, las cambia a `no_retirado_pendiente_revision`. La
+transición bloquea la misma compra que la entrega y usa un `UPDATE` condicionado:
+si ambas compiten, solo entrega o vencimiento puede confirmarse. El nuevo estado
+invalida inmediatamente la consulta, validación y uso del QR.
+
+El vencimiento no libera reservas ni aumenta el stock: las unidades ya fueron
+vendidas. El reingreso o descarte posterior pertenece a INT2-127. Estado, versión y
+`order.orden.estado-cambiado.v1` se escriben en la misma transacción mediante el
+outbox; si falla el evento, se revierte el estado y el siguiente barrido lo recupera.
+
+El cajero consulta únicamente su cafetería, verificada contra Auth:
+
+```http
+GET /v1/orders?estado=no_retirado_pendiente_revision&page=0&size=20
+Authorization: Bearer <jwt-cajero>
+```
+
+Puede combinar `codigoOrden` para una búsqueda exacta. Configuración opcional:
+
+```dotenv
+ORDER_PICKUP_EXPIRATION_ENABLED=true
+ORDER_PICKUP_EXPIRATION_SCAN_MS=30000
+ORDER_PICKUP_EXPIRATION_BATCH_SIZE=100
+```
+
+El índice parcial `idx_ordenes_retiro_vencido` mantiene acotado el barrido. Las
+pruebas cubren límite exacto, repetición, recuperación tras fallo, carrera con la
+entrega, stock intacto y aislamiento del listado por cafetería.
 
 ## OpenAPI y Swagger · API Sprint 1 (INT2-31)
 

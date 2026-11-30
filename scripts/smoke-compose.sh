@@ -4,7 +4,7 @@ set -eu
 
 project_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 env_file=${SMOKE_ENV_FILE:-$project_root/.env}
-timeout_seconds=${SMOKE_TIMEOUT_SECONDS:-300}
+timeout_seconds=${SMOKE_TIMEOUT_SECONDS:-600}
 poll_seconds=${SMOKE_POLL_SECONDS:-2}
 start_environment=true
 
@@ -17,7 +17,7 @@ Uso: ./scripts/smoke-compose.sh [--check-only]
 
 Variables opcionales:
   SMOKE_ENV_FILE         archivo de variables para Compose (predeterminado: .env)
-  SMOKE_TIMEOUT_SECONDS  timeout por etapa en segundos (predeterminado: 300)
+  SMOKE_TIMEOUT_SECONDS  timeout por etapa en segundos (predeterminado: 600)
   SMOKE_POLL_SECONDS     intervalo entre intentos (predeterminado: 2)
   SMOKE_API_BASE_URL     URL pública del Gateway detectada automáticamente
   SMOKE_WEB_BASE_URL     URL pública de la web detectada automáticamente
@@ -94,7 +94,7 @@ if [ "$start_environment" = true ]; then
     fi
 fi
 
-services='zipkin rabbitmq auth-db catalog-db order-db notification-db payment-db auth-service catalog-service order-service notification-service payment-service api-gateway web'
+services='zipkin rabbitmq mailpit auth-db catalog-db order-db notification-db payment-db auth-service catalog-service order-service notification-service payment-service api-gateway web'
 
 wait_for_healthy_service() {
     service=$1

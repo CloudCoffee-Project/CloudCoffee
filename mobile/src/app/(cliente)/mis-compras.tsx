@@ -523,6 +523,15 @@ export default function MisComprasScreen() {
 
   return (
     <SafeAreaView style={styles.pantalla} edges={['top', 'bottom']}>
+      {/* INT4-145: Mis compras se abre desde Perfil (antes era un tab) y
+          necesita salir sin depender de la barra inferior. */}
+      <Presionable
+        style={styles.botonVolver}
+        onPress={() => router.back()}
+        testID="mis-compras-volver"
+      >
+        <Text style={styles.botonVolverTexto}>← Volver</Text>
+      </Presionable>
       <View style={styles.header}>
         <View style={styles.badge}>
           <Text style={styles.badgeText}>HISTORIAL</Text>
@@ -540,6 +549,16 @@ const styles = StyleSheet.create({
   pantalla: {
     flex: 1,
     backgroundColor: '#FAF7F2',
+  },
+  botonVolver: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+  },
+  botonVolverTexto: {
+    color: '#0052CC',
+    fontSize: 13,
+    fontWeight: '700',
   },
   header: {
     paddingHorizontal: 20,

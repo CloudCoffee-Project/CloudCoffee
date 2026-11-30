@@ -83,8 +83,16 @@ class ResultadoPagoIntegrationTests extends JwtTestSupport {
             assertThat(orden.estado()).isEqualTo("pagado");
             assertThat(Duration.between(Instant.now(), orden.retiroHasta()))
                     .isBetween(Duration.ofMinutes(119), Duration.ofMinutes(120));
+            var snapshot = jdbc.queryForObject("SELECT campus_id, pagado_at FROM ordenes WHERE id=?",
+                    (rs, n) -> new VentaSnapshot(rs.getObject("campus_id", UUID.class),
+                            cl.cloudcoffee.order_service.persistence.JdbcInstants.read(rs, "pagado_at")),
+                    orden.ordenId());
+            assertThat(snapshot).isEqualTo(new VentaSnapshot(catalog.ofertas.get(oferta1).campusId(),
+                    orden.retiroHasta().minus(Duration.ofHours(2))));
         });
     }
+
+    private record VentaSnapshot(UUID campusId, Instant pagadoAt) {}
 
     @Test void rechazarLiberaLasReservasYCancelaCompraYOrdenes() throws Exception {
         CompraResponse compra = crear();
@@ -379,9 +387,13 @@ class ResultadoPagoIntegrationTests extends JwtTestSupport {
         final Map<UUID, Reserva> reservas = new ConcurrentHashMap<>();
         final List<UUID> confirmaciones = new ArrayList<>();
         final List<UUID> liberadas = new ArrayList<>();
+        final Map<String, Integer> reingresos = new ConcurrentHashMap<>();
+        final List<UUID> ofertasReingresadas = new ArrayList<>();
         volatile boolean caido;
+        volatile boolean perderRespuestaReingreso;
         void reset() {
-            ofertas.clear(); stock.clear(); reservas.clear(); confirmaciones.clear(); liberadas.clear(); caido = false;
+            ofertas.clear(); stock.clear(); reservas.clear(); confirmaciones.clear(); liberadas.clear();
+            reingresos.clear(); ofertasReingresadas.clear(); caido = false; perderRespuestaReingreso = false;
         }
         UUID oferta(UUID campus, UUID cafeteria, long precio, int unidades) {
             UUID id = UUID.randomUUID();
@@ -426,6 +438,22 @@ class ResultadoPagoIntegrationTests extends JwtTestSupport {
                 stock.compute(r.offerId(), (oferta, n) -> n + r.quantity());
                 cambiar(r, "RELEASED");
                 liberadas.add(id);
+            }
+        }
+        public synchronized void reingresar(UUID ordenId, UUID ofertaId, UUID actorId, UUID idempotencyKey, int cantidad, String nota) {
+            if (caido) throw new NoDisponible();
+            String key = ofertaId + ":" + actorId + ":" + idempotencyKey;
+            Integer previa = reingresos.get(key);
+            if (previa != null) {
+                if (previa != cantidad) throw new Rechazo("IDEMPOTENCY_CONFLICT");
+                return;
+            }
+            reingresos.put(key, cantidad);
+            stock.compute(ofertaId, (id, n) -> (n == null ? 0 : n) + cantidad);
+            ofertasReingresadas.add(ofertaId);
+            if (perderRespuestaReingreso) {
+                perderRespuestaReingreso = false;
+                throw new NoDisponible();
             }
         }
     }

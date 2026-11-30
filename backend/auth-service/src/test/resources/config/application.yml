@@ -4,3 +4,16 @@ management:
   tracing:
     export:
       enabled: false
+spring:
+  datasource:
+    # Local: H2 por contexto (nombre aleatorio) que no se borra al cerrar su última conexión. Con minimum-idle 1,
+    # Hikari puede quedarse sin conexiones en una clase larga y, sin DB_CLOSE_DELAY=-1, H2 cerraba la base en
+    # medio de la prueba. En CI la variable SPRING_DATASOURCE_URL (PostgreSQL) tiene prioridad sobre este valor.
+    url: jdbc:h2:mem:${random.uuid};DB_CLOSE_DELAY=-1
+    hikari:
+      # Spring cachea cada contexto de prueba distinto junto con su pool. Con el pool por defecto (10 fijas)
+      # una docena de contextos agota los 100 clientes de PostgreSQL en CI ("too many clients already").
+      # 6 cubre las pruebas de concurrencia (hasta 4 hilos) y los pools inactivos bajan a 1 conexión.
+      maximum-pool-size: 6
+      minimum-idle: 1
+      idle-timeout: 10000

@@ -154,7 +154,7 @@ describe('Carrito agrupado por cafetería (INT4-33)', () => {
     const tree = await renderCarrito();
 
     expect(() => tree.root.findByProps({ testID: 'carrito-metodo-pago' })).toThrow();
-    expect(() => tree.root.findByProps({ testID: 'carrito-pagar' })).toThrow();
+    expect(() => tree.root.findByProps({ testID: 'carrito-continuar-compra' })).toThrow();
     expect(() => tree.root.findByProps({ testID: 'carrito-resumen' })).toThrow();
   });
 
@@ -358,7 +358,7 @@ describe('Carrito agrupado por cafetería (INT4-33)', () => {
 
     expect(tree.root.findByProps({ testID: 'carrito-vacio' })).toBeTruthy();
     expect(texto(tree, 'carrito-origen')).toBe('Carrito sin productos');
-    expect(() => tree.root.findByProps({ testID: 'carrito-pagar' })).toThrow();
+    expect(() => tree.root.findByProps({ testID: 'carrito-continuar-compra' })).toThrow();
   });
 
   it('refresca el precio si el catálogo cambió entre una agregado y otro', async () => {
@@ -376,20 +376,21 @@ describe('Carrito agrupado por cafetería (INT4-33)', () => {
   });
 });
 
-describe('El botón de pagar (INT4-35: lleva al checkout)', () => {
-  it('lleva el total general en la etiqueta', async () => {
+describe('El botón de continuar compra (INT4-35: lleva al checkout)', () => {
+  it('muestra la acción de avanzar y el total sigue en el resumen', async () => {
     const tree = await renderCarrito();
     await agregar(tree, linea(), 2);
     await agregar(tree, norte());
 
-    expect(texto(tree, 'carrito-pagar')).toBe('Pagar con Mercado Pago $5.700');
+    expect(texto(tree, 'carrito-continuar-compra')).toBe('Continuar compra');
+    expect(texto(tree, 'carrito-resumen-total')).toBe('$5.700');
   });
 
   it('navega a la pantalla de checkout, que es la que registra la compra', async () => {
     const tree = await renderCarrito();
     await agregar(tree, linea());
 
-    await pulsar(tree, 'carrito-pagar');
+    await pulsar(tree, 'carrito-continuar-compra');
 
     // El carrito ya no habla con el backend ni abre Mercado Pago: registrar la
     // orden (POST /v1/compras) y abrir el checkout vive en la pantalla de
@@ -406,5 +407,32 @@ describe('El botón de pagar (INT4-35: lleva al checkout)', () => {
     expect(metodo).toContain('Mercado Pago');
     // Por ahora no hay alternativa: no hay control que pueda cambiar de método.
     expect(metodo).toContain('Tarjetas de débito, crédito o saldo en cuenta');
+  });
+
+  it('INT4-132: sin peticiones HTTP no hay carga ni error de backend que reintentar', async () => {
+    const tree = await renderCarrito();
+    await agregar(tree, linea());
+
+    expect(() => tree.root.findByProps({ testID: 'carrito-cargando' })).toThrow();
+    expect(() => tree.root.findByProps({ testID: 'carrito-error' })).toThrow();
+    expect(() => tree.root.findByProps({ testID: 'carrito-reintentar' })).toThrow();
+  });
+
+  it('INT4-129: deja el carrito intacto para que el checkout destino pueda mostrarlo', async () => {
+    const tree = await renderCarrito();
+    await agregar(tree, linea(), 2);
+    await agregar(tree, norte());
+
+    await pulsar(tree, 'carrito-continuar-compra');
+
+    // El carrito no se vacía al navegar: el checkout al que se llega necesita
+    // encontrar las mismas líneas y el mismo total que el usuario vio acá.
+    expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/checkout');
+    expect(leerCarrito(tree).items.map((item) => item.ofertaId)).toEqual([
+      'of-central-cafe',
+      'of-norte-cafe',
+    ]);
+    expect(leerCarrito(tree).total).toBe(5700);
+    expect(texto(tree, 'carrito-continuar-compra')).toBe('Continuar compra');
   });
 });

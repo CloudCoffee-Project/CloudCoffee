@@ -1,6 +1,10 @@
 # Solo para pruebas: Spring Boot carga este archivo además de classpath:/application.yml.
 spring:
   datasource:
+    # Local: H2 por contexto (nombre aleatorio) que no se borra al cerrar su última conexión. Con minimum-idle 1,
+    # Hikari puede quedarse sin conexiones en una clase larga y, sin DB_CLOSE_DELAY=-1, H2 cerraría la base en
+    # medio de la prueba. En CI la variable SPRING_DATASOURCE_URL (PostgreSQL) tiene prioridad sobre este valor.
+    url: jdbc:h2:mem:${random.uuid};DB_CLOSE_DELAY=-1
     hikari:
       # Spring cachea cada contexto de prueba distinto junto con su pool. Con el pool por defecto (10 fijas)
       # una docena de contextos agota los 100 clientes de PostgreSQL en CI ("too many clients already").
@@ -10,6 +14,13 @@ spring:
       idle-timeout: 10000
 # El job de pagos cambiaría datos de otras pruebas; ResultadoPagoIntegrationTests lo activa e invoca a mano.
 cloudcoffee:
+  retiro:
+    # Los tests de vencimiento lo activan e invocan manualmente con un reloj controlado.
+    expiration-enabled: false
+  no-retirado:
+    recovery-enabled: false
+  idempotencia:
+    enabled: false
   creation:
     # Publicación controlada explícitamente por los tests de outbox.
     publish-enabled: false

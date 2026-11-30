@@ -95,4 +95,20 @@ class HttpCatalogoComprasTests {
         response = "{}";
         assertThatThrownBy(() -> client.liberar(reserva)).isInstanceOf(CatalogoCompras.NoDisponible.class);
     }
+
+    @Test void reingresarEnviaContratoInternoYPropagaConflictoODisponibilidad() {
+        UUID actor = UUID.randomUUID();
+        UUID clave = UUID.randomUUID();
+        response = json.writeValueAsString(Map.of("ajusteId", UUID.randomUUID(), "ofertaId", oferta, "cantidad", 2));
+        client.reingresar(orden, oferta, actor, clave, 2, "Reingreso test");
+        assertThat(paths).contains("/internal/servicios/catalogo/reingresos");
+
+        status.set(409); response = "{\"code\":\"IDEMPOTENCY_CONFLICT\"}";
+        assertThatThrownBy(() -> client.reingresar(orden, oferta, actor, clave, 3, "Conflicto"))
+                .isInstanceOf(CatalogoCompras.Rechazo.class);
+
+        status.set(503); response = "{}";
+        assertThatThrownBy(() -> client.reingresar(orden, oferta, actor, clave, 2, "Caído"))
+                .isInstanceOf(CatalogoCompras.NoDisponible.class);
+    }
 }

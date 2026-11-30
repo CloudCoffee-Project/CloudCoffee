@@ -13,9 +13,14 @@ import DetalleProductoScreen from '../app/(cliente)/producto/[id]';
 import { leerCampusSeleccionado, listarCategorias, obtenerProducto } from '../services/catalog';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ApiError } from '../services/httpClient';
+import {
+  crearSeguimiento,
+  eliminarSeguimiento,
+  listarSeguimientos,
+} from '../services/seguimientos';
 import { CarritoProvider, useCarrito } from '../context/CarritoContext';
 import { limpiarRouter, promesaPendiente, routerMock, textoDe } from '../test-utils';
-import type { Campus, Categoria, Oferta, Producto } from '../types/domain';
+import type { Campus, Categoria, Oferta, Producto, Seguimiento } from '../types/domain';
 
 // INT4-32: la pantalla ya no navega al carrito al agregar, lo escribe en el
 // carrito global. Se monta el provider real (no un mock de useCarrito) para que
@@ -40,6 +45,12 @@ jest.mock('../services/catalog', () => ({
   obtenerProducto: jest.fn(),
 }));
 
+jest.mock('../services/seguimientos', () => ({
+  crearSeguimiento: jest.fn(),
+  eliminarSeguimiento: jest.fn(),
+  listarSeguimientos: jest.fn(),
+}));
+
 jest.mock(
   '@react-native-async-storage/async-storage',
   () => jest.requireActual('../test-utils').asyncStorageMock
@@ -57,6 +68,9 @@ const mockListarCategorias = listarCategorias as unknown as jest.Mock;
 const mockObtenerProducto = obtenerProducto as unknown as jest.Mock;
 const mockUseFocusEffect = useFocusEffect as unknown as jest.Mock;
 const mockParams = useLocalSearchParams as unknown as jest.Mock;
+const mockCrearSeguimiento = crearSeguimiento as unknown as jest.Mock;
+const mockEliminarSeguimiento = eliminarSeguimiento as unknown as jest.Mock;
+const mockListarSeguimientos = listarSeguimientos as unknown as jest.Mock;
 
 const campusMock: Campus = {
   id: 'campus-1',
@@ -88,6 +102,17 @@ function producto(over: Partial<Producto> = {}): Producto {
     descripcion: 'Espresso doble con agua caliente.',
     categoriaId: 'cat-bebidas',
     offers: [oferta()],
+    ...over,
+  };
+}
+
+function seguimiento(over: Partial<Seguimiento> = {}): Seguimiento {
+  return {
+    id: 'seg-1',
+    productoId: 'prod-1',
+    productoNombre: 'Café Americano 12oz',
+    cafeteriaId: 'cafe-agotada',
+    cafeteriaNombre: 'Cafetería Agotada',
     ...over,
   };
 }
@@ -136,11 +161,17 @@ beforeEach(() => {
   mockObtenerProducto.mockReset();
   mockUseFocusEffect.mockReset();
   mockParams.mockReset();
+  mockCrearSeguimiento.mockReset();
+  mockEliminarSeguimiento.mockReset();
+  mockListarSeguimientos.mockReset();
   limpiarRouter();
   mockParams.mockReturnValue({ id: 'prod-1' });
   mockLeerCampus.mockResolvedValue(campusMock);
   mockListarCategorias.mockResolvedValue(categoriasMock);
   mockObtenerProducto.mockResolvedValue(producto());
+  mockListarSeguimientos.mockResolvedValue([]);
+  mockCrearSeguimiento.mockResolvedValue(seguimiento());
+  mockEliminarSeguimiento.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -874,5 +905,142 @@ describe('comparación de precios entre cafeterías (INT4-31)', () => {
     expect(
       tree.root.findAll((nodo) => nodo.props?.testID === 'producto-detalle-orden')
     ).toHaveLength(0);
+  });
+});
+
+// INT4-53: el alta sale del detalle con la cafetería de la oferta agotada; la
+// baja reutiliza el id que ya traía el listado. El estado se consulta al cargar
+// para no duplicar seguimientos creados en otra pantalla.
+describe('seguir productos agotados (INT4-53)', () => {
+  function ofertaAgotada(over: Partial<Oferta> = {}): Oferta {
+    return oferta({
+      ofertaId: 'of-agotada',
+      cafeteriaId: 'cafe-agotada',
+      cafeteriaNombre: 'Cafetería Agotada',
+      stock: 0,
+      disponible: false,
+      ...over,
+    });
+  }
+
+  function botonSeguir(tree: ReactTestRenderer, ofertaId = 'of-agotada'): ReactTestInstance {
+    return tree.root.findByProps({ testID: `producto-detalle-seguir-${ofertaId}` });
+  }
+
+  it('ofrece Seguir solo en las ofertas sin stock', async () => {
+    mockObtenerProducto.mockResolvedValue(
+      producto({
+        offers: [ofertaAgotada(), oferta({ ofertaId: 'of-central', cafeteriaId: 'cafe-central' })],
+      })
+    );
+
+    const tree = await renderDetalle();
+
+    expect(textoDe(botonSeguir(tree))).toBe('Seguir');
+    expect(tree.root.findAllByProps({ testID: 'producto-detalle-seguir-of-central' })).toHaveLength(
+      0
+    );
+  });
+
+  it('crea el seguimiento de la cafetería agotada y pasa a Siguiendo', async () => {
+    mockObtenerProducto.mockResolvedValue(producto({ offers: [ofertaAgotada()] }));
+
+    const tree = await renderDetalle();
+
+    await act(async () => {
+      botonSeguir(tree).props.onPress();
+    });
+
+    expect(mockCrearSeguimiento).toHaveBeenCalledWith('prod-1', 'cafe-agotada');
+    expect(textoDe(botonSeguir(tree))).toBe('Siguiendo');
+    expect(mockEliminarSeguimiento).not.toHaveBeenCalled();
+  });
+
+  it('arranca en Siguiendo si ya seguía esa cafetería y permite dejar de seguir', async () => {
+    mockListarSeguimientos.mockResolvedValue([seguimiento()]);
+    mockObtenerProducto.mockResolvedValue(producto({ offers: [ofertaAgotada()] }));
+
+    const tree = await renderDetalle();
+
+    expect(textoDe(botonSeguir(tree))).toBe('Siguiendo');
+    await act(async () => {
+      botonSeguir(tree).props.onPress();
+    });
+
+    expect(mockEliminarSeguimiento).toHaveBeenCalledWith('seg-1');
+    expect(mockCrearSeguimiento).not.toHaveBeenCalled();
+    expect(textoDe(botonSeguir(tree))).toBe('Seguir');
+  });
+
+  it('no enciende el botón con un seguimiento general de otra pantalla', async () => {
+    mockListarSeguimientos.mockResolvedValue([seguimiento({ cafeteriaId: null })]);
+    mockObtenerProducto.mockResolvedValue(producto({ offers: [ofertaAgotada()] }));
+
+    const tree = await renderDetalle();
+
+    expect(textoDe(botonSeguir(tree))).toBe('Seguir');
+  });
+
+  it('mantiene el estado de cada cafetería cuando hay varias agotadas', async () => {
+    mockListarSeguimientos.mockResolvedValue([
+      seguimiento({
+        id: 'seg-norte',
+        cafeteriaId: 'cafe-norte',
+        cafeteriaNombre: 'Cafetería Norte',
+      }),
+    ]);
+    mockObtenerProducto.mockResolvedValue(
+      producto({
+        offers: [
+          ofertaAgotada(),
+          ofertaAgotada({
+            ofertaId: 'of-norte',
+            cafeteriaId: 'cafe-norte',
+            cafeteriaNombre: 'Cafetería Norte',
+          }),
+        ],
+      })
+    );
+
+    const tree = await renderDetalle();
+
+    expect(textoDe(botonSeguir(tree, 'of-agotada'))).toBe('Seguir');
+    expect(textoDe(botonSeguir(tree, 'of-norte'))).toBe('Siguiendo');
+
+    await act(async () => {
+      botonSeguir(tree, 'of-agotada').props.onPress();
+    });
+
+    expect(mockCrearSeguimiento).toHaveBeenCalledWith('prod-1', 'cafe-agotada');
+    expect(textoDe(botonSeguir(tree, 'of-norte'))).toBe('Siguiendo');
+  });
+
+  it('muestra el error normalizado y mantiene el botón en Seguir si falla el alta', async () => {
+    mockCrearSeguimiento.mockRejectedValue(new ApiError('No se pudo seguir', 500));
+    mockObtenerProducto.mockResolvedValue(producto({ offers: [ofertaAgotada()] }));
+
+    const tree = await renderDetalle();
+
+    await act(async () => {
+      botonSeguir(tree).props.onPress();
+    });
+
+    expect(textoDe(tree.root.findByProps({ testID: 'producto-detalle-seguir-error' }))).toContain(
+      'No se pudo seguir'
+    );
+    expect(textoDe(botonSeguir(tree))).toBe('Seguir');
+  });
+
+  it('desactiva los botones mientras la petición está en curso', async () => {
+    mockCrearSeguimiento.mockReturnValue(promesaPendiente<Seguimiento>());
+    mockObtenerProducto.mockResolvedValue(producto({ offers: [ofertaAgotada()] }));
+
+    const tree = await renderDetalle();
+
+    await act(async () => {
+      botonSeguir(tree).props.onPress();
+    });
+
+    expect(botonSeguir(tree).props.disabled).toBe(true);
   });
 });

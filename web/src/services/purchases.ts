@@ -20,6 +20,9 @@ export interface PurchaseOrder {
   estado: string;
   montoTotal: number;
   version?: number;
+  codigoOrden?: string;
+  retiroHasta?: string | null;
+  items?: { productoId?: string; ordenItemId: string; productoNombre: string; cantidad: number; precioUnitario: number; subtotal: number }[];
 }
 
 export interface Purchase {
@@ -32,6 +35,26 @@ export interface Purchase {
   reservaExpiraAt: string;
   pago: unknown | null;
   version?: number;
+  creadoAt?: string;
+}
+
+export interface PurchasePage {
+  content: Purchase[];
+  number: number;
+  totalPages: number;
+  totalElements: number;
+  first: boolean;
+  last: boolean;
+}
+
+export function listPurchases(page: number, signal?: AbortSignal): Promise<PurchasePage> {
+  return request(`/v1/compras?page=${page}&size=20`, { signal });
+}
+
+export function paymentState(purchase: Purchase): string {
+  const pago = purchase.pago;
+  return typeof pago === 'object' && pago !== null && 'estado' in pago && typeof pago.estado === 'string'
+    ? pago.estado : 'sin iniciar';
 }
 
 export interface PendingPurchaseCreation {
@@ -44,6 +67,13 @@ type PurchaseAction = 'confirmar' | 'cancelar' | 'pagar-sandbox';
 
 const pendingCreationKey = 'checkout:pending-creation';
 const savedPurchaseKey = 'checkout:last-purchase';
+
+export function clearCheckoutData(): void {
+  for (let i = sessionStorage.length - 1; i >= 0; i--) {
+    const key = sessionStorage.key(i);
+    if (key?.startsWith('checkout:')) sessionStorage.removeItem(key);
+  }
+}
 
 export function newIdempotencyKey(): string {
   return globalThis.crypto.randomUUID();

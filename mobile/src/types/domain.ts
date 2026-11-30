@@ -88,17 +88,32 @@ export function puedeCancelarCompra(estado: EstadoCompra): boolean {
 // EstadoPago es el enum del contrato (backend/docs/compra-pago-retiro.openapi.json
 // y order-service/model/EstadoPago). El pago ya no se decide en la app ni en un
 // redirect de Mercado Pago: Order devuelve este estado y la app solo lo lee.
-export type EstadoPago = 'pendiente' | 'aprobado' | 'rechazado';
+// La BD (order-db, CHECK de `pagos.estado`) también permite REQUIERE_CONCILIACION:
+// se incluye para no tratar ese pago real como un valor desconocido.
+export type EstadoPago = 'pendiente' | 'aprobado' | 'rechazado' | 'requiere_conciliacion';
 
-export const ESTADOS_PAGO: readonly EstadoPago[] = ['pendiente', 'aprobado', 'rechazado'];
+export const ESTADOS_PAGO: readonly EstadoPago[] = [
+  'pendiente',
+  'aprobado',
+  'rechazado',
+  'requiere_conciliacion',
+];
 
 export function esEstadoPago(valor: unknown): valor is EstadoPago {
   return typeof valor === 'string' && (ESTADOS_PAGO as readonly string[]).includes(valor);
 }
 
-// Escenario elegible en el checkout para el pago simulado de Order. Cada
-// escenario produce siempre el mismo EstadoPago (contrato INT2-50).
+// Escenarios del pago simulado de Order (contrato INT2-50): cada uno produce
+// siempre el mismo EstadoPago. NO son una elección del cliente: el checkout usa
+// un escenario fijo por configuración y Order decide el estado real. Se mantienen
+// los tres para el contrato del servicio y sus tests deterministas.
 export type EscenarioPago = 'aprobar' | 'rechazar' | 'pendiente';
+
+export const ESCENARIOS_PAGO: readonly EscenarioPago[] = ['aprobar', 'rechazar', 'pendiente'];
+
+export function esEscenarioPago(valor: unknown): valor is EscenarioPago {
+  return typeof valor === 'string' && (ESCENARIOS_PAGO as readonly string[]).includes(valor);
+}
 
 // Motivos que el backend puede devolver en un Pago (enum del contrato).
 export type MotivoPago =
@@ -107,7 +122,13 @@ export type MotivoPago =
   | 'escenario_pendiente'
   | 'procesando_stock'
   | 'reserva_vencida'
-  | 'compra_cancelada';
+  | 'compra_cancelada'
+  // Valores del CHECK de `pagos.motivo` en order-db (proveedor y conciliación).
+  | 'esperando_proveedor'
+  | 'proveedor_confirmado'
+  | 'proveedor_rechazado'
+  | 'proveedor_cancelado'
+  | 'conciliacion_requerida';
 
 /** Pago embebido en una Compra (GET /v1/compras/{compraId}) y en el pago simulado. */
 export interface Pago {

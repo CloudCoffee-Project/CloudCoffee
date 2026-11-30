@@ -463,5 +463,8 @@ class RevisionCompraIntegrationTests extends JwtTestSupport {
             }
             if (perderLiberacion.getAndSet(false)) throw new NoDisponible();
         }
+        public synchronized void reingresar(UUID ordenId, UUID ofertaId, UUID actorId, UUID idempotencyKey, int cantidad, String nota) {
+            stock.compute(ofertaId, (id, n) -> (n == null ? 0 : n) + cantidad);
+        }
     }
 }

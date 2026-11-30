@@ -14,7 +14,7 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Presionable } from '../../components/Presionable';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AxiosError } from 'axios';
 
@@ -23,6 +23,7 @@ import { ApiProblem, toApiError } from '../../services/httpClient';
 import type { Seguimiento } from '../../types/domain';
 
 export default function MisSeguimientosScreen() {
+  const router = useRouter();
   // null = aún cargando el listado inicial.
   const [seguimientos, setSeguimientos] = useState<Seguimiento[] | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
@@ -89,6 +90,14 @@ export default function MisSeguimientosScreen() {
   return (
     <SafeAreaView style={styles.pantalla} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.contenido}>
+        {/* INT4-145: se abre desde Perfil; sin Tabs necesita su volver. */}
+        <Presionable
+          style={styles.botonVolver}
+          onPress={() => router.back()}
+          testID="mis-seguimientos-volver"
+        >
+          <Text style={styles.botonVolverTexto}>← Volver</Text>
+        </Presionable>
         <Text style={styles.titulo}>Mis Seguimientos</Text>
         <Text style={styles.descripcion}>
           Los productos que sigues te avisan cuando vuelven a estar disponibles tras agotarse.
@@ -174,6 +183,8 @@ function distintivoSeguimiento(seguimiento: Seguimiento): string {
 const styles = StyleSheet.create({
   pantalla: { flex: 1, backgroundColor: '#fff' },
   contenido: { padding: 24, gap: 16 },
+  botonVolver: { alignSelf: 'flex-start', marginBottom: 4 },
+  botonVolverTexto: { color: '#1D4ED8', fontSize: 14, fontWeight: '700' },
   titulo: { fontSize: 22, fontWeight: 'bold', color: '#0B2545' },
   descripcion: { fontSize: 14, color: '#5A6985', lineHeight: 19 },
   tarjetaEstado: {

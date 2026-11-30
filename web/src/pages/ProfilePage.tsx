@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { DeleteAccountSection } from '../components/DeleteAccountSection';
 import { useAuth } from '../hooks/useAuth';
 import { ApiRequestError } from '../services/httpClient';
 import { getProfile, updateProfile, type Profile, type ProfileChanges } from '../services/profile';
@@ -28,7 +29,7 @@ function validateProfile(fields: ProfileFields): FieldErrors {
 }
 
 export function ProfilePage() {
-  const { logout } = useAuth();
+  const { logout, role, userId } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [fields, setFields] = useState<ProfileFields>({ nombre: '', apellido: '', telefono: '' });
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -131,13 +132,13 @@ export function ProfilePage() {
 
   return (
     <section className="profile-page" aria-labelledby="profile-title">
-      <h1 id="profile-title">Mi Perfil</h1>
+      <span className="eyebrow">⚙ Cuenta</span><h1 id="profile-title">Mi Perfil</h1>
       <p className="profile-intro">Consulta y actualiza tus datos personales.</p>
       <p className="profile-intro">
         <Link to="/perfil/cambiar-contrasena">Cambiar contraseña</Link>
       </p>
 
-      {isLoading ? (
+      <div className="profile-columns"><aside className="profile-identity"><span className="profile-avatar" aria-hidden="true">☕</span><h2>{profile ? `${profile.nombre} ${profile.apellido}` : 'Tu cuenta'}</h2><span className="eyebrow">{profile?.rol.replaceAll('_', ' ') ?? 'CloudCoffee'}</span><p>Tu pausa favorita, en tu campus.</p><img src="/brand/mascota-cafe.png" alt="" /></aside><div className="profile-editor">{isLoading ? (
         <div role="status">
           <LoadingSpinner />
           <p>Cargando tu perfil…</p>
@@ -195,6 +196,10 @@ export function ProfilePage() {
             </form>
           )}
         </>
+      )}
+      </div></div>
+      {role === 'CLIENTE' && profile?.rol === 'CLIENTE' && profile.id === userId && (
+        <DeleteAccountSection key={profile.id} userId={profile.id} />
       )}
     </section>
   );
