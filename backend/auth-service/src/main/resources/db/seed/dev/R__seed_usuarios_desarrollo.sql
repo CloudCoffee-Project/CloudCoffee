@@ -18,7 +18,8 @@ USING (VALUES
     ('66666666-6666-4666-8666-666666666606', 'cajero.sinasignar@cloudcoffee.dev',  'CAJERO',          'Simón',  'Sin Asignar',  TRUE),
     ('66666666-6666-4666-8666-666666666607', 'superadmin@cloudcoffee.dev',         'SUPER_ADMIN',     'Sofía',  'Plataforma',   TRUE),
     ('66666666-6666-4666-8666-666666666608', 'comprador.b@cloudcoffee.dev',        'CLIENTE',         'Bruno',  'Comprador B',  TRUE),
-    ('66666666-6666-4666-8666-666666666609', 'cajero.desactivado@cloudcoffee.dev', 'CAJERO',          'Diego',  'Desactivado',  FALSE)
+    ('66666666-6666-4666-8666-666666666609', 'cajero.desactivado@cloudcoffee.dev', 'CAJERO',          'Diego',  'Desactivado',  FALSE),
+    ('66666666-6666-4666-8666-66666666660a', 'cajero.biblioteca@cloudcoffee.dev',  'CAJERO',          'Bárbara','Biblioteca',   TRUE)
 ) AS s (id, email, rol, nombre, apellido, activo)
 ON t.id = CAST(s.id AS UUID)
 WHEN MATCHED THEN
@@ -35,7 +36,8 @@ USING (VALUES
     ('66666666-6666-4666-8666-666666666602', '44444444-4444-4444-8444-444444444444'),
     ('66666666-6666-4666-8666-666666666603', '44444444-4444-4444-8444-444444444444'),
     ('66666666-6666-4666-8666-666666666604', '44444444-4444-4444-8444-444444444447'),
-    ('66666666-6666-4666-8666-666666666605', '44444444-4444-4444-8444-444444444447')
+    ('66666666-6666-4666-8666-666666666605', '44444444-4444-4444-8444-444444444447'),
+    ('66666666-6666-4666-8666-66666666660a', '44444444-4444-4444-8444-444444444445')
 ) AS s (usuario_id, cafeteria_id)
 ON t.usuario_id = CAST(s.usuario_id AS UUID)
 WHEN MATCHED THEN
