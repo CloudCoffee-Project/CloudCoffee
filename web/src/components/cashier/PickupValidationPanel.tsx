@@ -369,6 +369,7 @@ export function PickupValidationPanel({
       if (
         !mountedRef.current ||
         inFlightRef.current ||
+        deliveringRef.current ||
         detectingFrameRef.current ||
         cameraSessionRef.current !== activeSession ||
         !videoRef.current ||
@@ -384,6 +385,7 @@ export function PickupValidationPanel({
           if (
             !mountedRef.current ||
             inFlightRef.current ||
+            deliveringRef.current ||
             cameraSessionRef.current !== activeSession
           ) {
             return;
@@ -414,6 +416,7 @@ export function PickupValidationPanel({
   const handleStartCamera = async () => {
     if (
       inFlightRef.current ||
+      deliveringRef.current ||
       accessRevoked ||
       cameraPhase === 'starting' ||
       cameraPhase === 'scanning'
@@ -599,7 +602,7 @@ export function PickupValidationPanel({
                       <button
                         type="button"
                         className="pickup-btn-secondary"
-                        disabled={validating}
+                        disabled={isBusy}
                         onClick={() => void handleStartCamera()}
                       >
                         Reintentar cámara

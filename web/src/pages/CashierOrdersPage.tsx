@@ -462,6 +462,9 @@ export function CashierOrdersPage() {
       maximumFractionDigits: 0,
     }).format(amount);
 
+  const hasOperationalAccess =
+    !accessRevoked && Boolean(cafeteriaId) && (!role || role === 'CAJERO');
+
   return (
     <main className="cashier-orders-page">
       <header className="cashier-orders-header">
@@ -473,7 +476,7 @@ export function CashierOrdersPage() {
           </p>
         </div>
 
-        {!accessRevoked && (
+        {hasOperationalAccess && (
           <div className="cashier-orders-status-bar">
             <Link className="cashier-sync-button" to="/cajero/validar-retiro">Validar QR / código</Link>
             <Link className="cashier-sync-button" to="/cajero/no-retirados">Pedidos no retirados</Link>
@@ -499,13 +502,13 @@ export function CashierOrdersPage() {
         )}
       </header>
 
-      {lastSyncMessage && (
+      {hasOperationalAccess && lastSyncMessage && (
         <output className="cashier-sync-banner" aria-live="polite">
           {lastSyncMessage}
         </output>
       )}
 
-      {operationNotice && (
+      {hasOperationalAccess && operationNotice && (
         <div
           className={`cashier-operation-banner cashier-operation-banner--${operationNotice.type}`}
           role={operationNotice.type === 'error' ? 'alert' : 'status'}
@@ -515,7 +518,7 @@ export function CashierOrdersPage() {
         </div>
       )}
 
-      {cafeteriaId && !accessRevoked && (
+      {hasOperationalAccess && cafeteriaId && (
         <PickupValidationPanel
           key={`${userId ?? ''}:${cafeteriaId}`}
           cafeteriaId={cafeteriaId}
@@ -527,7 +530,7 @@ export function CashierOrdersPage() {
         />
       )}
 
-      {!accessRevoked && (
+      {hasOperationalAccess && (
         <section className="cashier-filters-card" aria-label="Filtros de pedidos">
           <form className="cashier-filters-form" onSubmit={handleSearchSubmit}>
             <div className="cashier-filter-group">
@@ -579,7 +582,14 @@ export function CashierOrdersPage() {
         </section>
       )}
 
-      {state.status === 'loading' && (
+      {!hasOperationalAccess && state.status !== 'error' && (
+        <section className="cashier-feedback-card cashier-feedback-card--error" role="alert">
+          <h2>Acceso o asignación no autorizada</h2>
+          <p>Tu sesión actual no tiene una asignación operativa vigente para esta cafetería.</p>
+        </section>
+      )}
+
+      {hasOperationalAccess && state.status === 'loading' && (
         <section className="cashier-feedback-card" role="status" aria-live="polite">
           <p>Cargando pedidos de la cafetería…</p>
         </section>
@@ -588,12 +598,12 @@ export function CashierOrdersPage() {
       {state.status === 'error' && (
         <section className="cashier-feedback-card cashier-feedback-card--error" role="alert">
           <h2>
-            {accessRevoked
-              ? 'Acceso o asignación no autorizada'
-              : 'No se pudieron cargar los pedidos'}
+            {hasOperationalAccess
+              ? 'No se pudieron cargar los pedidos'
+              : 'Acceso o asignación no autorizada'}
           </h2>
           <p>{state.message}</p>
-          {!accessRevoked && (
+          {hasOperationalAccess && (
             <button
               type="button"
               className="cashier-btn-primary"
@@ -605,21 +615,19 @@ export function CashierOrdersPage() {
         </section>
       )}
 
-      {state.status === 'success' && state.pageData.content.length === 0 && (
+      {hasOperationalAccess && state.status === 'success' && state.pageData.content.length === 0 && (
         <section className="cashier-feedback-card" role="status">
           <h2>Sin pedidos para mostrar</h2>
           <p>No se encontraron pedidos con los criterios seleccionados en esta cafetería.</p>
         </section>
       )}
 
-      {state.status === 'success' && state.pageData.content.length > 0 && (
+      {hasOperationalAccess && state.status === 'success' && state.pageData.content.length > 0 && (
         <>
           <section className="cashier-orders-grid" aria-label="Listado de pedidos">
             {state.pageData.content.map((order) => {
               const canMarkReady =
-                !accessRevoked &&
-                Boolean(cafeteriaId) &&
-                (!role || role === 'CAJERO') &&
+                hasOperationalAccess &&
                 order.estado === 'pagado' &&
                 order.cafeteriaId === cafeteriaId;
               const isPreparing = preparingOrderIds.has(order.ordenId);

@@ -21,6 +21,7 @@ import {
   validatePickupCode,
 } from '../services/pickupValidation';
 import { CashierOrdersPage } from './CashierOrdersPage';
+import { CashierPickupValidationPage } from './CashierPickupValidationPage';
 
 vi.mock('../hooks/useAuth', () => ({
   useAuth: vi.fn(),
@@ -602,6 +603,88 @@ describe('CashierOperations flujo cajero web (INT2-92)', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Acceso o asignación no autorizada');
     expect(disconnectSpy).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /Confirmar entrega/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Validar código/i })).toBeNull();
+  });
+
+  it('cuando la sesión pierde cafeteriaId retira todas las acciones operativas sin mostrar Reintentar', async () => {
+    const paidOrder = makeOrder({ ordenId: 'ord-1', codigoOrden: 'ORD-1001', estado: 'pagado' });
+    vi.mocked(getCashierOrders).mockResolvedValueOnce(makePage([paidOrder]));
+
+    const view = renderCashierPage();
+    expect(await screen.findByRole('button', { name: 'Marcar listo para retiro' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sincronizar ahora' })).toBeTruthy();
+
+    vi.mocked(useAuth).mockReturnValue({
+      isLoggedIn: true,
+      isLoading: false,
+      role: 'CAJERO',
+      userId: 'cajero-1',
+      cafeteriaId: null,
+      login: vi.fn(),
+      logout: vi.fn(),
+    });
+
+    view.rerender(
+      <MemoryRouter>
+        <CashierOrdersPage />
+      </MemoryRouter>,
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Acceso o asignación no autorizada');
+    expect(disconnectSpy).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /Marcar listo/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Confirmar entrega/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Sincronizar ahora/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Filtrar/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Validar código/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Reintentar/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Validar QR/i })).toBeNull();
+  });
+
+  it('en CashierPickupValidationPage ante 403 ASIGNACION_NO_AUTORIZADA al entregar retira enlaces y controles', async () => {
+    const readyOrder = makeOrder({
+      ordenId: 'ord-2',
+      codigoOrden: 'ORD-2002',
+      estado: 'listo_para_retiro',
+      version: 2,
+    });
+    vi.mocked(validatePickupCode).mockResolvedValueOnce({
+      orden: readyOrder,
+      expiraAt: '2026-11-30T21:00:00Z',
+    });
+    vi.mocked(confirmOrderDelivery).mockRejectedValueOnce(
+      new ApiRequestError(
+        403,
+        'Prohibido',
+        'Sin asignación vigente en cafetería.',
+        null,
+        null,
+        [],
+        'ASIGNACION_NO_AUTORIZADA',
+      ),
+    );
+
+    render(
+      <MemoryRouter>
+        <CashierPickupValidationPage />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('link', { name: 'Pedidos no retirados' })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Código de retiro (token opaco)'), {
+      target: { value: TOKEN },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Validar código' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar entrega' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Acceso o asignación no autorizada');
+    expect(screen.queryByRole('link', { name: 'Volver al panel de cajero' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Pedidos no retirados' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Inventario y stock' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Confirmar entrega/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Validar código/i })).toBeNull();
   });
