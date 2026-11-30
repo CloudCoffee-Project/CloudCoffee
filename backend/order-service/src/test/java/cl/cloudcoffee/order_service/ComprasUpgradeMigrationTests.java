@@ -118,7 +118,7 @@ class ComprasUpgradeMigrationTests {
         seed.populate(connection);
         assertThat(texto("SELECT monto_total FROM compras WHERE id='" + id + "'")).isEqualTo("0.00");
         assertThat(texto("SELECT estado FROM compras WHERE id='" + id + "'")).isEqualTo("CANCELADO");
-        assertThat(texto("SELECT COUNT(*) FROM compras")).isEqualTo("3");
+        assertThat(texto("SELECT COUNT(*) FROM compras")).isEqualTo("14");
     }
 
     @Test

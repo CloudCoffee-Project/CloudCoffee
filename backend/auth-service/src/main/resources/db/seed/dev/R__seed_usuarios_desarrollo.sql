@@ -10,23 +10,25 @@
 
 MERGE INTO usuarios t
 USING (VALUES
-    ('66666666-6666-4666-8666-666666666601', 'comprador@cloudcoffee.dev',         'CLIENTE',         'Camila', 'Compradora'),
-    ('66666666-6666-4666-8666-666666666602', 'cajero.central@cloudcoffee.dev',    'CAJERO',          'Carlos', 'Central'),
-    ('66666666-6666-4666-8666-666666666603', 'admin.central@cloudcoffee.dev',     'ADMIN_CAFETERIA', 'Andrea', 'Central'),
-    ('66666666-6666-4666-8666-666666666604', 'cajero.patio@cloudcoffee.dev',      'CAJERO',          'Pedro',  'Patio Norte'),
-    ('66666666-6666-4666-8666-666666666605', 'admin.patio@cloudcoffee.dev',       'ADMIN_CAFETERIA', 'Paula',  'Patio Norte'),
-    ('66666666-6666-4666-8666-666666666606', 'cajero.sinasignar@cloudcoffee.dev', 'CAJERO',          'Simón',  'Sin Asignar'),
-    ('66666666-6666-4666-8666-666666666607', 'superadmin@cloudcoffee.dev',        'SUPER_ADMIN',     'Sofía',  'Plataforma')
-) AS s (id, email, rol, nombre, apellido)
+    ('66666666-6666-4666-8666-666666666601', 'comprador@cloudcoffee.dev',          'CLIENTE',         'Camila', 'Compradora',   TRUE),
+    ('66666666-6666-4666-8666-666666666602', 'cajero.central@cloudcoffee.dev',     'CAJERO',          'Carlos', 'Central',      TRUE),
+    ('66666666-6666-4666-8666-666666666603', 'admin.central@cloudcoffee.dev',      'ADMIN_CAFETERIA', 'Andrea', 'Central',      TRUE),
+    ('66666666-6666-4666-8666-666666666604', 'cajero.patio@cloudcoffee.dev',       'CAJERO',          'Pedro',  'Patio Norte',  TRUE),
+    ('66666666-6666-4666-8666-666666666605', 'admin.patio@cloudcoffee.dev',        'ADMIN_CAFETERIA', 'Paula',  'Patio Norte',  TRUE),
+    ('66666666-6666-4666-8666-666666666606', 'cajero.sinasignar@cloudcoffee.dev',  'CAJERO',          'Simón',  'Sin Asignar',  TRUE),
+    ('66666666-6666-4666-8666-666666666607', 'superadmin@cloudcoffee.dev',         'SUPER_ADMIN',     'Sofía',  'Plataforma',   TRUE),
+    ('66666666-6666-4666-8666-666666666608', 'comprador.b@cloudcoffee.dev',        'CLIENTE',         'Bruno',  'Comprador B',  TRUE),
+    ('66666666-6666-4666-8666-666666666609', 'cajero.desactivado@cloudcoffee.dev', 'CAJERO',          'Diego',  'Desactivado',  FALSE)
+) AS s (id, email, rol, nombre, apellido, activo)
 ON t.id = CAST(s.id AS UUID)
 WHEN MATCHED THEN
     UPDATE SET email = s.email, rol = s.rol, nombre = s.nombre, apellido = s.apellido,
                password_hash = '$2a$10$FbsJlpdvfABBggOgqWlMRupXVSXTODBh7lDUfQ.5Tq2j.k4mHvNXq',
-               verificado = TRUE, activo = TRUE, eliminado = FALSE, updated_at = CURRENT_TIMESTAMP
+               verificado = TRUE, activo = s.activo, eliminado = FALSE, updated_at = CURRENT_TIMESTAMP
 WHEN NOT MATCHED THEN
     INSERT (id, email, password_hash, rol, nombre, apellido, telefono, verificado, activo, eliminado, created_at)
     VALUES (CAST(s.id AS UUID), s.email, '$2a$10$FbsJlpdvfABBggOgqWlMRupXVSXTODBh7lDUfQ.5Tq2j.k4mHvNXq',
-            s.rol, s.nombre, s.apellido, '+56 9 0000 0000', TRUE, TRUE, FALSE, CURRENT_TIMESTAMP);
+            s.rol, s.nombre, s.apellido, '+56 9 0000 0000', TRUE, s.activo, FALSE, CURRENT_TIMESTAMP);
 
 MERGE INTO asignaciones_cafeteria t
 USING (VALUES

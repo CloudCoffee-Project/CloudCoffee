@@ -292,6 +292,23 @@ class DevCatalogSeedIntegrationTests extends JwtTestSupport {
         assertThat(stock(oferta)).isEqualTo(40);
     }
 
+    @Test
+    void ultimaUnidadProductoRetiradoOfertaInactivaYSeguimientosQuedanSembrados() {
+        assertThat(stock(UUID.fromString("55555555-5555-4555-8555-555555555515"))).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT status FROM product WHERE id = ?", String.class,
+                UUID.fromString("33333333-3333-4333-8333-33333333333f"))).isEqualTo("INACTIVE");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT administrative_active FROM offer WHERE id = ?", Boolean.class,
+                UUID.fromString("55555555-5555-4555-8555-555555555516"))).isFalse();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM product_follow", Integer.class)).isEqualTo(4);
+
+        new ResourceDatabasePopulator(new ClassPathResource(SEED)).execute(dataSource);
+
+        assertThat(stock(UUID.fromString("55555555-5555-4555-8555-555555555515"))).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM product_follow", Integer.class)).isEqualTo(4);
+    }
+
     private int stock(UUID oferta) {
         return jdbcTemplate.queryForObject("SELECT stock FROM offer WHERE id = ?", Integer.class, oferta);
     }
