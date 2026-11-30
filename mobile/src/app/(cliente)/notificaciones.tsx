@@ -133,6 +133,14 @@ export default function NotificacionesScreen() {
   return (
     <SafeAreaView style={styles.pantalla} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.contenido}>
+        {/* INT4-145: se abre desde Perfil; sin Tabs necesita su volver. */}
+        <Presionable
+          style={styles.botonVolver}
+          onPress={() => router.back()}
+          testID="notificaciones-volver"
+        >
+          <Text style={styles.botonVolverTexto}>← Volver</Text>
+        </Presionable>
         <Text style={styles.titulo}>Notificaciones</Text>
         <Text style={styles.descripcion}>
           Avisos de tus pedidos, pagos, retiros y del estado de los productos (agotados o
@@ -246,6 +254,8 @@ function formatearTiempoRelativo(iso: string): string {
 const styles = StyleSheet.create({
   pantalla: { flex: 1, backgroundColor: '#fff' },
   contenido: { padding: 24, gap: 16 },
+  botonVolver: { alignSelf: 'flex-start', marginBottom: 4 },
+  botonVolverTexto: { color: '#1D4ED8', fontSize: 14, fontWeight: '700' },
   titulo: { fontSize: 22, fontWeight: 'bold', color: '#0B2545' },
   descripcion: { fontSize: 14, color: '#5A6985', lineHeight: 19 },
   tarjetaCentrada: {

@@ -245,10 +245,15 @@ export default function CarritoScreen() {
                 </Text>
               </View>
 
-              <Presionable style={styles.btnPagar} onPress={handlePagar} testID="carrito-pagar">
-                <Text style={styles.btnPagarTexto}>
-                  {`Pagar con Mercado Pago ${formatearPrecio(total)}`}
-                </Text>
+              {/* INT4-145: la acción para avanzar del carrito es "Continuar
+                  compra". El cobro sigue ocurriendo en checkout, que es la
+                  pantalla que registra la compra y muestra el total. */}
+              <Presionable
+                style={styles.btnPagar}
+                onPress={handlePagar}
+                testID="carrito-continuar-compra"
+              >
+                <Text style={styles.btnPagarTexto}>Continuar compra</Text>
               </Presionable>
             </View>
           </>

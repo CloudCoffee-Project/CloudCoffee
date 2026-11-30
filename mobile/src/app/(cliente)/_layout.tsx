@@ -1,23 +1,24 @@
 // src/app/(cliente)/_layout.tsx
 //
-// Tabs del rol cliente. Mapeadas a las issues del Sprint 1:
-//   index (Catálogo)     -> INT4-26 a INT4-31
-//   carrito               -> INT4-32 a INT4-37
-//   mis-compras            -> INT4-50
-//   perfil                 -> INT4-23, INT4-24
-// "seguimientos" (orden en vivo), "mis-seguimientos" (INT4-45) y
-// "notificaciones" quedan como rutas internas navegables desde Perfil, no como
-// tabs propias (evita saturar la barra inferior).
+// Navegación del rol cliente (INT4-145). Antes acá había un <Tabs> con
+// Catálogo, Carrito, Mis Compras y Perfil: una barra inferior fija que estaba en
+// todas las pantallas, incluidas las del pago y el retiro, y que no ayudaba al
+// recorrido de compra. Ahora es un <Stack>: cada pantalla ofrece su propia
+// acción para avanzar y un "volver" explícito cuando tiene una pantalla previa.
+//
+// El header nativo se apaga (headerShown: false) porque cada pantalla dibuja su
+// propio encabezado y su botón de volver con el estilo del rol cliente. Expo
+// Router registra automáticamente todas las rutas del grupo, así que no hace
+// falta enumerarlas una por una.
+//
+// Las rutas internas siguen siendo las mismas: carrito, checkout,
+// resultado-pago, qr-retiro, seguimientos, mis-compras, mis-seguimientos,
+// notificaciones, perfil, campus, producto/[id], orden/[id] y pago/retorno.
+// Lo que cambia es cómo se llega: desde la acción de la pantalla anterior y no
+// desde la barra inferior. El layout del cajero NO se toca.
 
-import { Tabs } from 'expo-router';
+import { Stack } from 'expo-router';
 
 export default function ClienteLayout() {
-  return (
-    <Tabs screenOptions={{ headerShown: false }}>
-      <Tabs.Screen name="index" options={{ title: 'Catálogo' }} />
-      <Tabs.Screen name="carrito" options={{ title: 'Carrito' }} />
-      <Tabs.Screen name="mis-compras" options={{ title: 'Mis Compras' }} />
-      <Tabs.Screen name="perfil" options={{ title: 'Perfil' }} />
-    </Tabs>
-  );
+  return <Stack screenOptions={{ headerShown: false }} />;
 }

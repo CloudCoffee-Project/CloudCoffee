@@ -16,7 +16,7 @@ import { cancelarCompra, confirmarCompra, listarCompras } from '../services/comp
 import { cancelarOrden, confirmarOrden } from '../services/ordenes';
 import { useFocusEffect } from 'expo-router';
 import { ApiError } from '../services/httpClient';
-import { limpiarRouter, routerMock, textoDe } from '../test-utils';
+import { limpiarRouter, pulsar, routerMock, textoDe } from '../test-utils';
 import type { Compra, Orden } from '../types/domain';
 
 jest.mock('../services/compras', () => ({
@@ -106,6 +106,17 @@ describe('pantalla de Mis Compras', () => {
     });
 
     expect(tree.root.findByProps({ testID: 'compras-cargando' })).toBeDefined();
+
+    act(() => tree.unmount());
+  });
+
+  it('INT4-145: tiene un volver explícito', async () => {
+    mockListar.mockResolvedValue([]);
+
+    const tree = await renderizarMisCompras();
+    await pulsar(tree, 'mis-compras-volver');
+
+    expect(routerMock.back).toHaveBeenCalled();
 
     act(() => tree.unmount());
   });

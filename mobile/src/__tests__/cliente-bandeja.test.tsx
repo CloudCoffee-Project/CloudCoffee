@@ -10,7 +10,7 @@ import {
   vaciarHistorial,
 } from '../services/historialNotificaciones';
 import { useFocusEffect } from 'expo-router';
-import { limpiarRouter, routerMock, textoDe } from '../test-utils';
+import { limpiarRouter, pulsar, routerMock, textoDe } from '../test-utils';
 import type { NotificacionHistorial } from '../services/historialNotificaciones';
 
 jest.mock(
@@ -94,6 +94,15 @@ beforeEach(() => {
 });
 
 describe('pantalla de notificaciones (bandeja)', () => {
+  it('INT4-145: tiene un volver explícito', async () => {
+    const tree = await renderizarBandeja();
+    await pulsar(tree, 'notificaciones-volver');
+
+    expect(routerMock.back).toHaveBeenCalled();
+
+    act(() => tree.unmount());
+  });
+
   it('muestra el estado vacío cuando no hay notificaciones', async () => {
     const tree = await renderizarBandeja();
 
