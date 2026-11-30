@@ -180,6 +180,13 @@ export default function ResultadoPagoScreen() {
   if (cargando) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
+        <Presionable
+          style={styles.botonVolver}
+          onPress={() => router.back()}
+          testID="resultado-volver"
+        >
+          <Text style={styles.botonVolverTexto}>← Volver</Text>
+        </Presionable>
         <ActivityIndicator size="large" color="#0052CC" testID="resultado-cargando" />
         <Text style={styles.mensaje}>Consultando el estado real de tu pago…</Text>
       </SafeAreaView>
@@ -190,6 +197,13 @@ export default function ResultadoPagoScreen() {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <ScrollView contentContainerStyle={styles.contenido} showsVerticalScrollIndicator={false}>
+          <Presionable
+            style={styles.botonVolver}
+            onPress={() => router.back()}
+            testID="resultado-volver"
+          >
+            <Text style={styles.botonVolverTexto}>← Volver</Text>
+          </Presionable>
           <ErrorBackend
             error={error}
             mensaje={typeof error === 'string' ? error : undefined}
@@ -216,6 +230,16 @@ export default function ResultadoPagoScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView contentContainerStyle={styles.contenido} showsVerticalScrollIndicator={false}>
+        {/* INT4-145: sin Tabs, toda pantalla que tiene una anterior ofrece su
+            volver explícito. Acá el stack previo es el carrito (checkout usó
+            replace para no quedar en el historial). */}
+        <Presionable
+          style={styles.botonVolver}
+          onPress={() => router.back()}
+          testID="resultado-volver"
+        >
+          <Text style={styles.botonVolverTexto}>← Volver</Text>
+        </Presionable>
         <Text style={styles.emoji}>{contenido.emoji}</Text>
         <Text style={[styles.titulo, { color: contenido.color }]} testID="resultado-titulo">
           {contenido.titulo}
@@ -257,7 +281,7 @@ export default function ResultadoPagoScreen() {
               }
               testID="resultado-ir-qr"
             >
-              <Text style={styles.botonTexto}>Ver código de retiro</Text>
+              <Text style={styles.botonTexto}>Ver mi QR de retiro</Text>
             </Presionable>
           )}
 
@@ -272,7 +296,7 @@ export default function ResultadoPagoScreen() {
               }
               testID="resultado-ir-seguimiento"
             >
-              <Text style={styles.botonTexto}>Ver orden en vivo</Text>
+              <Text style={styles.botonTexto}>Seguir mi pedido</Text>
             </Presionable>
           )}
 
@@ -340,6 +364,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#999',
     marginTop: 2,
+  },
+  botonVolver: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+    marginBottom: 12,
+  },
+  botonVolverTexto: {
+    color: '#0052CC',
+    fontSize: 14,
+    fontWeight: '600',
   },
   acciones: {
     width: '100%',

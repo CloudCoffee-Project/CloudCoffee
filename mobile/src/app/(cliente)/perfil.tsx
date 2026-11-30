@@ -152,6 +152,16 @@ export default function PerfilScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* INT4-145: el perfil ya no es un tab, se abre desde el catálogo y
+            necesita su propio volver. Los accesos a las otras secciones viven
+            en la tarjeta para no depender de la barra inferior. */}
+        <Presionable
+          style={styles.botonVolver}
+          onPress={() => router.back()}
+          testID="perfil-volver"
+        >
+          <Text style={styles.botonVolverTexto}>← Volver</Text>
+        </Presionable>
         {cargando ? (
           <ActivityIndicator size="large" color="#0052CC" testID="cargando-perfil" />
         ) : (
@@ -291,6 +301,13 @@ export default function PerfilScreen() {
                 </View>
 
                 <View style={styles.actionsStack}>
+                  <Presionable
+                    style={styles.btnMisCompras}
+                    onPress={() => router.push('/(cliente)/mis-compras')}
+                    testID="mis-compras"
+                  >
+                    <Text style={styles.btnMisComprasTexto}>🛍️ Mis compras</Text>
+                  </Presionable>
                   <Presionable
                     style={styles.btnEditar}
                     onPress={abrirEdicion}
@@ -483,6 +500,29 @@ const styles = StyleSheet.create({
   },
   actionsStack: {
     gap: 8,
+  },
+  botonVolver: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+    marginBottom: 12,
+  },
+  botonVolverTexto: {
+    color: '#0052CC',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  btnMisCompras: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1.5,
+    borderColor: '#BFDBFE',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  btnMisComprasTexto: {
+    color: '#0052CC',
+    fontSize: 13,
+    fontWeight: '700',
   },
   btnEditar: {
     backgroundColor: '#EFF6FF',

@@ -119,6 +119,34 @@ describe('Pantalla Mi Perfil', () => {
     act(() => tree.unmount());
   });
 
+  it('INT4-145: tiene un volver explícito', async () => {
+    mockObtenerPerfil.mockResolvedValue(perfilMock);
+
+    const tree = await renderizarPerfil();
+    await pulsar(tree, 'perfil-volver');
+
+    expect(routerMock.back).toHaveBeenCalled();
+
+    act(() => tree.unmount());
+  });
+
+  it('INT4-145: concentra Mis compras, Mis seguimientos y Notificaciones', async () => {
+    mockObtenerPerfil.mockResolvedValue(perfilMock);
+
+    const tree = await renderizarPerfil();
+    expect(textoDe(tree.root.findByProps({ testID: 'mis-compras' }))).toContain('Mis compras');
+
+    await pulsar(tree, 'mis-compras');
+    await pulsar(tree, 'mis-seguimientos');
+    await pulsar(tree, 'ver-notificaciones');
+
+    expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/mis-compras');
+    expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/mis-seguimientos');
+    expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/notificaciones');
+
+    act(() => tree.unmount());
+  });
+
   it('muestra el error de carga con opción de reintentar', async () => {
     mockObtenerPerfil.mockRejectedValue(new ApiError('Servicio no disponible', 503));
 
