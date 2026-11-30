@@ -1,6 +1,7 @@
 package cl.cloudcoffee.notification_service.messaging;
 
 import cl.cloudcoffee.notification_service.email.EmailService;
+import cl.cloudcoffee.notification_service.email.NotificationEmailDeliveryService;
 import cl.cloudcoffee.notification_service.history.NotificationHistoryService;
 import cl.cloudcoffee.notification_service.push.NotificationPushService;
 import cl.cloudcoffee.notification_service.websocket.NotificationWebSocketPublisher;
@@ -22,6 +23,7 @@ class NotificationEventPushRoutingTests {
 
     @Mock NotificationHistoryService historyService;
     @Mock EmailService emailService;
+    @Mock NotificationEmailDeliveryService emailDeliveryService;
     @Mock NotificationWebSocketPublisher webSocketPublisher;
     @Mock NotificationPushService pushService;
 
@@ -77,7 +79,8 @@ class NotificationEventPushRoutingTests {
     }
 
     private NotificationEventConsumer consumer() {
-        return new NotificationEventConsumer(historyService, emailService, webSocketPublisher, pushService,
+        return new NotificationEventConsumer(historyService, emailService, emailDeliveryService,
+                webSocketPublisher, pushService,
                 org.mockito.Mockito.mock(cl.cloudcoffee.notification_service.history.CuentaAnonimizadaService.class));
     }
 

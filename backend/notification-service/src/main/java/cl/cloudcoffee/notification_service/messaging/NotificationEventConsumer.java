@@ -1,6 +1,7 @@
 package cl.cloudcoffee.notification_service.messaging;
 
 import cl.cloudcoffee.notification_service.email.EmailService;
+import cl.cloudcoffee.notification_service.email.NotificationEmailDeliveryService;
 import cl.cloudcoffee.notification_service.history.CuentaAnonimizadaService;
 import cl.cloudcoffee.notification_service.history.NotificationHistoryService;
 import cl.cloudcoffee.notification_service.push.NotificationPushService;
@@ -21,6 +22,7 @@ public class NotificationEventConsumer {
 
     private final NotificationHistoryService historyService;
     private final EmailService emailService;
+    private final NotificationEmailDeliveryService emailDeliveryService;
     private final NotificationWebSocketPublisher webSocketPublisher;
     private final NotificationPushService pushService;
     private final CuentaAnonimizadaService cuentasAnonimizadas;
@@ -34,12 +36,14 @@ public class NotificationEventConsumer {
     public NotificationEventConsumer(
             NotificationHistoryService historyService,
             EmailService emailService,
+            NotificationEmailDeliveryService emailDeliveryService,
             NotificationWebSocketPublisher webSocketPublisher,
             NotificationPushService pushService,
             CuentaAnonimizadaService cuentasAnonimizadas
     ) {
         this.historyService = historyService;
         this.emailService = emailService;
+        this.emailDeliveryService = emailDeliveryService;
         this.webSocketPublisher = webSocketPublisher;
         this.pushService = pushService;
         this.cuentasAnonimizadas = cuentasAnonimizadas;
@@ -84,6 +88,7 @@ public class NotificationEventConsumer {
                 case "order.orden.entregada.v1":
                     webSocketPublisher.publish(event);
                     pushService.enqueueOrderEvent(event);
+                    emailDeliveryService.enqueueOrderEvent(event);
                     historyService.registerSuccess(event);
                     break;
                 case "catalog.stock.actualizado.v1":

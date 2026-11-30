@@ -38,12 +38,12 @@ public class EmailService {
             helper.setText(htmlContent, true);
 
             mailSender.send(message);
-            LOGGER.info("Correo enviado exitosamente a {}", to);
+            LOGGER.info("Correo enviado exitosamente");
         } catch (MessagingException e) {
-            LOGGER.error("Error enviando correo a {}", to);
+            LOGGER.error("Error enviando correo");
             throw new RuntimeException("Error al enviar el correo", e);
         } catch (Exception e) {
-            LOGGER.error("Fallo inesperado al enviar correo a {}", to);
+            LOGGER.error("Fallo inesperado al enviar correo");
             throw new RuntimeException("Fallo inesperado al enviar el correo", e);
         }
     }

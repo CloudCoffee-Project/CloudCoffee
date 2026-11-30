@@ -52,6 +52,12 @@ app:
     dispatch-ms: ${FCM_DISPATCH_MS:5000}
   mail:
     from: ${SMTP_FROM:noreply@cloudcoffee.cl}
+  mobile:
+    url: ${MOBILE_APP_URL:cloudcoffee://}
+  email:
+    dispatch-ms: ${EMAIL_DISPATCH_MS:5000}
+    retry:
+      initial-delay-seconds: ${EMAIL_RETRY_INITIAL_DELAY_SECONDS:30}
   websocket:
     allowed-origins: ${WEBSOCKET_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   password-reset:

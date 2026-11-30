@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Resultado de tu compra</title>
+</head>
+<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+    <h2>Resultado de tu compra en CloudCoffee</h2>
+    <p th:if="${notificationType == 'PURCHASE_CREATED'}">
+        Recibimos tu compra. El pago está pendiente; te avisaremos cuando se resuelva.
+    </p>
+    <p th:if="${resultadoPago == 'aprobado'}">Tu pago fue aprobado y tu compra está confirmada.</p>
+    <p th:if="${resultadoPago == 'rechazado'}">No se pudo aprobar el pago de tu compra.</p>
+    <p>Compra <strong th:text="${compraId}"></strong></p>
+    <p th:if="${montoTotal != null}">
+        Total: <strong th:text="|${montoTotal} ${moneda}|"></strong>
+    </p>
+    <p><a th:href="${compraUrl}">Ver compra en CloudCoffee web</a></p>
+    <p><a th:href="${appUrl}">Abrir mis compras en la app</a></p>
+    <p>Por seguridad, este correo no contiene códigos ni credenciales de retiro.</p>
+    <p>Saludos,<br>El equipo de CloudCoffee</p>
+</body>
+</html>
