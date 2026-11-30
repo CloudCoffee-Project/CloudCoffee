@@ -399,7 +399,9 @@ def _assert_outbox_events(
 
     def _ready() -> bool:
         rows = db.query_rows("order-db", sql)
-        found = {r[0] for r in rows if len(r) >= 5 and r[1] == "t"}
+        if not rows or any(len(r) < 5 or r[1] != "t" for r in rows):
+            return False
+        found = {r[0] for r in rows}
         return all(t in found for t in expected_types)
 
     db.poll_until(f"eventos outbox publicados {expected_types}", _ready, timeout_seconds=25.0)
@@ -577,6 +579,281 @@ def run_approved_payment_stage(
     return {**ctx, "pago_id": pago_id}
 
 
+def _fulfill_single_order(
+    client: ApiClient,
+    *,
+    orden_id: str,
+    cafeteria_id: str,
+    cajero_propio_token: str,
+    cajero_ajeno_token: str,
+    cliente_a_token: str,
+    cliente_b_token: str,
+    etiqueta: str,
+) -> None:
+    # El QR no debe estar disponible antes de marcar la orden como lista.
+    assert_eq(
+        client.request("GET", f"/v1/orders/{orden_id}/qr", token=cliente_a_token).status,
+        409,
+        f"QR no disponible antes de listo ({etiqueta})",
+    )
+
+    # Aislamiento y roles en preparación.
+    cajero_ajeno_listo = client.request(
+        "POST",
+        f"/v1/orders/{orden_id}/listo",
+        token=cajero_ajeno_token,
+        idempotency_key=str(uuid.uuid4()),
+    )
+    assert_true(
+        cajero_ajeno_listo.status in (403, 404),
+        f"Cajero ajeno rechazado al preparar ({etiqueta}): {cajero_ajeno_listo.status}",
+    )
+    assert_eq(
+        client.request(
+            "POST",
+            f"/v1/orders/{orden_id}/listo",
+            token=cliente_a_token,
+            idempotency_key=str(uuid.uuid4()),
+        ).status,
+        403,
+        f"Cliente no puede marcar orden lista ({etiqueta})",
+    )
+
+    listo_key = str(uuid.uuid4())
+    listo_resp = client.request(
+        "POST",
+        f"/v1/orders/{orden_id}/listo",
+        token=cajero_propio_token,
+        idempotency_key=listo_key,
+    )
+    assert_eq(listo_resp.status, 200, f"Preparación de orden ({etiqueta})")
+    assert_eq(listo_resp.body_json["estado"], "listo_para_retiro", f"Estado listo_para_retiro ({etiqueta})")
+
+    # Repetición idempotente de /listo.
+    listo_replay = client.request(
+        "POST",
+        f"/v1/orders/{orden_id}/listo",
+        token=cajero_propio_token,
+        idempotency_key=listo_key,
+    )
+    assert_eq(listo_replay.status, 200, f"Replay de /listo ({etiqueta})")
+    assert_eq(listo_replay.headers.get("idempotency-replayed"), "true", f"Idempotency-Replayed /listo ({etiqueta})")
+
+    # Obtención de QR por el propietario y rechazo a otro cliente.
+    assert_eq(
+        client.request("GET", f"/v1/orders/{orden_id}/qr", token=cliente_b_token).status,
+        404,
+        f"Otro cliente no puede obtener QR ({etiqueta})",
+    )
+    qr_resp = client.request("GET", f"/v1/orders/{orden_id}/qr", token=cliente_a_token)
+    assert_eq(qr_resp.status, 200, f"Obtención de QR ({etiqueta})")
+    qr = qr_resp.body_json
+    codigo = qr["codigo"]
+    assert_eq(qr["ordenId"], orden_id, f"ordenId en QR ({etiqueta})")
+    assert_true(len(codigo) >= 16, f"Código QR opaco ({etiqueta})")
+    assert_true(orden_id not in codigo and cafeteria_id not in codigo, f"QR no expone IDs en claro ({etiqueta})")
+    assert_true(bool(qr.get("expiraAt")), f"expiraAt presente en QR ({etiqueta})")
+
+    # Validación del QR por cajero propio y rechazo a cafetería ajena.
+    val_ajeno = client.request(
+        "POST",
+        "/v1/orders/validar-retiro",
+        token=cajero_ajeno_token,
+        body={"codigo": codigo},
+    )
+    assert_true(
+        val_ajeno.status in (403, 404),
+        f"Cajero ajeno no puede validar QR ({etiqueta}): {val_ajeno.status}",
+    )
+    val_resp = client.request(
+        "POST",
+        "/v1/orders/validar-retiro",
+        token=cajero_propio_token,
+        body={"codigo": codigo},
+    )
+    assert_eq(val_resp.status, 200, f"Validación de QR ({etiqueta})")
+    assert_eq(val_resp.body_json["orden"]["ordenId"], orden_id, f"Orden validada coincide ({etiqueta})")
+    assert_eq(val_resp.body_json["orden"]["cafeteriaId"], cafeteria_id, f"Cafetería validada coincide ({etiqueta})")
+
+    # Entrega única: controles de rol/cafetería + entrega con Idempotency-Key.
+    assert_eq(
+        client.request(
+            "POST",
+            f"/v1/orders/{orden_id}/entregar",
+            token=cliente_a_token,
+            body={"codigo": codigo},
+            idempotency_key=str(uuid.uuid4()),
+        ).status,
+        403,
+        f"Cliente no puede confirmar entrega ({etiqueta})",
+    )
+    entregar_ajeno = client.request(
+        "POST",
+        f"/v1/orders/{orden_id}/entregar",
+        token=cajero_ajeno_token,
+        body={"codigo": codigo},
+        idempotency_key=str(uuid.uuid4()),
+    )
+    assert_true(
+        entregar_ajeno.status in (403, 404),
+        f"Cajero ajeno no puede confirmar entrega ({etiqueta}): {entregar_ajeno.status}",
+    )
+
+    entregar_key = str(uuid.uuid4())
+    entregar_resp = client.request(
+        "POST",
+        f"/v1/orders/{orden_id}/entregar",
+        token=cajero_propio_token,
+        body={"codigo": codigo},
+        idempotency_key=entregar_key,
+    )
+    assert_eq(entregar_resp.status, 200, f"Confirmación de entrega ({etiqueta})")
+    entregada = entregar_resp.body_json
+    assert_eq(entregada["estado"], "entregado", f"Orden en estado entregado ({etiqueta})")
+    assert_true(bool(entregada.get("entregadoAt")), f"entregadoAt informado ({etiqueta})")
+
+    # Repeticiones posteriores a la entrega: misma clave -> replay; nueva clave / validar -> 409; otra cafetería -> 403.
+    entregar_replay = client.request(
+        "POST",
+        f"/v1/orders/{orden_id}/entregar",
+        token=cajero_propio_token,
+        body={"codigo": codigo},
+        idempotency_key=entregar_key,
+    )
+    assert_eq(entregar_replay.status, 200, f"Replay de entrega con misma clave ({etiqueta})")
+    assert_eq(
+        entregar_replay.headers.get("idempotency-replayed"),
+        "true",
+        f"Idempotency-Replayed en entrega ({etiqueta})",
+    )
+    assert_eq(
+        client.request(
+            "POST",
+            f"/v1/orders/{orden_id}/entregar",
+            token=cajero_propio_token,
+            body={"codigo": codigo},
+            idempotency_key=str(uuid.uuid4()),
+        ).status,
+        409,
+        f"Entrega con otra clave tras entregar rechazada ({etiqueta})",
+    )
+    assert_eq(
+        client.request(
+            "POST",
+            "/v1/orders/validar-retiro",
+            token=cajero_propio_token,
+            body={"codigo": codigo},
+        ).status,
+        409,
+        f"QR deja de ser utilizable tras entregar ({etiqueta})",
+    )
+    entregar_ajeno_post = client.request(
+        "POST",
+        f"/v1/orders/{orden_id}/entregar",
+        token=cajero_ajeno_token,
+        body={"codigo": codigo},
+        idempotency_key=str(uuid.uuid4()),
+    )
+    assert_true(
+        entregar_ajeno_post.status in (403, 404),
+        f"Otra cafetería sigue rechazada tras entregar ({etiqueta}): {entregar_ajeno_post.status}",
+    )
+
+
+def run_fulfillment_stage(
+    client: ApiClient,
+    db: ComposeDbInspector,
+    tokens: dict[str, str],
+    ctx: dict[str, Any],
+) -> None:
+    print("==> [Etapa 3] Preparación por cafetería, QR, entrega única e historial final")
+    compra_id = ctx["compra_id"]
+    orden_central_id = ctx["orden_central_id"]
+    orden_biblio_id = ctx["orden_biblio_id"]
+
+    # 1) Preparar y entregar Cafetería Central; verificar que Biblioteca permanece en pagado.
+    _fulfill_single_order(
+        client,
+        orden_id=orden_central_id,
+        cafeteria_id=CAFETERIA_CENTRAL,
+        cajero_propio_token=tokens["cajero_central"],
+        cajero_ajeno_token=tokens["cajero_biblio"],
+        cliente_a_token=tokens["cliente_a"],
+        cliente_b_token=tokens["cliente_b"],
+        etiqueta="Central",
+    )
+
+    compra_parcial = client.request("GET", f"/v1/compras/{compra_id}", token=tokens["cliente_a"]).body_json
+    assert_eq(compra_parcial["estado"], "pagado", "Compra sigue en pagado mientras falta otra cafetería")
+    biblio_parcial = next(o for o in compra_parcial["ordenes"] if o["ordenId"] == orden_biblio_id)
+    assert_eq(biblio_parcial["estado"], "pagado", "Orden Biblioteca no cambia al entregar Central")
+
+    # 2) Preparar y entregar Cafetería Biblioteca.
+    _fulfill_single_order(
+        client,
+        orden_id=orden_biblio_id,
+        cafeteria_id=CAFETERIA_BIBLIOTECA,
+        cajero_propio_token=tokens["cajero_biblio"],
+        cajero_ajeno_token=tokens["cajero_central"],
+        cliente_a_token=tokens["cliente_a"],
+        cliente_b_token=tokens["cliente_b"],
+        etiqueta="Biblioteca",
+    )
+
+    # 3) Compra global permanece en pagado con todas sus órdenes en entregado y stock sin cambios.
+    compra_final_resp = client.request("GET", f"/v1/compras/{compra_id}", token=tokens["cliente_a"])
+    assert_eq(compra_final_resp.status, 200, "Consulta final de compra")
+    compra_final = compra_final_resp.body_json
+    assert_eq(compra_final["estado"], "pagado", "Compra conserva estado pagado con órdenes entregadas")
+    for orden in compra_final["ordenes"]:
+        assert_eq(orden["estado"], "entregado", f"Orden {orden['ordenId']} en estado entregado")
+
+    assert_eq(
+        get_offer_stock_from_catalog(client, CAMPUS_SAN_FRANCISCO, OFERTA_AMERICANO_CENTRAL)[0],
+        ctx["stock_central_reservado"],
+        "Stock final Central sin variación tras entregas",
+    )
+    assert_eq(
+        get_offer_stock_from_catalog(client, CAMPUS_SAN_FRANCISCO, OFERTA_AMERICANO_BIBLIOTECA)[0],
+        ctx["stock_biblio_reservado"],
+        "Stock final Biblioteca sin variación tras entregas",
+    )
+
+    if db.enabled:
+        retiros_count = int(
+            db.query_scalar(
+                "order-db",
+                f"SELECT COUNT(*) FROM orden_retiros "
+                f"WHERE orden_id IN ('{orden_central_id}', '{orden_biblio_id}') "
+                f"AND entregado_por IS NOT NULL AND entregado_at IS NOT NULL",
+            )
+        )
+        assert_eq(retiros_count, 2, "Auditoría de entrega registrada para ambas órdenes en orden_retiros")
+
+        _assert_outbox_events(
+            db,
+            compra_id,
+            ["order.orden.estado-cambiado.v1", "order.compra.estado-cambiado.v1"],
+        )
+        for oid in (orden_central_id, orden_biblio_id):
+            entregada_events = [
+                r[0]
+                for r in db.query_rows(
+                    "order-db",
+                    f"SELECT cuerpo FROM order_outbox "
+                    f"WHERE event_type = 'order.orden.estado-cambiado.v1' AND cuerpo LIKE '%{oid}%'",
+                )
+                if json.loads(r[0]).get("payload", {}).get("estado") == "entregado"
+            ]
+            assert_eq(len(entregada_events), 1, f"Exactamente 1 evento final de entrega para orden {oid}")
+
+    print(
+        f"    OK compraId={compra_id} estado=pagado (2/2 órdenes entregado) | "
+        f"stock Central {ctx['stock_central_inicial']}->{ctx['stock_central_reservado']}, "
+        f"Biblioteca {ctx['stock_biblio_inicial']}->{ctx['stock_biblio_reservado']}"
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Prueba integrada E2E flujo aprobado INT2-82")
     parser.add_argument(
@@ -608,8 +885,9 @@ def main() -> int:
     }
 
     ctx = run_creation_stage(client, db, tokens)
-    run_approved_payment_stage(client, db, tokens, ctx)
-    print("==> Etapas 1 y 2 completadas correctamente")
+    ctx = run_approved_payment_stage(client, db, tokens, ctx)
+    run_fulfillment_stage(client, db, tokens, ctx)
+    print("==> Flujo E2E completo (creación -> pago aprobado -> stock -> preparación -> QR -> entrega) OK")
     return 0
 
 
