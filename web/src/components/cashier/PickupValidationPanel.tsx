@@ -192,12 +192,14 @@ export function PickupValidationPanel({
       // Ignorar si el entorno no implementa srcObject/play
     }
 
+    const activeSession = cameraSessionRef.current;
     clearScanTimer();
     scanTimerRef.current = setInterval(() => {
       if (
         !mountedRef.current ||
         inFlightRef.current ||
         detectingFrameRef.current ||
+        cameraSessionRef.current !== activeSession ||
         !videoRef.current ||
         !detectorRef.current
       ) {
@@ -208,7 +210,11 @@ export function PickupValidationPanel({
       detectorRef.current
         .detect(videoRef.current)
         .then((barcodes) => {
-          if (!mountedRef.current || inFlightRef.current) {
+          if (
+            !mountedRef.current ||
+            inFlightRef.current ||
+            cameraSessionRef.current !== activeSession
+          ) {
             return;
           }
           const matched = barcodes.find(
@@ -235,7 +241,12 @@ export function PickupValidationPanel({
   }, [cameraPhase, scanIntervalMs, clearScanTimer, stopCamera, submitValidation]);
 
   const handleStartCamera = async () => {
-    if (inFlightRef.current || accessRevoked || cameraPhase === 'starting') {
+    if (
+      inFlightRef.current ||
+      accessRevoked ||
+      cameraPhase === 'starting' ||
+      cameraPhase === 'scanning'
+    ) {
       return;
     }
 
@@ -487,7 +498,7 @@ export function PickupValidationPanel({
               <div className="pickup-result-header">
                 <div>
                   <div className="pickup-result-badges">
-                    <span className="pickup-valid-badge">Código válido · Listo para retiro</span>
+                    <span className="pickup-valid-badge">Código válido</span>
                     <span className="pickup-status-badge">
                       {formatOrderStatus(result.orden.estado)}
                     </span>

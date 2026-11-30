@@ -176,7 +176,7 @@ describe('Leer QR o código manual desde el panel de cajero (INT2-91)', () => {
     });
 
     expect(await screen.findByText('Orden ORD-901')).toBeTruthy();
-    expect(screen.getByText('Código válido · Listo para retiro')).toBeTruthy();
+    expect(screen.getByText('Código válido')).toBeTruthy();
     expect(screen.getByText('Listo para retiro')).toBeTruthy();
     expect(screen.getByText(/Latte Vainilla/i)).toBeTruthy();
     expect(screen.getAllByText('$4.500').length).toBeGreaterThanOrEqual(2);
@@ -470,5 +470,51 @@ describe('Leer QR o código manual desde el panel de cajero (INT2-91)', () => {
     await waitFor(() => {
       expect(request).not.toHaveBeenCalled();
     });
+  });
+
+  it('no dispara validación tardía si el cajero detiene la cámara antes de resolverse el frame', async () => {
+    localStorage.setItem('accessToken', createJwt({ role: 'CAJERO', cafeteriaId: cafCentral }));
+
+    const stopTrack = vi.fn();
+    const fakeStream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+    const getUserMedia = vi.fn().mockResolvedValue(fakeStream);
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia },
+    });
+
+    let resolveFrame!: (barcodes: Array<{ rawValue: string }>) => void;
+    const detectMock = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveFrame = resolve;
+        }),
+    );
+
+    class FakeBarcodeDetector {
+      static async getSupportedFormats() {
+        return ['qr_code'];
+      }
+      detect = detectMock;
+    }
+    (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector = FakeBarcodeDetector;
+
+    renderApp('/cajero/validar-retiro');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Activar cámara QR' }));
+
+    await waitFor(() => {
+      expect(detectMock).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Detener cámara' }));
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveFrame([{ rawValue: validOpaqueToken }]);
+    });
+
+    expect(request).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Activar cámara QR' })).toBeTruthy();
   });
 });

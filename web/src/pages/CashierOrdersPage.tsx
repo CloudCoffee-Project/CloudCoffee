@@ -33,7 +33,7 @@ const STREAM_STATE_LABELS: Record<StreamConnectionState, string> = {
 };
 
 export function CashierOrdersPage() {
-  const { cafeteriaId } = useAuth();
+  const { userId, cafeteriaId } = useAuth();
   const [estadoFilter, setEstadoFilter] = useState<string>('');
   const [codigoInput, setCodigoInput] = useState<string>('');
   const [appliedCodigo, setAppliedCodigo] = useState<string>('');
@@ -272,7 +272,7 @@ export function CashierOrdersPage() {
 
       {cafeteriaId && !accessRevoked && (
         <PickupValidationPanel
-          key={cafeteriaId}
+          key={`${userId ?? ''}:${cafeteriaId}`}
           cafeteriaId={cafeteriaId}
           headingLevel="h2"
         />

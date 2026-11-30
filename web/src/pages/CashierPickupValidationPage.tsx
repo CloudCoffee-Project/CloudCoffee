@@ -8,19 +8,19 @@ export function CashierPickupValidationPage() {
 
   if (role !== 'CAJERO') {
     return (
-      <main className="cashier-orders-page">
+      <section className="cashier-orders-page">
         <section className="cashier-feedback-card cashier-feedback-card--error" role="alert">
           <h1>Acceso restringido</h1>
           <p>Solo un cajero autorizado puede validar códigos de retiro.</p>
         </section>
-      </main>
+      </section>
     );
   }
 
   const trimmedCafeteriaId = cafeteriaId?.trim() ?? '';
   if (!trimmedCafeteriaId) {
     return (
-      <main className="cashier-orders-page">
+      <section className="cashier-orders-page">
         <section className="cashier-feedback-card" role="status">
           <h1>Personal sin cafetería asignada</h1>
           <p>
@@ -28,12 +28,12 @@ export function CashierPickupValidationPage() {
             contar con una asignación vigente.
           </p>
         </section>
-      </main>
+      </section>
     );
   }
 
   return (
-    <main className="cashier-orders-page">
+    <section className="cashier-orders-page">
       <header className="cashier-orders-header">
         <div>
           <span className="cashier-orders-badge">Operación de Cafetería</span>
@@ -62,6 +62,6 @@ export function CashierPickupValidationPage() {
         cafeteriaId={trimmedCafeteriaId}
         headingLevel="h2"
       />
-    </main>
+    </section>
   );
 }
