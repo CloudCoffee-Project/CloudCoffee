@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Orden lista para retirar</title>
+</head>
+<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+    <h2>Tu orden está lista para retirar</h2>
+    <p>La orden <strong th:text="${ordenId}"></strong> está lista en la cafetería.</p>
+    <p><a th:href="${compraUrl}">Ver compra en CloudCoffee web</a></p>
+    <p><a th:href="${appUrl}">Abrir la orden en la app</a></p>
+    <p>Presenta el código de retiro desde la app o el sitio web. No compartas tu código.</p>
+    <p>Saludos,<br>El equipo de CloudCoffee</p>
+</body>
+</html>
