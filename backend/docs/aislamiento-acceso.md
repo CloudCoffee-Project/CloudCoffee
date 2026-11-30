@@ -62,7 +62,7 @@ El ajuste de stock se permite igual al cajero y al administrador de la cafeterí
   como inexistente: invitar o reasignar personal fallaba fuera de las pruebas (que simulan
   Catalog). Además, al quedar fuera del filtro interno, cualquier JWT podía leerla. Se movió a
   `InternalCafeteriaController`, bajo `/internal/servicios/**`; el contrato OpenAPI público
-  de Catalog pasa de 35 a 33 rutas.
+  de Catalog tiene dos rutas menos (34 tras sumar `productos-activos` de INT2-134).
 * **El perfil propio no revisaba si la cuenta estaba activa.** Con un access token vigente, una
   cuenta desactivada podía cambiar su contraseña y una cuenta anonimizada podía volver a recibir
   nombre y teléfono. `PerfilService` ahora responde `403 CUENTA_INACTIVA`.

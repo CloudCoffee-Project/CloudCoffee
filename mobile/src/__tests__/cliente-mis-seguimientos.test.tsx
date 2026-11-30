@@ -7,7 +7,7 @@ import MisSeguimientosScreen from '../app/(cliente)/mis-seguimientos';
 import { eliminarSeguimiento, listarSeguimientos } from '../services/seguimientos';
 import { useFocusEffect } from 'expo-router';
 import { ApiError } from '../services/httpClient';
-import { textoDe } from '../test-utils';
+import { limpiarRouter, pulsar, routerMock, textoDe } from '../test-utils';
 import type { Seguimiento } from '../types/domain';
 
 const alertSpy = jest.spyOn(Alert, 'alert');
@@ -73,9 +73,21 @@ beforeEach(() => {
   mockListar.mockReset();
   mockEliminar.mockReset();
   mockUseFocusEffect.mockReset();
+  limpiarRouter();
 });
 
 describe('pantalla de Mis Seguimientos', () => {
+  it('INT4-145: tiene un volver explícito', async () => {
+    mockListar.mockResolvedValue([]);
+
+    const tree = await renderizarSeguimientos();
+    await pulsar(tree, 'mis-seguimientos-volver');
+
+    expect(routerMock.back).toHaveBeenCalled();
+
+    act(() => tree.unmount());
+  });
+
   it('muestra el estado de carga mientras resuelve el listado', async () => {
     let tree!: ReactTestRenderer;
     await act(async () => {

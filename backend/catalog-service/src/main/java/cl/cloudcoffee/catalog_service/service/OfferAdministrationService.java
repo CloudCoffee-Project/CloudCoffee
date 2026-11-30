@@ -11,6 +11,9 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -21,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import cl.cloudcoffee.catalog_service.dto.CrearOfertaRequest;
 import cl.cloudcoffee.catalog_service.dto.EditarOfertaRequest;
 import cl.cloudcoffee.catalog_service.dto.OfertaAdminResponse;
+import cl.cloudcoffee.catalog_service.dto.ProductAdminResponse;
 import cl.cloudcoffee.catalog_service.model.entity.CatalogAudit;
 import cl.cloudcoffee.catalog_service.model.entity.CatalogIdempotency;
 import cl.cloudcoffee.catalog_service.model.entity.Cafeteria;
@@ -68,6 +72,16 @@ public class OfferAdministrationService {
         this.cafeteriaAccess = cafeteriaAccess;
         this.json = json;
         this.clock = clock;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ProductAdminResponse> listarProductosActivos(UUID cafeteriaId, Pageable pageable,
+            Authentication authentication) {
+        requireAdmin(authentication, cafeteriaId, cafeteriaAccess);
+        Pageable safe = PageRequest.of(
+                Math.max(0, pageable.getPageNumber()),
+                Math.max(1, Math.min(100, pageable.getPageSize())));
+        return products.findActiveForOffers(safe).map(ProductAdminResponse::from);
     }
 
     public Creation crear(UUID cafeteriaId, CrearOfertaRequest request, UUID idempotencyKey,

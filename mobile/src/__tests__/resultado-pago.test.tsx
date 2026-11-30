@@ -128,7 +128,10 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
       pathname: '/(cliente)/qr-retiro',
       params: { compraId: 'compra-123' },
     });
-    expect(() => tree.root.findByProps({ testID: 'resultado-ir-qr' })).not.toThrow();
+    expect(texto(tree, 'resultado-ir-qr')).toBe('Ver mi QR de retiro');
+
+    await pulsar(tree, 'resultado-volver');
+    expect(routerMock.back).toHaveBeenCalled();
 
     desmontar(tree);
   });
@@ -143,6 +146,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
       pathname: '/(cliente)/seguimientos',
       params: { compraId: 'compra-123', ordenId: 'orden-1' },
     });
+    expect(texto(tree, 'resultado-ir-seguimiento')).toBe('Seguir mi pedido');
 
     desmontar(tree);
   });

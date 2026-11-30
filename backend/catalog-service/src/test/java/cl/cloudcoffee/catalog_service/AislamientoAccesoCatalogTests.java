@@ -93,6 +93,7 @@ class AislamientoAccesoCatalogTests extends JwtTestSupport {
                 new Ruta(HttpMethod.POST, "/catalog/admin/productos/" + INEXISTENTE + "/baja", null, Alcance.SUPER_ADMIN),
                 new Ruta(HttpMethod.GET, "/catalog/admin/imagenes/productos", null, Alcance.SUPER_ADMIN),
                 new Ruta(HttpMethod.GET, c, null, Alcance.ADMIN_CAFETERIA),
+                new Ruta(HttpMethod.GET, c + "/productos-activos", null, Alcance.ADMIN_CAFETERIA),
                 new Ruta(HttpMethod.POST, c + "/ofertas/" + INEXISTENTE + "/baja", null, Alcance.ADMIN_CAFETERIA),
                 new Ruta(HttpMethod.POST, c + "/ofertas/" + INEXISTENTE + "/reactivar", null, Alcance.ADMIN_CAFETERIA),
                 new Ruta(HttpMethod.GET, c + "/ofertas", null, Alcance.PERSONAL),

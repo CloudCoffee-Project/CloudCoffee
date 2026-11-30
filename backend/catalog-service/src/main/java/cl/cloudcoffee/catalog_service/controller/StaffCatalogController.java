@@ -34,6 +34,7 @@ import cl.cloudcoffee.catalog_service.dto.CafeteriaInventoryItemResponse;
 import cl.cloudcoffee.catalog_service.dto.CrearOfertaRequest;
 import cl.cloudcoffee.catalog_service.dto.EditarOfertaRequest;
 import cl.cloudcoffee.catalog_service.dto.OfertaAdminResponse;
+import cl.cloudcoffee.catalog_service.dto.ProductAdminResponse;
 import cl.cloudcoffee.catalog_service.dto.StockAdjustmentResponse;
 import cl.cloudcoffee.catalog_service.service.CafeteriaInventoryService;
 import cl.cloudcoffee.catalog_service.service.OfferAdministrationService;
@@ -61,6 +62,23 @@ public class StaffCatalogController {
         this.cafeteriaAccess = cafeteriaAccess;
         this.stockAdjustments = stockAdjustments;
         this.offerAdministration = offerAdministration;
+    }
+
+    @Operation(operationId = "listarProductosActivosParaOferta",
+            summary = "Listar productos activos disponibles para crear ofertas",
+            description = "Requiere JWT de ADMIN_CAFETERIA con asignación persistida a la cafetería indicada. "
+                    + "Solo devuelve productos y categorías activos; SUPER_ADMIN, CAJERO y personal de otra "
+                    + "cafetería no pueden usar este listado.")
+    @SecurityRequirement(name = "bearerAuth")
+    @ApiResponse(responseCode = "200", description = "Página de productos activos")
+    @ApiResponse(responseCode = "403", description = "Rol o asignación de cafetería no autorizados")
+    @GetMapping("/{cafeteriaId}/productos-activos")
+    public AdminPageResponse<ProductAdminResponse> findActiveProductsForOffers(
+            @PathVariable UUID cafeteriaId,
+            @ParameterObject Pageable pageable,
+            Authentication authentication) {
+        return AdminPageResponse.from(
+                offerAdministration.listarProductosActivos(cafeteriaId, pageable, authentication));
     }
 
     @Operation(operationId = "inventarioCafeteria", summary = "Inventario de la cafetería asignada",

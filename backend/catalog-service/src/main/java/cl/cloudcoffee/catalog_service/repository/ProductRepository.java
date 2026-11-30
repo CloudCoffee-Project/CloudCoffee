@@ -63,4 +63,13 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
             """)
     Page<Product> findAdmin(@Param("categoriaId") UUID categoriaId, @Param("activo") Boolean activo,
             @Param("status") ProductStatus status, @Param("q") String q, Pageable pageable);
+
+    @Query("""
+            SELECT p FROM Product p
+            JOIN FETCH p.category c
+            WHERE p.status = cl.cloudcoffee.catalog_service.model.enums.ProductStatus.ACTIVE
+              AND c.active = true
+            ORDER BY p.name ASC, p.id ASC
+            """)
+    Page<Product> findActiveForOffers(Pageable pageable);
 }
