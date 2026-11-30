@@ -39,11 +39,24 @@ public class CredencialesRetiro {
             String cifrado = Base64.getEncoder().encodeToString(
                     ByteBuffer.allocate(iv.length + encrypted.length).put(iv).put(encrypted).array());
             String token = Base64.getUrlEncoder().withoutPadding().encodeToString(codigo);
-            String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(token.getBytes(StandardCharsets.US_ASCII)));
-            return new Credencial(hash, cifrado);
+            return new Credencial(hash(token), cifrado);
         } catch (GeneralSecurityException | IllegalArgumentException exception) {
             throw noDisponible();
+        }
+    }
+
+    /** Formato del token emitido: 32 bytes en Base64URL sin relleno. */
+    public static boolean formatoValido(String token) {
+        return token != null && token.matches("[A-Za-z0-9_-]{43}");
+    }
+
+    /** SHA-256 hexadecimal del token; es lo único que se compara y persiste para validarlo. */
+    public static String hash(String token) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.US_ASCII)));
+        } catch (GeneralSecurityException exception) {
+            throw new IllegalStateException("SHA-256 no disponible", exception);
         }
     }
 
