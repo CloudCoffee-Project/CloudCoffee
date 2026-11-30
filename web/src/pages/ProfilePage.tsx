@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { DeleteAccountSection } from '../components/DeleteAccountSection';
 import { useAuth } from '../hooks/useAuth';
 import { ApiRequestError } from '../services/httpClient';
 import { getProfile, updateProfile, type Profile, type ProfileChanges } from '../services/profile';
@@ -28,7 +29,7 @@ function validateProfile(fields: ProfileFields): FieldErrors {
 }
 
 export function ProfilePage() {
-  const { logout } = useAuth();
+  const { logout, role, userId } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [fields, setFields] = useState<ProfileFields>({ nombre: '', apellido: '', telefono: '' });
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -197,6 +198,9 @@ export function ProfilePage() {
         </>
       )}
       </div></div>
+      {role === 'CLIENTE' && profile?.rol === 'CLIENTE' && profile.id === userId && (
+        <DeleteAccountSection key={profile.id} userId={profile.id} />
+      )}
     </section>
   );
 }

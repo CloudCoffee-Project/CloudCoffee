@@ -1,4 +1,4 @@
-import { request } from './httpClient';
+import { ApiRequestError, request } from './httpClient';
 import type { UserRole } from '../utils/jwt';
 
 export interface Profile {
@@ -18,6 +18,18 @@ export interface ProfileChanges {
 
 export function getProfile(signal: AbortSignal) {
   return request<Profile>('/v1/auth/users/me', { signal });
+}
+
+export async function deleteOwnAccount(passwordActual: string) {
+  const response = await request<Response>('/v1/auth/users/me/baja', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ passwordActual }),
+    responseType: 'response',
+  });
+  if (response.status !== 204) {
+    throw new ApiRequestError(response.status, 'Baja sin confirmar', 'No se pudo confirmar la baja. Puedes volver a intentarlo.');
+  }
 }
 
 export function updateProfile(changes: ProfileChanges, signal: AbortSignal) {
