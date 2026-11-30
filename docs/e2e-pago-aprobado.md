@@ -71,6 +71,7 @@ python3 scripts/e2e_approved_purchase.py --no-compose-db --base-url http://127.0
 | `E2E_SEED_PASSWORD` | Contraseña de cuentas dev para pruebas | `CafeDemo123!` |
 | `ORDER_PAYMENT_PROVIDER` | Simulador de pagos en `order-service` | `simulado` |
 | `PAYMENT_PROVIDER` | Desactiva proveedor externo en aceptación final | `disabled` |
+| `ORDER_PICKUP_ENCRYPTION_KEY` | Llave AES-256 Base64 (32 bytes) para cifrado de QR en `order-service` | Generada por `openssl rand -base64 32` en `.env` |
 | `RATE_LIMIT_LOGIN_CAPACITY` | Capacidad del bucket de login en Gateway (recomendado `50` en CI) | `5` |
 
 ## Resultado esperado y tiempo aproximado

@@ -230,7 +230,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Prepare dev environment and RSA keys
-        run: ./scripts/setup-dev-environment.sh
+        run: |
+          ./scripts/setup-dev-environment.sh
+          pickup_key=$(openssl rand -base64 32)
+          echo "::add-mask::$pickup_key"
+          sed -i '/^ORDER_PICKUP_ENCRYPTION_KEY=/d' .env
+          printf 'ORDER_PICKUP_ENCRYPTION_KEY=%s\n' "$pickup_key" >> .env
       - name: Start integrated backend stack
         env:
           ORDER_PAYMENT_PROVIDER: simulado
