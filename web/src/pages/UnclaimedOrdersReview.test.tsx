@@ -732,4 +732,73 @@ describe('Revisión de pedidos no retirados por ítem desde web (INT2-137)', () 
     ).toBeTruthy();
     expect(request).not.toHaveBeenCalled();
   });
+
+  it('muestra rechazo de catálogo (409) en confirmación y oculta datos ante revocación de asignación (403)', async () => {
+    localStorage.setItem(
+      'accessToken',
+      createJwt({ role: 'CAJERO', cafeteriaId: cafCentral }),
+    );
+
+    const pendingOrder = buildPendingOrderFixture();
+    let postCall = 0;
+
+    vi.mocked(request).mockImplementation(async (path: string, init) => {
+      if (path.startsWith('/v1/orders?')) {
+        return {
+          content: [pendingOrder],
+          number: 0,
+          size: 20,
+          totalElements: 1,
+          totalPages: 1,
+          first: true,
+          last: true,
+          empty: false,
+        };
+      }
+      if (path.startsWith(`/v1/catalog/cafeterias/${cafCentral}/ofertas`)) {
+        return { content: [], totalElements: 0, number: 0, totalPages: 0 };
+      }
+      if (path === `/v1/orders/${ordenVencidaId}/no-retirado/revisar` && init?.method === 'POST') {
+        postCall += 1;
+        if (postCall === 1) {
+          throw new ApiRequestError(
+            409,
+            'No se pudo completar la revisión de no retirado',
+            'Catálogo rechazó el reingreso de stock.',
+            '/problems/oferta-inactiva',
+            `/orders/${ordenVencidaId}/no-retirado/revisar`,
+            [],
+            'OFERTA_INACTIVA',
+          );
+        }
+        throw new ApiRequestError(
+          403,
+          'Asignación no autorizada',
+          'Tu asignación a esta cafetería fue revocada.',
+          '/problems/asignacion-no-autorizada',
+          `/orders/${ordenVencidaId}/no-retirado/revisar`,
+          [],
+          'ASIGNACION_NO_AUTORIZADA',
+        );
+      }
+      throw new Error(`Ruta inesperada: ${path}`);
+    });
+
+    renderApp('/cajero/no-retirados');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Revisar pedido ORD-701' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Revisar resumen y confirmar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar y enviar revisión' }));
+
+    // 409 de catálogo se muestra visiblemente en la pantalla de confirmación
+    expect(await screen.findByText('Catálogo rechazó el reingreso de stock.')).toBeTruthy();
+
+    // Un segundo envío recibe 403 -> revoca acceso y oculta el detalle
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar y enviar revisión' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Asignación o permiso no autorizado' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Tu asignación a esta cafetería fue revocada.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Detalle de orden ORD-701' })).toBeNull();
+  });
 });

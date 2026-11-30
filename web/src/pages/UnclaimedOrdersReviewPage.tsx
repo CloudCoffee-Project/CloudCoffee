@@ -465,6 +465,14 @@ function UnclaimedOrdersWorkspace({ role, cafeteriaId }: UnclaimedOrdersWorkspac
           setPartialRefreshWarning(null);
         }
       } else {
+        if (
+          detailOutcome.status === 'rejected' &&
+          detailOutcome.reason instanceof ApiRequestError &&
+          (detailOutcome.reason.status === 401 || detailOutcome.reason.status === 403)
+        ) {
+          handleRevokedAccess(detailOutcome.reason.detail);
+          return;
+        }
         setConcurrentNotice(
           reasonMessage ||
             'Se solicitó releer la orden y el inventario tras detectar un cambio concurrente.',
@@ -476,7 +484,7 @@ function UnclaimedOrdersWorkspace({ role, cafeteriaId }: UnclaimedOrdersWorkspac
         }
       }
     },
-    [role, refreshOrderListAndInventory],
+    [role, refreshOrderListAndInventory, handleRevokedAccess],
   );
 
   const handleDraftChange = (
@@ -1088,6 +1096,16 @@ function UnclaimedOrdersWorkspace({ role, cafeteriaId }: UnclaimedOrdersWorkspac
                 generar reembolso automático.
               </p>
 
+              {formError && (
+                <div
+                  className="unclaimed-banner unclaimed-banner--error"
+                  role="alert"
+                  style={{ marginBottom: '0.85rem' }}
+                >
+                  <span>{formError}</span>
+                </div>
+              )}
+
               {recoverablePendingError && (
                 <div
                   className="unclaimed-banner unclaimed-banner--warning"
@@ -1358,7 +1376,7 @@ function UnclaimedOrdersWorkspace({ role, cafeteriaId }: UnclaimedOrdersWorkspac
                     <button
                       type="button"
                       className="unclaimed-btn-primary"
-                      disabled={submitting || detailLoading}
+                      disabled={submitting || detailLoading || Boolean(recoverablePendingError)}
                       aria-label={`Revisar pedido ${order.codigoOrden}`}
                       onClick={() => void openOrderForReview(order)}
                     >
