@@ -85,3 +85,42 @@ WHEN NOT MATCHED THEN
     INSERT (id, orden_id, oferta_id, producto_id, producto_nombre, cantidad, precio_unitario, subtotal)
     VALUES (CAST(s.id AS UUID), CAST(s.orden_id AS UUID), CAST(s.oferta_id AS UUID), CAST(s.producto_id AS UUID),
             s.producto_nombre, s.cantidad, s.precio_unitario, s.subtotal);
+
+-- INT2-57: pagos simulados (APROBADO, RECHAZADO, PENDIENTE) sin credenciales ni webhooks externos.
+MERGE INTO pagos t
+USING (VALUES
+    ('aaaa1111-1111-4111-8111-000000000001', '77777777-7777-4777-8777-777777777712', 'APROBADO',  3000.00, 'SIMULADO', 'sim-dev-7712', 'APROBACION_SIMULADA', NULL),
+    ('aaaa1111-1111-4111-8111-000000000002', '77777777-7777-4777-8777-777777777713', 'APROBADO',  2200.00, 'SIMULADO', 'sim-dev-7713', 'APROBACION_SIMULADA', NULL),
+    ('aaaa1111-1111-4111-8111-000000000003', '77777777-7777-4777-8777-777777777714', 'APROBADO',  1500.00, 'SIMULADO', 'sim-dev-7714', 'APROBACION_SIMULADA', NULL),
+    ('aaaa1111-1111-4111-8111-000000000004', '77777777-7777-4777-8777-777777777715', 'APROBADO',  6300.00, 'SIMULADO', 'sim-dev-7715', 'APROBACION_SIMULADA', NULL),
+    ('aaaa1111-1111-4111-8111-000000000005', '77777777-7777-4777-8777-777777777716', 'APROBADO',  3200.00, 'SIMULADO', 'sim-dev-7716', 'APROBACION_SIMULADA', NULL),
+    ('aaaa1111-1111-4111-8111-000000000006', '77777777-7777-4777-8777-777777777717', 'APROBADO',  2900.00, 'SIMULADO', 'sim-dev-7717', 'APROBACION_SIMULADA', NULL),
+    ('aaaa1111-1111-4111-8111-000000000007', '77777777-7777-4777-8777-777777777718', 'RECHAZADO', 1500.00, 'SIMULADO', 'sim-dev-7718', 'RECHAZO_SIMULADO',    'Pago simulado rechazado en fixture'),
+    ('aaaa1111-1111-4111-8111-000000000008', '77777777-7777-4777-8777-777777777719', 'PENDIENTE', 1500.00, 'SIMULADO', 'sim-dev-7719', 'ESCENARIO_PENDIENTE', NULL),
+    ('aaaa1111-1111-4111-8111-000000000009', '77777777-7777-4777-8777-77777777771a', 'APROBADO',  2200.00, 'SIMULADO', 'sim-dev-771a', 'APROBACION_SIMULADA', NULL)
+) AS s (id, compra_id, estado, monto, proveedor, referencia_proveedor, motivo, motivo_rechazo)
+ON t.id = CAST(s.id AS UUID)
+WHEN NOT MATCHED THEN
+    INSERT (id, compra_id, estado, monto, proveedor, referencia_proveedor, motivo, motivo_rechazo, version, created_at, updated_at)
+    VALUES (CAST(s.id AS UUID), CAST(s.compra_id AS UUID), s.estado, s.monto, s.proveedor,
+            s.referencia_proveedor, s.motivo, s.motivo_rechazo, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+
+-- INT2-57: auditoría de revisión cerrada (NO_RETIRADO_FINAL) para la orden 88888888-...-09.
+MERGE INTO orden_no_retirado_revisiones t
+USING (VALUES
+    ('bbbb1111-1111-4111-8111-000000000001', '88888888-8888-4888-8888-888888888809', '66666666-6666-4666-8666-666666666602')
+) AS s (id, orden_id, revisado_por)
+ON t.orden_id = CAST(s.orden_id AS UUID)
+WHEN NOT MATCHED THEN
+    INSERT (id, orden_id, revisado_por, revisado_at, created_at)
+    VALUES (CAST(s.id AS UUID), CAST(s.orden_id AS UUID), CAST(s.revisado_por AS UUID), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+
+MERGE INTO orden_no_retirado_decisiones t
+USING (VALUES
+    ('cccc1111-1111-4111-8111-000000000001', 'bbbb1111-1111-4111-8111-000000000001', '88888888-8888-4888-8888-888888888809', '99999999-9999-4999-8999-000000000010', '55555555-5555-4555-8555-555555555504', '33333333-3333-4333-8333-333333333337', 'DESCARTAR', 1, FALSE)
+) AS s (id, revision_id, orden_id, orden_item_id, oferta_id, producto_id, decision, cantidad, reingresado)
+ON t.orden_item_id = CAST(s.orden_item_id AS UUID) AND t.decision = s.decision
+WHEN NOT MATCHED THEN
+    INSERT (id, revision_id, orden_id, orden_item_id, oferta_id, producto_id, decision, cantidad, reingresado)
+    VALUES (CAST(s.id AS UUID), CAST(s.revision_id AS UUID), CAST(s.orden_id AS UUID), CAST(s.orden_item_id AS UUID),
+            CAST(s.oferta_id AS UUID), CAST(s.producto_id AS UUID), s.decision, s.cantidad, s.reingresado);
