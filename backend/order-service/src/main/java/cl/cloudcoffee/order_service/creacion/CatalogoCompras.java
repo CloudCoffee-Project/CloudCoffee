@@ -16,6 +16,8 @@ public interface CatalogoCompras {
     void liberar(UUID reservaId);
     /** true si queda confirmada, también al repetir; false si venció o ya se liberó. */
     boolean confirmar(UUID reservaId);
+    /** Reingresa stock de ítems no retirados de forma idempotente por (ofertaId, actorId, idempotencyKey). */
+    void reingresar(UUID ordenId, UUID ofertaId, UUID actorId, UUID idempotencyKey, int cantidad, String nota);
 
     /** Solo estos fallos de negocio tienen significado conocido para Order. */
     class Rechazo extends RuntimeException {
