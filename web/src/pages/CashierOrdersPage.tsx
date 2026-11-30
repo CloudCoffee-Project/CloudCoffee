@@ -235,6 +235,7 @@ export function CashierOrdersPage() {
         </div>
 
         <div className="cashier-orders-status-bar">
+          <Link className="cashier-sync-button" to="/cajero/no-retirados">Pedidos no retirados</Link>
           <Link className="cashier-sync-button" to="/cajero/inventario">Inventario y stock</Link>
           <span
             className={`cashier-stream-pill cashier-stream-pill--${streamState}`}
@@ -368,6 +369,17 @@ export function CashierOrdersPage() {
                     {formatCurrency(order.montoTotal, order.moneda)}
                   </strong>
                 </div>
+
+                {order.estado === 'no_retirado_pendiente_revision' && (
+                  <div className="cashier-order-card__actions">
+                    <Link
+                      className="cashier-btn-primary cashier-order-review-link"
+                      to={`/cajero/no-retirados?ordenId=${encodeURIComponent(order.ordenId)}&codigo=${encodeURIComponent(order.codigoOrden)}`}
+                    >
+                      Revisar ítems no retirados
+                    </Link>
+                  </div>
+                )}
               </article>
             ))}
           </section>

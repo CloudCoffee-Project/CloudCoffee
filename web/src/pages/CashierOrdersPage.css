@@ -79,6 +79,7 @@
   color: #3b281e;
   font-weight: 600;
   cursor: pointer;
+  text-decoration: none;
 }
 
 .cashier-sync-button:hover {
@@ -231,7 +232,8 @@
 }
 
 .cashier-order-status--pendiente_pago,
-.cashier-order-status--revision_requerida {
+.cashier-order-status--revision_requerida,
+.cashier-order-status--no_retirado_pendiente_revision {
   background: #fff4db;
   color: #8a5600;
 }
@@ -274,6 +276,20 @@
 .cashier-order-total-value {
   font-size: 1.1rem;
   color: #241914;
+}
+
+.cashier-order-card__actions {
+  padding-top: 0.5rem;
+  border-top: 1px solid #f0e8e2;
+  display: flex;
+}
+
+.cashier-order-review-link {
+  width: 100%;
+  text-decoration: none;
+  text-align: center;
+  display: inline-flex;
+  justify-content: center;
 }
 
 .cashier-pagination {

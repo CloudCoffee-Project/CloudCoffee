@@ -19,6 +19,7 @@ import { PurchasesPage } from './pages/PurchasesPage';
 import { PurchaseDetailPage } from './pages/PurchaseDetailPage';
 import { CashierOrdersPage } from './pages/CashierOrdersPage';
 import { InventoryPage } from './pages/InventoryPage';
+import { UnclaimedOrdersReviewPage } from './pages/UnclaimedOrdersReviewPage';
 import { AdminPanelPage } from './pages/AdminPanelPage';
 
 
@@ -61,6 +62,7 @@ export function App() {
         <Route element={<ProtectedRoute allowedRoles={['CAJERO']} />}>
           <Route path="/cajero" element={<CashierOrdersPage />} />
           <Route path="/cajero/inventario" element={<InventoryPage />} />
+          <Route path="/cajero/no-retirados" element={<UnclaimedOrdersReviewPage />} />
         </Route>
         {/* Rutas exclusivas de administrador de cafetería (ADMIN_CAFETERIA) */}
         <Route element={<ProtectedRoute allowedRoles={['ADMIN_CAFETERIA']} />}>
@@ -70,6 +72,7 @@ export function App() {
           <Route path="/admin/ofertas" element={<AdminPanelPage panelRole="ADMIN_CAFETERIA" section="ofertas" />} />
           <Route path="/admin/inventario" element={<AdminPanelPage panelRole="ADMIN_CAFETERIA" section="inventario" />} />
           <Route path="/admin/ventas" element={<AdminPanelPage panelRole="ADMIN_CAFETERIA" section="ventas" />} />
+          <Route path="/admin/no-retirados" element={<AdminPanelPage panelRole="ADMIN_CAFETERIA" section="no-retirados" />} />
         </Route>
 
         {/* Rutas exclusivas de superadministrador (SUPER_ADMIN) */}
