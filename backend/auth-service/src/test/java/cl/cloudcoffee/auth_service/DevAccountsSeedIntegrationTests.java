@@ -121,7 +121,7 @@ class DevAccountsSeedIntegrationTests extends JwtTestSupport {
         new ResourceDatabasePopulator(new ClassPathResource(SEED)).execute(dataSource);
 
         assertThat(usuarios.count()).isEqualTo(totalUsuarios);
-        assertThat(asignaciones.count()).isEqualTo(4);
+        assertThat(asignaciones.count()).isEqualTo(5);
         assertThat(login("cajero.central@cloudcoffee.dev").getClaimAsString("cafeteriaId")).isEqualTo(CENTRAL);
     }
 
