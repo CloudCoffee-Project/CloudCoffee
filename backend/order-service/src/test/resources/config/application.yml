@@ -17,6 +17,8 @@ cloudcoffee:
   retiro:
     # Los tests de vencimiento lo activan e invocan manualmente con un reloj controlado.
     expiration-enabled: false
+  no-retirado:
+    recovery-enabled: false
   idempotencia:
     enabled: false
   creation:

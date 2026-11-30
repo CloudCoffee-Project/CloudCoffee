@@ -68,6 +68,24 @@ public class HttpCatalogoCompras implements CatalogoCompras {
             default -> throw new NoDisponible();
         };
     }
+    @Override
+    public void reingresar(UUID orden, UUID oferta, UUID actor, UUID idempotencyKey, int cantidad, String nota) {
+        var cuerpo = new java.util.LinkedHashMap<String, Object>();
+        cuerpo.put("orderId", orden);
+        cuerpo.put("offerId", oferta);
+        cuerpo.put("actorId", actor);
+        cuerpo.put("idempotencyKey", idempotencyKey);
+        cuerpo.put("quantity", cantidad);
+        if (nota != null && !nota.isBlank()) {
+            cuerpo.put("note", nota);
+        }
+        var respuesta = post("/internal/servicios/catalogo/reingresos", cuerpo, ReingresoResponse.class);
+        if (respuesta == null || respuesta.ajusteId() == null || !oferta.equals(respuesta.ofertaId())
+                || respuesta.cantidad() != cantidad) {
+            throw new NoDisponible();
+        }
+    }
+    private record ReingresoResponse(UUID ajusteId, UUID ofertaId, int cantidad) {}
     private <T> T post(String ruta, Object body, Class<T> tipo) {
         if (token == null || token.length() < 32) throw new NoDisponible();
         try {
@@ -80,7 +98,7 @@ public class HttpCatalogoCompras implements CatalogoCompras {
             if (error.getStatusCode().value() == 409) {
                 try {
                     String code = json.readTree(error.getResponseBodyAsString()).path("code").asString();
-                    if (code != null && Set.of("STOCK_NO_DISPONIBLE", "OFERTA_NO_DISPONIBLE", "RESERVA_VENCIDA", "TRANSICION_RESERVA_INVALIDA").contains(code)) {
+                    if (code != null && Set.of("STOCK_NO_DISPONIBLE", "OFERTA_NO_DISPONIBLE", "RESERVA_VENCIDA", "TRANSICION_RESERVA_INVALIDA", "IDEMPOTENCY_CONFLICT").contains(code)) {
                         throw new Rechazo(code);
                     }
                 } catch (tools.jackson.core.JacksonException ignored) { /* respuesta no confiable */ }
