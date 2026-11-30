@@ -18,6 +18,7 @@ import { PaymentResultPage } from './pages/PaymentResultPage';
 import { PurchasesPage } from './pages/PurchasesPage';
 import { PurchaseDetailPage } from './pages/PurchaseDetailPage';
 import { CashierOrdersPage } from './pages/CashierOrdersPage';
+import { InventoryPage } from './pages/InventoryPage';
 import { AdminPanelPage } from './pages/AdminPanelPage';
 
 
@@ -59,6 +60,7 @@ export function App() {
         {/* Rutas exclusivas de personal de cafetería (CAJERO) */}
         <Route element={<ProtectedRoute allowedRoles={['CAJERO']} />}>
           <Route path="/cajero" element={<CashierOrdersPage />} />
+          <Route path="/cajero/inventario" element={<InventoryPage />} />
         </Route>
         {/* Rutas exclusivas de administrador de cafetería (ADMIN_CAFETERIA) */}
         <Route element={<ProtectedRoute allowedRoles={['ADMIN_CAFETERIA']} />}>

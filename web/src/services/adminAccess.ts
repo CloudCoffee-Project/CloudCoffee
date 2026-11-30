@@ -1,3 +1,4 @@
+import type { SpringPage } from './cafeteriaAdmin';
 import type { UserRole } from '../utils/jwt';
 import { request } from './httpClient';
 import { getProfile, type Profile } from './profile';
@@ -158,7 +159,7 @@ export async function verifyAdminContext(
     };
   }
 
-  const offers = await request<CafeteriaInventorySummaryItem[]>(
+  const offers = await request<SpringPage<CafeteriaInventorySummaryItem> | CafeteriaInventorySummaryItem[]>(
     `/v1/catalog/cafeterias/${encodeURIComponent(trimmedCafeteriaId)}/ofertas`,
     {
       method: 'GET',
@@ -170,7 +171,7 @@ export async function verifyAdminContext(
     profile,
     role: 'ADMIN_CAFETERIA',
     cafeteriaId: trimmedCafeteriaId,
-    inventoryCount: Array.isArray(offers) ? offers.length : 0,
+    inventoryCount: Array.isArray(offers) ? offers.length : offers.totalElements,
     permissions: ADMIN_CAFETERIA_NAV_ITEMS,
   };
 }

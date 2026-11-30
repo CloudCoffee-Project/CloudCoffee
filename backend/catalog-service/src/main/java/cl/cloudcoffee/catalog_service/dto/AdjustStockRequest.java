@@ -10,11 +10,19 @@ public record AdjustStockRequest(
                 minimum = "-10000", maximum = "10000", requiredMode = Schema.RequiredMode.REQUIRED)
         int cantidad,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) StockAdjustmentReason motivo,
-        @Schema(minLength = 1, maxLength = 200) String nota) {
+        @Schema(minLength = 1, maxLength = 200) String nota,
+        @Schema(description = "Versión observada al abrir el ajuste", minimum = "0") Long version) {
+
+    public AdjustStockRequest(int cantidad, StockAdjustmentReason motivo, String nota) {
+        this(cantidad, motivo, nota, null);
+    }
 
     public AdjustStockRequest {
         if (cantidad == 0 || cantidad < -10_000 || cantidad > 10_000) {
             throw new IllegalArgumentException("cantidad debe estar entre -10000 y 10000 y ser distinta de cero.");
+        }
+        if (version != null && version < 0) {
+            throw new IllegalArgumentException("version debe ser un entero no negativo.");
         }
         if (motivo == null) {
             throw new IllegalArgumentException("motivo es obligatorio.");
@@ -29,14 +37,16 @@ public record AdjustStockRequest(
 
     @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
     public static AdjustStockRequest fromJson(JsonNode body) {
-        if (!body.isObject() || body.size() != (body.has("nota") ? 3 : 2)
+        if (!body.isObject() || body.size() != 2 + (body.has("nota") ? 1 : 0) + (body.has("version") ? 1 : 0)
                 || !body.path("cantidad").isIntegralNumber() || !body.path("cantidad").canConvertToInt()
                 || !body.path("motivo").isString()
+                || (body.has("version") && (!body.path("version").isIntegralNumber() || !body.path("version").canConvertToLong()))
                 || (body.has("nota") && !body.path("nota").isString())) {
             throw new IllegalArgumentException("Se requiere cantidad entera, motivo válido y, si se envía, nota de texto.");
         }
         return new AdjustStockRequest(body.path("cantidad").intValue(),
                 StockAdjustmentReason.valueOf(body.path("motivo").asString()),
-                body.has("nota") ? body.path("nota").asString() : null);
+                body.has("nota") ? body.path("nota").asString() : null,
+                body.has("version") ? body.path("version").asLong() : null);
     }
 }

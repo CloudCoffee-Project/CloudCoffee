@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { ApiRequestError } from '../services/httpClient';
@@ -234,6 +235,7 @@ export function CashierOrdersPage() {
         </div>
 
         <div className="cashier-orders-status-bar">
+          <Link className="cashier-sync-button" to="/cajero/inventario">Inventario y stock</Link>
           <span
             className={`cashier-stream-pill cashier-stream-pill--${streamState}`}
             role="status"
