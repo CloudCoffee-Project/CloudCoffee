@@ -91,5 +91,45 @@
       "estado": "no_retirado_pendiente_revision",
       "version": 4
     }
+  },
+  {
+    "eventId": "70000000-0000-4000-8000-000000000007",
+    "timestamp": "2026-10-15T20:10:00Z",
+    "traceId": "ffeeddccbbaa99887766554433221101",
+    "eventType": "order.orden.estado-cambiado.v1",
+    "payload": {
+      "compraId": "30000000-0000-4000-8000-000000000001",
+      "clienteId": "10000000-0000-4000-8000-000000000001",
+      "ordenId": "40000000-0000-4000-8000-000000000001",
+      "cafeteriaId": "20000000-0000-4000-8000-000000000001",
+      "estadoAnterior": "no_retirado_pendiente_revision",
+      "estado": "no_retirado_final",
+      "version": 5
+    }
+  },
+  {
+    "eventId": "70000000-0000-4000-8000-000000000008",
+    "timestamp": "2026-10-15T20:10:00Z",
+    "traceId": "ffeeddccbbaa99887766554433221101",
+    "eventType": "order.orden.no-retirado-revisado.v1",
+    "payload": {
+      "compraId": "30000000-0000-4000-8000-000000000001",
+      "ordenId": "40000000-0000-4000-8000-000000000001",
+      "clienteId": "10000000-0000-4000-8000-000000000001",
+      "cafeteriaId": "20000000-0000-4000-8000-000000000001",
+      "revisadoPor": "80000000-0000-4000-8000-000000000001",
+      "revisadoAt": "2026-10-15T20:10:00Z",
+      "items": [
+        {
+          "ordenItemId": "60000000-0000-4000-8000-000000000001",
+          "ofertaId": "50000000-0000-4000-8000-000000000001",
+          "productoId": "60000000-0000-4000-8000-000000000002",
+          "decision": "REINGRESAR",
+          "cantidad": 2,
+          "reingresado": true
+        }
+      ],
+      "version": 5
+    }
   }
 ]

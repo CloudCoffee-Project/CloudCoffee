@@ -152,7 +152,7 @@ Reanuda tras reinicio; no confunde este caso con falta de stock de negocio.
 | Orden | `listo_para_retiro` | QR habilitado. Entrega válida → `entregado`; vence el retiro → `no_retirado_pendiente_revision`. |
 | Orden | `entregado` | Terminal; retiro registrado una vez. |
 | Orden | `no_retirado_pendiente_revision` | Venció el retiro; no admite QR. Resolución del personal → `no_retirado_final`. |
-| Orden | `no_retirado_final` | Terminal. Reingreso/descarte por ítem se especificará en una issue posterior; no implica reembolso automático. |
+| Orden | `no_retirado_final` | Terminal. Cerrada por revisión ítem/cantidad (`REINGRESAR` o `DESCARTAR`); no implica reembolso automático. |
 | Orden | `cancelado` | Terminal. No admite QR, preparación ni entrega. |
 | Pago | `pendiente` | Simulación pendiente o confirmación de stock en curso. → `aprobado` o `rechazado`. |
 | Pago | `aprobado` / `rechazado` | Terminales; no se reemplaza ni reinicia el pago de esa compra. |
@@ -195,6 +195,7 @@ solo consulta. Las respuestas con datos de compra, pago y QR usan `Cache-Control
 | `GET /v1/orders/{ordenId}/qr` | Propietario CLIENTE o CAJERO asignado | `200 QrRetiro` solo con pago aprobado y orden lista. |
 | `POST /v1/orders/validar-retiro` | CAJERO asignado | `{codigo}` → `200 ValidacionRetiro` con orden y vencimiento; no entrega. |
 | `POST /v1/orders/{ordenId}/entregar` | CAJERO asignado | `{codigo}` → `200 Orden` entregada. |
+| `POST /v1/orders/{ordenId}/no-retirado/revisar` | CAJERO o ADMIN_CAFETERIA asignado | `{items}` → `200 RevisionNoRetiradoResponse`, orden en `no_retirado_final`. |
 
 Páginas: `page >= 0`, `1 <= size <= 100`, predeterminado 20. Forma:
 `{content, number, size, totalElements, totalPages, first, last, empty}`. Fuera del
@@ -207,6 +208,32 @@ o `listo_para_retiro` a `no_retirado_pendiente_revision`. La transición compite
 atómicamente con entregar, invalida el QR y publica
 `order.orden.estado-cambiado.v1` mediante el outbox. No reingresa stock; la decisión
 posterior por ítem corresponde al flujo de revisión de no retirados.
+
+### Revisión de pedidos no retirados (INT2-127)
+
+* `POST /v1/orders/{ordenId}/no-retirado/revisar` exige JWT de `CAJERO` o
+  `ADMIN_CAFETERIA` con asignación persistida en Auth que coincida con la cafetería
+  de la orden (`403` sin rol/asignación, `404` si pertenece a otra cafetería).
+* Solo opera sobre órdenes en `no_retirado_pendiente_revision` (`409 ESTADO_INVALIDO`
+  en otro estado).
+* Cada decisión indica `ordenItemId` (u `ofertaId`), `decision` (`REINGRESAR` o
+  `DESCARTAR`) y `cantidad` (`1..100`). Se admite mezcla de decisiones para un mismo
+  ítem, siempre que la suma por ítem coincida exactamente con su cantidad original
+  (`400 CANTIDADES_INVALIDAS` / `CANTIDAD_INVALIDA`).
+* `Idempotency-Key` protege la intención en `revisiones_no_retirados`: la misma clave y
+  decisión reproduce la respuesta (`Idempotency-Replayed: true`); la misma clave con
+  distinta decisión devuelve `409 IDEMPOTENCY_CONFLICT`.
+* Únicamente las unidades marcadas `REINGRESAR` invocan la operación interna idempotente
+  de Catalog (`POST /internal/servicios/catalogo/reingresos`), que registra
+  `stock_adjustment` con motivo `REINGRESO_NO_RETIRADO` y publica
+  `catalog.stock.actualizado.v1` (y `catalog.producto.disponible.v1` si aplica).
+  `DESCARTAR` no incrementa stock.
+* Si Catalog falla temporalmente, Order responde `503 OPERACION_PENDIENTE` y conserva la
+  revisión en `PENDIENTE` para reintento o recuperación automática en segundo plano
+  sin duplicar incrementos de stock.
+* Al completar todos los reingresos, persiste autor, fecha y decisiones por ítem,
+  cambia la orden a `no_retirado_final`, no genera reembolso automático y publica
+  `order.orden.estado-cambiado.v1` y `order.orden.no-retirado-revisado.v1` en el outbox.
 
 Compatibilidad de lectura: las compras anteriores a V4 y los seeds mínimos de
 pagos no guardaron órdenes ni ítems. Se devuelven con `ordenes: []`, conservando
