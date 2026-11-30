@@ -24,6 +24,14 @@ public class EventosRevision {
         payload.put("version", actual.version());
         guardar("order.orden.estado-cambiado.v1", payload, trace, ahora);
     }
+    /** INT2-79: comparte versión con el cambio a entregado, con su propio eventId. Nunca incluye el código. */
+    public void entregada(OrdenResponse orden, UUID cliente, String trace, Instant ahora) {
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("compraId", orden.compraId()); payload.put("ordenId", orden.ordenId());
+        payload.put("clienteId", cliente); payload.put("cafeteriaId", orden.cafeteriaId());
+        payload.put("entregadoAt", orden.entregadoAt()); payload.put("version", orden.version());
+        guardar("order.orden.entregada.v1", payload, trace, ahora);
+    }
     public void pago(PagoResponse pago, UUID cliente, String trace, Instant ahora) {
         var payload = new LinkedHashMap<String, Object>();
         payload.put("pagoId", pago.pagoId()); payload.put("compraId", pago.compraId());
