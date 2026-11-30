@@ -22,6 +22,7 @@ export interface PurchaseOrder {
   version?: number;
   codigoOrden?: string;
   retiroHasta?: string | null;
+  entregadoAt?: string | null;
   items?: { productoId?: string; ordenItemId: string; productoNombre: string; cantidad: number; precioUnitario: number; subtotal: number }[];
 }
 

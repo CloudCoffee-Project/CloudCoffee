@@ -26,3 +26,11 @@
 @media(max-width:760px) { .orders-layout,.orders-history-layout { grid-template-columns:1fr; gap:1.2rem; }.orders-art { display:none; }.order-tabs { grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); }.order-detail { padding:1.2rem; }.order-products li { flex-wrap:wrap; }.order-products li>strong { margin-left:auto; }.purchase-summary { padding:1.2rem; } }
 
 .order-tab .order-code { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:.75rem; color:var(--color-text-muted); min-width:0; }
+/* INT2-89: código de retiro del propietario. */
+.pickup-code { margin-top:1rem; padding:1.2rem; border-radius:18px; border:1px solid var(--color-border); background:#fffaf4; display:grid; gap:.6rem; justify-items:center; text-align:center; }
+.pickup-code h3 { margin:0 !important; }
+.pickup-code-off { justify-items:start; text-align:left; background:#f7efe5; color:var(--color-text-muted); }
+.pickup-qr { width:min(240px,70vw); height:auto; border-radius:12px; border:1px solid var(--color-border); }
+.pickup-expira { font-weight:600; }
+.pickup-manual { width:100%; }.pickup-manual summary { cursor:pointer; color:var(--color-text-muted); }
+.pickup-manual code { display:block; margin-top:.5rem; padding:.7rem; border-radius:10px; background:#3e322b; color:#fffaf4; font-size:.85rem; word-break:break-all; user-select:all; }
