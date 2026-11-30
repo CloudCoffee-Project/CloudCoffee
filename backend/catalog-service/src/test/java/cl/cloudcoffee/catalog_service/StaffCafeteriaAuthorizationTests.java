@@ -77,9 +77,9 @@ class StaffCafeteriaAuthorizationTests extends JwtTestSupport {
     void personalConsultaElInventarioDeSuCafeteria(String role) throws Exception {
         inventario(CENTRAL, jwt(PERSONAL_CENTRAL, role, null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content", hasSize(7)))
+                .andExpect(jsonPath("$.content", hasSize(8)))
                 .andExpect(jsonPath("$.content[*].productoNombre", contains(
-                        "Agua mineral", "Café americano", "Cappuccino", "Frappé moca",
+                        "Agua mineral", "Brownie", "Café americano", "Cappuccino", "Frappé moca",
                         "Latte de vainilla", "Medialuna", "Sándwich ave palta")))
                 // A diferencia del catálogo público, el personal ve también lo agotado.
                 .andExpect(jsonPath("$.content[0].estado").value("OUT_OF_STOCK"))
@@ -157,10 +157,12 @@ class StaffCafeteriaAuthorizationTests extends JwtTestSupport {
                         .content("{\"productoId\":\"" + PRODUCTO_AMERICANO + "\",\"precio\":1800,\"stockInicial\":5}"))
                 .andExpect(status().isForbidden());
 
+        long currentVersion = jdbc.queryForObject(
+                "SELECT version FROM offer WHERE id = ?", Long.class, OFERTA_AMERICANO_CENTRAL);
         mvc.perform(patch("/catalog/cafeterias/{cafeteriaId}/ofertas/{ofertaId}", CENTRAL, OFERTA_AMERICANO_CENTRAL)
                         .header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"precio\":1900,\"version\":4}"))
+                        .content("{\"precio\":1900,\"version\":" + currentVersion + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.precio").value(1900))
                 .andExpect(jsonPath("$.activa").value(true));
