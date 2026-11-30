@@ -516,6 +516,34 @@ de endpoints ejecutables; las siguientes issues deberán implementar los escenar
 8. Caída del broker tras persistir y antes de publicar → recuperación con eventId
    estable; consumidor duplicado no repite correo/efecto; HTTP reconcilia el estado.
 
+### Manipulación y replay (INT2-87)
+
+`order-service/.../ManipulacionPagoSimuladoTests` cubre de punta a punta los escenarios 3, 4, 5 y 7
+sobre el pago simulado final, reutilizando el `CatalogFake` de INT2-77 y el contexto de las pruebas
+de retiro:
+
+* **El servidor fija importe, moneda y propietario.** Crear una compra con `montoTotal`, `moneda`,
+  `clienteId`, `estado`, `precioUnitario` o cantidades inválidas → `400 SOLICITUD_INVALIDA` sin
+  reservar; pagar con esos campos junto al escenario → `400` sin crear pago. El pago y su evento
+  llevan el total calculado con el precio de Catalog, `CLP` y el `sub` del JWT.
+* **El escenario es la única decisión del cliente.** Valores fuera de `aprobar`, `rechazar` y
+  `pendiente` (mayúsculas, sinónimos, vacío, nulo, número, arreglo, campos extra) → `400`, sin pago
+  ni eventos, y sin consumir la `Idempotency-Key`.
+* **Rol ajeno:** personal y administradores no pagan (`403`); otro comprador no paga ni consulta
+  (`404`); el comprador no prepara ni entrega su orden aunque tenga el código.
+* **Idempotencia:** sin clave o con clave no UUID → `400`. La misma clave y cuerpo reproducen el
+  resultado sin reservar, confirmar ni emitir otra vez; otra carga con la misma clave →
+  `409 IDEMPOTENCY_CONFLICT`; otra clave sobre un pago existente → `409 PAGO_YA_INICIADO`.
+* **Resultados repetidos o desordenados:** repetir la aprobación interna o recibir un vencimiento
+  después de aprobar no cambia versión, eventos ni stock; una aprobación tardía no revive un pago
+  vencido ni libera dos veces. Un QR reutilizado → `409 QR_UTILIZADO`, con una sola entrega.
+* **Sin stock confirmado no hay retiro:** con la aprobación pendiente por Catalog (o incluso con el
+  pago forzado a `APROBADO` en la base), preparar y consultar el QR responden `409`.
+* **Consultas ajenas y rutas internas** responden `404`/`401`/`403` con un Problem Details sin
+  importes, identidad ni código de retiro.
+
+La recuperación operacional ante fallas de Catalog y compensaciones queda en INT2-83.
+
 ### Retención operativa (INT2-119)
 
 La retención de respuestas terminadas es de 30 días por defecto, configurable
