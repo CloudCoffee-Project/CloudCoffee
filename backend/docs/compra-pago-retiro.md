@@ -33,6 +33,14 @@ del CAJERO y la búsqueda exacta por `codigoOrden`, limitados a su asignación e
 INT2-54 implementa `POST /orders/{ordenId}/listo` y `GET /orders/{ordenId}/qr`
 con el vencimiento fijado al aprobar el pago. La configuración de cifrado y las
 pruebas se describen en el README de backend.
+INT2-79 implementa `POST /orders/validar-retiro` y `POST /orders/{ordenId}/entregar`
+según la sección [QR y entrega](#qr-y-entrega): la entrega revalida bajo el bloqueo de
+la compra, registra `entregadoAt` en la orden y `entregadoPor`/`entregadoAt` en
+`orden_retiros` (migración V14), y deja en el outbox `order.orden.estado-cambiado.v1`
+y `order.orden.entregada.v1` con el mismo `traceId`. Un código malformado, desconocido
+o de otra orden (`400 QR_INVALIDO`) no consume la `Idempotency-Key`; los rechazos de
+estado (`409 QR_UTILIZADO`, `QR_VENCIDO`, `ESTADO_INVALIDO`) sí quedan como resultado
+de esa intención. La entrega no vuelve a llamar a Catalog ni modifica stock.
 El detalle individual conserva por ahora el acceso del comprador.
 Ejemplos y errores en [Consultas del comprador](consultas-compras.md) y
 [Listado y búsqueda del cajero](../README.md#listado-y-búsqueda-de-pedidos-del-cajero-int2-78).
