@@ -81,6 +81,7 @@ export function CashierOrdersPage() {
     {},
   );
   const [operationNotice, setOperationNotice] = useState<OperationNotice | null>(null);
+  const [latestRealtimeEvent, setLatestRealtimeEvent] = useState<OrderRealtimeEvent | null>(null);
 
   const estadoFilterRef = useRef(estadoFilter);
   estadoFilterRef.current = estadoFilter;
@@ -109,6 +110,7 @@ export function CashierOrdersPage() {
     setPreparingOrderIds(new Set());
     setPrepareErrors({});
     setOperationNotice(null);
+    setLatestRealtimeEvent(null);
     setAccessRevoked(false);
   }, [cafeteriaId, userId]);
 
@@ -118,6 +120,7 @@ export function CashierOrdersPage() {
     setPreparingOrderIds(new Set());
     setPrepareErrors({});
     setOperationNotice(null);
+    setLatestRealtimeEvent(null);
     setLastSyncMessage(null);
     setAccessRevoked(true);
     setStreamState('disconnected');
@@ -138,6 +141,10 @@ export function CashierOrdersPage() {
         status: 'error',
         message: 'Tu sesión de cajero no tiene una cafetería asignada.',
       });
+      return;
+    }
+
+    if (accessRevoked) {
       return;
     }
 
@@ -178,7 +185,7 @@ export function CashierOrdersPage() {
     return () => {
       controller.abort();
     };
-  }, [cafeteriaId, page, estadoFilter, appliedCodigo, reloadToken, handleRevokeAccess]);
+  }, [cafeteriaId, accessRevoked, page, estadoFilter, appliedCodigo, reloadToken, handleRevokeAccess]);
 
   useEffect(() => {
     if (!cafeteriaId || accessRevoked) {
@@ -187,6 +194,7 @@ export function CashierOrdersPage() {
     }
 
     const handleRealtimeEvent = (event: OrderRealtimeEvent) => {
+      setLatestRealtimeEvent(event);
       const { ordenId, estado, entregadoAt, version: incomingVersion } = event.payload;
       const eventTimestamp = event.timestamp || event.occurredAt;
       const currentState = stateRef.current;
@@ -512,6 +520,7 @@ export function CashierOrdersPage() {
           key={`${userId ?? ''}:${cafeteriaId}`}
           cafeteriaId={cafeteriaId}
           headingLevel="h2"
+          latestOrderEvent={latestRealtimeEvent}
           onOrderDelivered={handleOrderDelivered}
           onRefreshRequired={handleValidationRefreshRequired}
           onAccessRevoked={handleRevokeAccess}

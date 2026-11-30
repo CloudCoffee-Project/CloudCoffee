@@ -8,7 +8,7 @@ import {
   confirmOrderDelivery,
   resolveOrderActionIntent,
 } from '../../services/cashierOperations';
-import { formatOrderStatus } from '../../services/cashierOrders';
+import { formatOrderStatus, type OrderRealtimeEvent } from '../../services/cashierOrders';
 import {
   type ClassifiedCameraError,
   type ClassifiedPickupValidationError,
@@ -28,6 +28,7 @@ export interface PickupValidationPanelProps {
   cafeteriaId: string;
   headingLevel?: 'h1' | 'h2';
   scanIntervalMs?: number;
+  latestOrderEvent?: OrderRealtimeEvent | null;
   onValidated?: (result: PickupValidationResponse, opaqueCode: string) => void;
   onOrderDelivered?: (mutation: CashierOrderMutationResult) => void;
   onRefreshRequired?: (reason: string) => void;
@@ -40,6 +41,7 @@ export function PickupValidationPanel({
   cafeteriaId,
   headingLevel = 'h2',
   scanIntervalMs = 250,
+  latestOrderEvent = null,
   onValidated,
   onOrderDelivered,
   onRefreshRequired,
@@ -71,6 +73,7 @@ export function PickupValidationPanel({
   const lastSubmittedCodeRef = useRef<string>('');
   const validatedCodeRef = useRef<string>('');
   const deliveryIntentRef = useRef<OrderActionIntent | null>(null);
+  const lastHandledEventRef = useRef<OrderRealtimeEvent | null>(null);
 
   const clearScanTimer = useCallback(() => {
     if (scanTimerRef.current !== null) {
@@ -183,6 +186,13 @@ export function PickupValidationPanel({
           setAccessRevoked(true);
           stopCamera('idle');
           onAccessRevoked?.(classified.message);
+        } else if (
+          classified.kind === 'already_used' ||
+          classified.kind === 'expired' ||
+          classified.kind === 'not_ready_or_unpaid' ||
+          classified.kind === 'other_cafeteria_or_not_found'
+        ) {
+          onRefreshRequired?.(classified.message);
         }
       } finally {
         if (abortControllerRef.current === controller) {
@@ -194,8 +204,42 @@ export function PickupValidationPanel({
         }
       }
     },
-    [accessRevoked, stopCamera, onValidated, onAccessRevoked],
+    [accessRevoked, stopCamera, onValidated, onRefreshRequired, onAccessRevoked],
   );
+
+  // Invalidar confirmación pendiente si llega un evento en tiempo real que cambia el estado de la orden validada
+  useEffect(() => {
+    if (!latestOrderEvent || latestOrderEvent === lastHandledEventRef.current) {
+      return;
+    }
+    lastHandledEventRef.current = latestOrderEvent;
+
+    if (
+      !result ||
+      deliveredResult ||
+      latestOrderEvent.payload.ordenId !== result.orden.ordenId ||
+      latestOrderEvent.payload.estado === 'listo_para_retiro'
+    ) {
+      return;
+    }
+
+    const message = `La orden ${result.orden.codigoOrden} cambió a ${formatOrderStatus(latestOrderEvent.payload.estado)} de forma concurrente. La confirmación pendiente fue invalidada.`;
+    validatedCodeRef.current = '';
+    deliveryIntentRef.current = null;
+    setResult(null);
+    setDeliveryError({
+      kind: 'invalid_state',
+      code: 'ESTADO_INVALIDO',
+      status: 409,
+      message,
+      shouldInvalidateSession: false,
+      shouldRefreshOrders: true,
+      shouldResetDeliveryIntent: true,
+      shouldClearValidation: true,
+      retryableSameKey: false,
+    });
+    onRefreshRequired?.(message);
+  }, [latestOrderEvent, result, deliveredResult, onRefreshRequired]);
 
   const executeDelivery = useCallback(async () => {
     if (
