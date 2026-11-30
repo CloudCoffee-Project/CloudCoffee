@@ -60,6 +60,12 @@ public class StockAdjustmentService {
             return new Result(StockAdjustmentResponse.from(adjustment), true);
         }
 
+        if (request.version() != null && !request.version().equals(offer.getVersion())) {
+            throw error(HttpStatus.CONFLICT, "Versión de oferta desactualizada",
+                    "El inventario cambió desde que abriste el ajuste (versión " + request.version()
+                            + ", actual " + offer.getVersion() + ").", "VERSION_CONFLICTO");
+        }
+
         int stockBeforeOperation = reservationService.expireForAdjustment(offerId);
         int previousStock = offer.getStock();
         long availableStock = (long) previousStock + request.cantidad();

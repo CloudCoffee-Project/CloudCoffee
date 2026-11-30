@@ -75,10 +75,11 @@ public class StaffCatalogController {
             @Parameter(description = "UUID de la cafetería", example = "44444444-4444-4444-8444-444444444444")
             @PathVariable UUID cafeteriaId,
             @RequestParam(required = false) Boolean activa,
+            @RequestParam(defaultValue = "") String q,
             @ParameterObject Pageable pageable,
             Authentication authentication) {
         cafeteriaAccess.verificar(authentication, cafeteriaId);
-        return AdminPageResponse.from(inventoryService.findInventory(cafeteriaId, activa, pageable));
+        return AdminPageResponse.from(inventoryService.findInventory(cafeteriaId, activa, q, pageable));
     }
 
     @Operation(operationId = "crearOferta", summary = "Crear una oferta de cafetería")
@@ -122,7 +123,7 @@ public class StaffCatalogController {
 
     @Operation(operationId = "ajustarStock", summary = "Ajustar stock con registro auditado",
             description = "CAJERO o ADMIN_CAFETERIA con asignación persistida en Auth. La cantidad se suma al stock "
-                    + "disponible, con las reservas ya descontadas. Repetir la clave y los datos reproduce el ajuste.")
+                    + "disponible, con las reservas ya descontadas. La versión opcional permite rechazar un inventario desactualizado. Repetir la clave y los datos reproduce el ajuste.")
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponse(responseCode = "201", description = "Ajuste registrado",
             headers = {

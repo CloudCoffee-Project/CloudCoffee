@@ -1,3 +1,4 @@
+import { InventoryPage } from './InventoryPage';
 import { CafeteriaSalesSection } from '../components/admin/CafeteriaSalesSection';
 import {
   AdminCafeteriaOperationalSection,
@@ -216,6 +217,8 @@ export function AdminPanelPage({ panelRole, section }: AdminPanelPageProps) {
           <SuperAdminCatalogSection userId={userId} />
         ) : panelRole === 'ADMIN_CAFETERIA' && section === 'cafeteria' && context.cafeteriaId ? (
           <AdminCafeteriaOperationalSection cafeteriaId={context.cafeteriaId} />
+        ) : panelRole === 'ADMIN_CAFETERIA' && section === 'inventario' && context.cafeteriaId ? (
+          <InventoryPage />
         ) : panelRole === 'ADMIN_CAFETERIA' && section === 'ventas' && context.cafeteriaId ? (
           <CafeteriaSalesSection />
         ) : (panelRole === 'SUPER_ADMIN' && section === 'usuarios') ||
