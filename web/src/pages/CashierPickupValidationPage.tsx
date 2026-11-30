@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { PickupValidationPanel } from '../components/cashier/PickupValidationPanel';
 import { useAuth } from '../hooks/useAuth';
@@ -5,6 +6,7 @@ import './CashierOrdersPage.css';
 
 export function CashierPickupValidationPage() {
   const { role, cafeteriaId, userId } = useAuth();
+  const [revokedSessionKey, setRevokedSessionKey] = useState<string | null>(null);
 
   if (role !== 'CAJERO') {
     return (
@@ -32,6 +34,9 @@ export function CashierPickupValidationPage() {
     );
   }
 
+  const sessionKey = `${userId ?? ''}:${trimmedCafeteriaId}`;
+  const accessRevoked = revokedSessionKey === sessionKey;
+
   return (
     <section className="cashier-orders-page">
       <header className="cashier-orders-header">
@@ -39,28 +44,31 @@ export function CashierPickupValidationPage() {
           <span className="cashier-orders-badge">Operación de Cafetería</span>
           <h1>Validar retiro por QR o código</h1>
           <p className="cashier-orders-subtitle">
-            Consulta la autenticidad, vigencia y pertenencia a tu cafetería antes de registrar una
-            entrega.
+            Consulta la autenticidad, vigencia y pertenencia a tu cafetería y confirma la entrega
+            del pedido.
           </p>
         </div>
 
-        <div className="cashier-orders-status-bar">
-          <Link className="cashier-sync-button" to="/cajero">
-            Volver al panel de cajero
-          </Link>
-          <Link className="cashier-sync-button" to="/cajero/no-retirados">
-            Pedidos no retirados
-          </Link>
-          <Link className="cashier-sync-button" to="/cajero/inventario">
-            Inventario y stock
-          </Link>
-        </div>
+        {!accessRevoked && (
+          <div className="cashier-orders-status-bar">
+            <Link className="cashier-sync-button" to="/cajero">
+              Volver al panel de cajero
+            </Link>
+            <Link className="cashier-sync-button" to="/cajero/no-retirados">
+              Pedidos no retirados
+            </Link>
+            <Link className="cashier-sync-button" to="/cajero/inventario">
+              Inventario y stock
+            </Link>
+          </div>
+        )}
       </header>
 
       <PickupValidationPanel
-        key={`${userId ?? ''}:${trimmedCafeteriaId}`}
+        key={sessionKey}
         cafeteriaId={trimmedCafeteriaId}
         headingLevel="h2"
+        onAccessRevoked={() => setRevokedSessionKey(sessionKey)}
       />
     </section>
   );
