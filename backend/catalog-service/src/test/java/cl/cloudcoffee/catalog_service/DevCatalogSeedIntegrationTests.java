@@ -301,12 +301,23 @@ class DevCatalogSeedIntegrationTests extends JwtTestSupport {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT administrative_active FROM offer WHERE id = ?", Boolean.class,
                 UUID.fromString("55555555-5555-4555-8555-555555555516"))).isFalse();
-        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM product_follow", Integer.class)).isEqualTo(4);
+        int seededFollows = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM product_follow
+                WHERE id IN (
+                    '99999999-9999-4999-8999-999999999901',
+                    '99999999-9999-4999-8999-999999999902',
+                    '99999999-9999-4999-8999-999999999903',
+                    '99999999-9999-4999-8999-999999999904'
+                )
+                """, Integer.class);
+        assertThat(seededFollows).isEqualTo(4);
+        int totalFollowsAntes = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM product_follow", Integer.class);
 
         new ResourceDatabasePopulator(new ClassPathResource(SEED)).execute(dataSource);
 
         assertThat(stock(UUID.fromString("55555555-5555-4555-8555-555555555515"))).isEqualTo(1);
-        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM product_follow", Integer.class)).isEqualTo(4);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM product_follow", Integer.class))
+                .isEqualTo(totalFollowsAntes);
     }
 
     private int stock(UUID oferta) {
