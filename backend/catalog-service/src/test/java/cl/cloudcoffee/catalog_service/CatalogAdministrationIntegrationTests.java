@@ -61,6 +61,14 @@ class CatalogAdministrationIntegrationTests extends JwtTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isArray())
                 .andExpect(jsonPath("$.pageable").doesNotExist());
+        mvc.perform(get("/catalog/admin/productos").header("Authorization", bearer("SUPER_ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.pageable").doesNotExist());
+        mvc.perform(get("/catalog/admin/productos").param("q", "Café")
+                        .header("Authorization", bearer("SUPER_ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray());
         mvc.perform(get("/catalog/admin/productos").param("q", "  ")
                         .header("Authorization", bearer("SUPER_ADMIN")))
                 .andExpect(status().isBadRequest());
