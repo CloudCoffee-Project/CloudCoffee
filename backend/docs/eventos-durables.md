@@ -38,6 +38,46 @@ WebSocket. Los fallos transitorios tienen hasta tres intentos y los tokens con
 respuesta `UNREGISTERED` se eliminan. La entrega push no forma parte del estado de
 éxito del evento RabbitMQ.
 
+Los correos de compra y retiro también se escriben en un outbox independiente,
+`notification_email_delivery`, con unicidad por `(eventId, channel=EMAIL)`.
+El listener solo encola las compras creadas, los pagos aprobados/rechazados, las
+órdenes listas para retiro y las entregas; el worker envía los correos fuera del
+procesamiento RabbitMQ. Un fallo SMTP no reencola el evento ni repite FCM o
+WebSocket: programa hasta tres intentos con espera exponencial y marca `DEAD`
+al agotarlos, estado durable consultable como DLQ. Los fallos terminales de
+destinatario también quedan en `DEAD`. El evento conserva solo `clienteId`;
+Notification consulta el correo vigente a Auth por
+`GET /internal/servicios/destinatarios-correo/{usuarioId}`, autenticado con el
+token interno y limitado a clientes activos con correo verificado. Nunca confía
+en un correo enviado en el payload.
+
+Consulta operacional de correos agotados:
+
+```sql
+SELECT event_id, event_type, notification_type, recipient_user_id, attempt_count, last_error, created_at
+FROM notification_email_delivery
+WHERE status = 'DEAD'
+ORDER BY created_at;
+```
+
+Los templates de compra, orden lista y orden entregada incluyen enlaces web a
+`/compras/{compraId}` y enlaces de app con el esquema `cloudcoffee://`. No
+incluyen QR, códigos ni credenciales de retiro. Mailpit está disponible en
+`docker-compose.yml`; se puede ejecutar su prueba SMTP automatizada desde
+PowerShell en la raíz:
+
+```powershell
+docker compose up -d mailpit
+$env:MAILPIT_INTEGRATION_TEST = "true"
+.\backend\notification-service\mvnw.cmd -f backend\pom.xml -pl notification-service `
+  "-Dtest=NotificationMailpitIntegrationTest" test
+Remove-Item Env:MAILPIT_INTEGRATION_TEST
+```
+
+La prueba SMTP externa está opt-in (`SMTP_EXTERNAL_INTEGRATION_TEST=true`) y
+requiere el perfil `smtp-external`, sus variables SMTP y un `SMTP_TEST_RECIPIENT`
+de prueba controlado por el equipo. Envía únicamente datos sintéticos.
+
 ## Puntos de escritura y auditoría
 
 | Flujo | Escritura y estado de implementación |
