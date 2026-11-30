@@ -6,6 +6,7 @@ import {
 } from '../components/admin/CafeteriaManagementSections';
 import { SuperAdminCatalogSection } from '../components/admin/CatalogManagementSection';
 import { UserManagementSection } from '../components/admin/UserManagementSection';
+import { OffersManagementSection } from '../components/admin/OffersManagementSection';
 import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router';
 import { ErrorState } from '../components/common/ErrorState';
@@ -219,6 +220,8 @@ export function AdminPanelPage({ panelRole, section }: AdminPanelPageProps) {
           <AdminCafeteriaOperationalSection cafeteriaId={context.cafeteriaId} />
         ) : panelRole === 'ADMIN_CAFETERIA' && section === 'inventario' && context.cafeteriaId ? (
           <InventoryPage />
+        ) : panelRole === 'ADMIN_CAFETERIA' && section === 'ofertas' && context.cafeteriaId ? (
+          <OffersManagementSection cafeteriaId={context.cafeteriaId} />
         ) : panelRole === 'ADMIN_CAFETERIA' && section === 'ventas' && context.cafeteriaId ? (
           <CafeteriaSalesSection />
         ) : (panelRole === 'SUPER_ADMIN' && section === 'usuarios') ||
