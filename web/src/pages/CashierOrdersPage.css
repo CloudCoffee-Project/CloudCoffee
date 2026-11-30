@@ -282,6 +282,50 @@
   padding-top: 0.5rem;
   border-top: 1px solid #f0e8e2;
   display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.cashier-order-meta {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #176639;
+  font-weight: 600;
+}
+
+.cashier-operation-banner {
+  padding: 0.75rem 1rem;
+  border-radius: 0.65rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.cashier-operation-banner--success {
+  background: #e6f6ec;
+  border: 1px solid #86efac;
+  color: #166534;
+}
+
+.cashier-operation-banner--error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.cashier-order-inline-error {
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.5rem;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.86rem;
+}
+
+.cashier-order-inline-error p {
+  margin: 0;
 }
 
 .cashier-order-review-link {

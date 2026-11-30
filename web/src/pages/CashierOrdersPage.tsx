@@ -2,6 +2,15 @@ import { Link } from 'react-router';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { PickupValidationPanel } from '../components/cashier/PickupValidationPanel';
 import { useAuth } from '../hooks/useAuth';
+import { formatSantiagoDateTime } from '../services/cafeteriaSales';
+import {
+  type CashierOrderMutationResult,
+  type ClassifiedCashierOperationError,
+  type OrderActionIntent,
+  classifyCashierOperationError,
+  markOrderReady,
+  resolveOrderActionIntent,
+} from '../services/cashierOperations';
 import { ApiRequestError } from '../services/httpClient';
 import {
   CashierOrder,
@@ -21,6 +30,30 @@ type LoadState =
   | { status: 'error'; message: string }
   | { status: 'success'; pageData: CashierOrderPage };
 
+type OperationNotice = {
+  type: 'success' | 'error';
+  message: string;
+};
+
+function applyUpdatedOrderToPage(
+  pageData: CashierOrderPage,
+  updatedOrder: CashierOrder,
+  activeEstadoFilter: string,
+): CashierOrderPage {
+  const filteredOut = Boolean(activeEstadoFilter && activeEstadoFilter !== updatedOrder.estado);
+  const updatedContent = filteredOut
+    ? pageData.content.filter((item) => item.ordenId !== updatedOrder.ordenId)
+    : pageData.content.map((item) =>
+        item.ordenId === updatedOrder.ordenId ? updatedOrder : item,
+      );
+
+  return {
+    ...pageData,
+    content: updatedContent,
+    empty: updatedContent.length === 0,
+  };
+}
+
 const PAGE_SIZE = 20;
 
 const STATUS_OPTIONS = Object.entries(ORDER_STATUS_LABELS) as Array<[OrderStatus, string]>;
@@ -33,7 +66,7 @@ const STREAM_STATE_LABELS: Record<StreamConnectionState, string> = {
 };
 
 export function CashierOrdersPage() {
-  const { userId, cafeteriaId } = useAuth();
+  const { userId, role, cafeteriaId } = useAuth();
   const [estadoFilter, setEstadoFilter] = useState<string>('');
   const [codigoInput, setCodigoInput] = useState<string>('');
   const [appliedCodigo, setAppliedCodigo] = useState<string>('');
@@ -43,12 +76,53 @@ export function CashierOrdersPage() {
   const [lastSyncMessage, setLastSyncMessage] = useState<string | null>(null);
   const [accessRevoked, setAccessRevoked] = useState<boolean>(false);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const [preparingOrderIds, setPreparingOrderIds] = useState<Set<string>>(() => new Set());
+  const [prepareErrors, setPrepareErrors] = useState<Record<string, ClassifiedCashierOperationError>>(
+    {},
+  );
+  const [operationNotice, setOperationNotice] = useState<OperationNotice | null>(null);
 
   const estadoFilterRef = useRef(estadoFilter);
   estadoFilterRef.current = estadoFilter;
 
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  const mountedRef = useRef<boolean>(true);
+  const activeCafeteriaRef = useRef<string | null>(cafeteriaId);
+  activeCafeteriaRef.current = cafeteriaId;
+  const preparingOrderIdsRef = useRef<Set<string>>(new Set());
+  const prepareIntentsRef = useRef<Map<string, OrderActionIntent>>(new Map());
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      preparingOrderIdsRef.current.clear();
+      prepareIntentsRef.current.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    preparingOrderIdsRef.current.clear();
+    prepareIntentsRef.current.clear();
+    setPreparingOrderIds(new Set());
+    setPrepareErrors({});
+    setOperationNotice(null);
+    setAccessRevoked(false);
+  }, [cafeteriaId, userId]);
+
+  const handleRevokeAccess = useCallback((message: string) => {
+    preparingOrderIdsRef.current.clear();
+    prepareIntentsRef.current.clear();
+    setPreparingOrderIds(new Set());
+    setPrepareErrors({});
+    setOperationNotice(null);
+    setLastSyncMessage(null);
+    setAccessRevoked(true);
+    setStreamState('disconnected');
+    setState({ status: 'error', message });
+  }, []);
 
   const triggerHttpReconcile = useCallback((reason?: string) => {
     if (reason) {
@@ -89,25 +163,25 @@ export function CashierOrdersPage() {
         if (controller.signal.aborted) {
           return;
         }
-        if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) {
-          setAccessRevoked(true);
-        } else {
-          setAccessRevoked(false);
-        }
         const message =
           error instanceof ApiRequestError
             ? error.detail
             : 'No fue posible cargar los pedidos de la cafetería.';
+        if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) {
+          handleRevokeAccess(message);
+          return;
+        }
+        setAccessRevoked(false);
         setState({ status: 'error', message });
       });
 
     return () => {
       controller.abort();
     };
-  }, [cafeteriaId, page, estadoFilter, appliedCodigo, reloadToken]);
+  }, [cafeteriaId, page, estadoFilter, appliedCodigo, reloadToken, handleRevokeAccess]);
 
   useEffect(() => {
-    if (!cafeteriaId) {
+    if (!cafeteriaId || accessRevoked) {
       setStreamState('disconnected');
       return;
     }
@@ -160,6 +234,18 @@ export function CashierOrdersPage() {
 
       setLastSyncMessage(`Pedido actualizado en tiempo real (${formatOrderStatus(estado)}).`);
 
+      if (estado !== 'pagado') {
+        prepareIntentsRef.current.delete(ordenId);
+        setPrepareErrors((prev) => {
+          if (!(ordenId in prev)) {
+            return prev;
+          }
+          const next = { ...prev };
+          delete next[ordenId];
+          return next;
+        });
+      }
+
       setState((prev) => {
         if (prev.status !== 'success') {
           return prev;
@@ -210,7 +296,143 @@ export function CashierOrdersPage() {
     return () => {
       disconnect();
     };
-  }, [cafeteriaId, triggerHttpReconcile]);
+  }, [cafeteriaId, accessRevoked, triggerHttpReconcile]);
+
+  const handleMarkOrderReady = async (order: CashierOrder) => {
+    if (
+      accessRevoked ||
+      !cafeteriaId ||
+      (role && role !== 'CAJERO') ||
+      order.estado !== 'pagado' ||
+      order.cafeteriaId !== cafeteriaId ||
+      preparingOrderIdsRef.current.has(order.ordenId)
+    ) {
+      return;
+    }
+
+    const currentCafeteria = cafeteriaId;
+    const intent = resolveOrderActionIntent(
+      prepareIntentsRef.current.get(order.ordenId),
+      `ready:${order.ordenId}`,
+    );
+    prepareIntentsRef.current.set(order.ordenId, intent);
+    preparingOrderIdsRef.current.add(order.ordenId);
+    setPreparingOrderIds(new Set(preparingOrderIdsRef.current));
+    setPrepareErrors((prev) => {
+      if (!(order.ordenId in prev)) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[order.ordenId];
+      return next;
+    });
+    setOperationNotice(null);
+
+    try {
+      const mutation = await markOrderReady(order.ordenId, {
+        idempotencyKey: intent.idempotencyKey,
+      });
+
+      if (!mountedRef.current || activeCafeteriaRef.current !== currentCafeteria) {
+        return;
+      }
+
+      prepareIntentsRef.current.delete(order.ordenId);
+      setState((prev) =>
+        prev.status === 'success'
+          ? {
+              status: 'success',
+              pageData: applyUpdatedOrderToPage(
+                prev.pageData,
+                mutation.order,
+                estadoFilterRef.current,
+              ),
+            }
+          : prev,
+      );
+      setOperationNotice({
+        type: 'success',
+        message: mutation.replayed
+          ? `Orden ${mutation.order.codigoOrden} confirmada como lista (sin duplicar).`
+          : `Orden ${mutation.order.codigoOrden} marcada como lista para retiro.`,
+      });
+      triggerHttpReconcile(`Orden ${mutation.order.codigoOrden} marcada como lista para retiro.`);
+    } catch (error: unknown) {
+      if (!mountedRef.current || activeCafeteriaRef.current !== currentCafeteria) {
+        return;
+      }
+
+      const classified = classifyCashierOperationError(error, 'prepare');
+      if (classified.shouldInvalidateSession) {
+        handleRevokeAccess(classified.message);
+        return;
+      }
+
+      if (classified.shouldResetDeliveryIntent) {
+        prepareIntentsRef.current.delete(order.ordenId);
+      }
+
+      if (classified.retryableSameKey) {
+        setPrepareErrors((prev) => ({
+          ...prev,
+          [order.ordenId]: classified,
+        }));
+      } else {
+        setOperationNotice({
+          type: 'error',
+          message: `${order.codigoOrden}: ${classified.message}`,
+        });
+      }
+
+      if (classified.shouldRefreshOrders) {
+        triggerHttpReconcile('Listado actualizado desde el servidor.');
+      }
+    } finally {
+      preparingOrderIdsRef.current.delete(order.ordenId);
+      if (mountedRef.current) {
+        setPreparingOrderIds(new Set(preparingOrderIdsRef.current));
+      }
+    }
+  };
+
+  const handleOrderDelivered = useCallback(
+    (mutation: CashierOrderMutationResult) => {
+      prepareIntentsRef.current.delete(mutation.order.ordenId);
+      setPrepareErrors((prev) => {
+        if (!(mutation.order.ordenId in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[mutation.order.ordenId];
+        return next;
+      });
+      setState((prev) =>
+        prev.status === 'success'
+          ? {
+              status: 'success',
+              pageData: applyUpdatedOrderToPage(
+                prev.pageData,
+                mutation.order,
+                estadoFilterRef.current,
+              ),
+            }
+          : prev,
+      );
+      setOperationNotice({
+        type: 'success',
+        message: mutation.replayed
+          ? `Entrega idempotente confirmada para la orden ${mutation.order.codigoOrden}.`
+          : `Entrega confirmada para la orden ${mutation.order.codigoOrden}.`,
+      });
+      triggerHttpReconcile(`Entrega confirmada para la orden ${mutation.order.codigoOrden}.`);
+    },
+    [triggerHttpReconcile],
+  );
+
+  const handleValidationRefreshRequired = useCallback(() => {
+    setOperationNotice(null);
+    triggerHttpReconcile('Actualizando pedidos desde el servidor tras cambio de estado.');
+  }, [triggerHttpReconcile]);
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -243,25 +465,30 @@ export function CashierOrdersPage() {
           </p>
         </div>
 
-        <div className="cashier-orders-status-bar">
-          <Link className="cashier-sync-button" to="/cajero/validar-retiro">Validar QR / código</Link>
-          <Link className="cashier-sync-button" to="/cajero/no-retirados">Pedidos no retirados</Link>
-          <Link className="cashier-sync-button" to="/cajero/inventario">Inventario y stock</Link>
-          <span
-            className={`cashier-stream-pill cashier-stream-pill--${streamState}`}
-            role="status"
-            aria-live="polite"
-          >
-            {STREAM_STATE_LABELS[streamState]}
-          </span>
-          <button
-            type="button"
-            className="cashier-sync-button"
-            onClick={() => triggerHttpReconcile('Listado sincronizado manualmente.')}
-          >
-            Sincronizar ahora
-          </button>
-        </div>
+        {!accessRevoked && (
+          <div className="cashier-orders-status-bar">
+            <Link className="cashier-sync-button" to="/cajero/validar-retiro">Validar QR / código</Link>
+            <Link className="cashier-sync-button" to="/cajero/no-retirados">Pedidos no retirados</Link>
+            <Link className="cashier-sync-button" to="/cajero/inventario">Inventario y stock</Link>
+            <span
+              className={`cashier-stream-pill cashier-stream-pill--${streamState}`}
+              role="status"
+              aria-live="polite"
+            >
+              {STREAM_STATE_LABELS[streamState]}
+            </span>
+            <button
+              type="button"
+              className="cashier-sync-button"
+              onClick={() => {
+                setOperationNotice(null);
+                triggerHttpReconcile('Listado sincronizado manualmente.');
+              }}
+            >
+              Sincronizar ahora
+            </button>
+          </div>
+        )}
       </header>
 
       {lastSyncMessage && (
@@ -270,63 +497,78 @@ export function CashierOrdersPage() {
         </output>
       )}
 
+      {operationNotice && (
+        <div
+          className={`cashier-operation-banner cashier-operation-banner--${operationNotice.type}`}
+          role={operationNotice.type === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          {operationNotice.message}
+        </div>
+      )}
+
       {cafeteriaId && !accessRevoked && (
         <PickupValidationPanel
           key={`${userId ?? ''}:${cafeteriaId}`}
           cafeteriaId={cafeteriaId}
           headingLevel="h2"
+          onOrderDelivered={handleOrderDelivered}
+          onRefreshRequired={handleValidationRefreshRequired}
+          onAccessRevoked={handleRevokeAccess}
         />
       )}
 
-      <section className="cashier-filters-card" aria-label="Filtros de pedidos">
-        <form className="cashier-filters-form" onSubmit={handleSearchSubmit}>
-          <div className="cashier-filter-group">
-            <label htmlFor="cashier-estado-filter">Estado del pedido</label>
-            <select
-              id="cashier-estado-filter"
-              value={estadoFilter}
-              onChange={(e) => {
-                setEstadoFilter(e.target.value);
-                setPage(0);
-              }}
-            >
-              <option value="">Todos los estados</option>
-              {STATUS_OPTIONS.map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cashier-filter-group">
-            <label htmlFor="cashier-codigo-filter">Código de orden</label>
-            <input
-              id="cashier-codigo-filter"
-              type="search"
-              maxLength={64}
-              placeholder="Ej: ORD-1001"
-              value={codigoInput}
-              onChange={(e) => setCodigoInput(e.target.value)}
-            />
-          </div>
-
-          <div className="cashier-filter-actions">
-            <button type="submit" className="cashier-btn-primary">
-              Filtrar
-            </button>
-            {(estadoFilter || appliedCodigo || codigoInput) && (
-              <button
-                type="button"
-                className="cashier-btn-secondary"
-                onClick={handleClearFilters}
+      {!accessRevoked && (
+        <section className="cashier-filters-card" aria-label="Filtros de pedidos">
+          <form className="cashier-filters-form" onSubmit={handleSearchSubmit}>
+            <div className="cashier-filter-group">
+              <label htmlFor="cashier-estado-filter">Estado del pedido</label>
+              <select
+                id="cashier-estado-filter"
+                value={estadoFilter}
+                onChange={(e) => {
+                  setEstadoFilter(e.target.value);
+                  setPage(0);
+                }}
               >
-                Limpiar filtros
+                <option value="">Todos los estados</option>
+                {STATUS_OPTIONS.map(([code, label]) => (
+                  <option key={code} value={code}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="cashier-filter-group">
+              <label htmlFor="cashier-codigo-filter">Código de orden</label>
+              <input
+                id="cashier-codigo-filter"
+                type="search"
+                maxLength={64}
+                placeholder="Ej: ORD-1001"
+                value={codigoInput}
+                onChange={(e) => setCodigoInput(e.target.value)}
+              />
+            </div>
+
+            <div className="cashier-filter-actions">
+              <button type="submit" className="cashier-btn-primary">
+                Filtrar
               </button>
-            )}
-          </div>
-        </form>
-      </section>
+              {(estadoFilter || appliedCodigo || codigoInput) && (
+                <button
+                  type="button"
+                  className="cashier-btn-secondary"
+                  onClick={handleClearFilters}
+                >
+                  Limpiar filtros
+                </button>
+              )}
+            </div>
+          </form>
+        </section>
+      )}
 
       {state.status === 'loading' && (
         <section className="cashier-feedback-card" role="status" aria-live="polite">
@@ -336,15 +578,21 @@ export function CashierOrdersPage() {
 
       {state.status === 'error' && (
         <section className="cashier-feedback-card cashier-feedback-card--error" role="alert">
-          <h2>No se pudieron cargar los pedidos</h2>
+          <h2>
+            {accessRevoked
+              ? 'Acceso o asignación no autorizada'
+              : 'No se pudieron cargar los pedidos'}
+          </h2>
           <p>{state.message}</p>
-          <button
-            type="button"
-            className="cashier-btn-primary"
-            onClick={() => triggerHttpReconcile()}
-          >
-            Reintentar
-          </button>
+          {!accessRevoked && (
+            <button
+              type="button"
+              className="cashier-btn-primary"
+              onClick={() => triggerHttpReconcile()}
+            >
+              Reintentar
+            </button>
+          )}
         </section>
       )}
 
@@ -358,48 +606,94 @@ export function CashierOrdersPage() {
       {state.status === 'success' && state.pageData.content.length > 0 && (
         <>
           <section className="cashier-orders-grid" aria-label="Listado de pedidos">
-            {state.pageData.content.map((order) => (
-              <article key={order.ordenId} className="cashier-order-card">
-                <div className="cashier-order-card__header">
-                  <div>
-                    <span className="cashier-order-code">{order.codigoOrden}</span>
-                    <p className="cashier-order-cafeteria">{order.cafeteriaNombre}</p>
+            {state.pageData.content.map((order) => {
+              const canMarkReady =
+                !accessRevoked &&
+                Boolean(cafeteriaId) &&
+                (!role || role === 'CAJERO') &&
+                order.estado === 'pagado' &&
+                order.cafeteriaId === cafeteriaId;
+              const isPreparing = preparingOrderIds.has(order.ordenId);
+              const prepareError = prepareErrors[order.ordenId];
+
+              return (
+                <article key={order.ordenId} className="cashier-order-card">
+                  <div className="cashier-order-card__header">
+                    <div>
+                      <span className="cashier-order-code">{order.codigoOrden}</span>
+                      <p className="cashier-order-cafeteria">{order.cafeteriaNombre}</p>
+                    </div>
+                    <span className={`cashier-order-status cashier-order-status--${order.estado}`}>
+                      {formatOrderStatus(order.estado)}
+                    </span>
                   </div>
-                  <span className={`cashier-order-status cashier-order-status--${order.estado}`}>
-                    {formatOrderStatus(order.estado)}
-                  </span>
-                </div>
 
-                <ul className="cashier-order-items" aria-label={`Ítems del pedido ${order.codigoOrden}`}>
-                  {order.items.map((item) => (
-                    <li key={item.ordenItemId} className="cashier-order-item">
-                      <span>
-                        <strong>{item.cantidad}x</strong> {item.productoNombre}
-                      </span>
-                      <span>{formatCurrency(item.subtotal, order.moneda)}</span>
-                    </li>
-                  ))}
-                </ul>
+                  <ul className="cashier-order-items" aria-label={`Ítems del pedido ${order.codigoOrden}`}>
+                    {order.items.map((item) => (
+                      <li key={item.ordenItemId} className="cashier-order-item">
+                        <span>
+                          <strong>{item.cantidad}x</strong> {item.productoNombre}
+                        </span>
+                        <span>{formatCurrency(item.subtotal, order.moneda)}</span>
+                      </li>
+                    ))}
+                  </ul>
 
-                <div className="cashier-order-card__footer">
-                  <span className="cashier-order-total-label">Total</span>
-                  <strong className="cashier-order-total-value">
-                    {formatCurrency(order.montoTotal, order.moneda)}
-                  </strong>
-                </div>
-
-                {order.estado === 'no_retirado_pendiente_revision' && (
-                  <div className="cashier-order-card__actions">
-                    <Link
-                      className="cashier-btn-primary cashier-order-review-link"
-                      to={`/cajero/no-retirados?ordenId=${encodeURIComponent(order.ordenId)}&codigo=${encodeURIComponent(order.codigoOrden)}`}
-                    >
-                      Revisar ítems no retirados
-                    </Link>
+                  <div className="cashier-order-card__footer">
+                    <span className="cashier-order-total-label">Total</span>
+                    <strong className="cashier-order-total-value">
+                      {formatCurrency(order.montoTotal, order.moneda)}
+                    </strong>
                   </div>
-                )}
-              </article>
-            ))}
+
+                  {order.estado === 'entregado' && order.entregadoAt && (
+                    <p className="cashier-order-meta">
+                      Entregado: {formatSantiagoDateTime(order.entregadoAt)}
+                    </p>
+                  )}
+
+                  {canMarkReady && (
+                    <div className="cashier-order-card__actions">
+                      <button
+                        type="button"
+                        className="cashier-btn-primary"
+                        disabled={isPreparing}
+                        onClick={() => void handleMarkOrderReady(order)}
+                      >
+                        {isPreparing ? 'Marcando listo…' : 'Marcar listo para retiro'}
+                      </button>
+
+                      {prepareError && (
+                        <div className="cashier-order-inline-error" role="alert">
+                          <p>{prepareError.message}</p>
+                          {prepareError.retryableSameKey && (
+                            <button
+                              type="button"
+                              className="cashier-btn-secondary"
+                              disabled={isPreparing}
+                              onClick={() => void handleMarkOrderReady(order)}
+                            >
+                              Reintentar marcar listo
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {order.estado === 'no_retirado_pendiente_revision' && (
+                    <div className="cashier-order-card__actions">
+                      <Link
+                        className="cashier-btn-primary cashier-order-review-link"
+                        to={`/cajero/no-retirados?ordenId=${encodeURIComponent(order.ordenId)}&codigo=${encodeURIComponent(order.codigoOrden)}`}
+                      >
+                        Revisar ítems no retirados
+                      </Link>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </section>
 
           <nav className="cashier-pagination" aria-label="Paginación de pedidos">
