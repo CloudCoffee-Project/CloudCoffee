@@ -1,5 +1,13 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { formatClpAmount, formatSantiagoDateTime } from '../../services/cafeteriaSales';
+import {
+  type CashierOrderMutationResult,
+  type ClassifiedCashierOperationError,
+  type OrderActionIntent,
+  classifyCashierOperationError,
+  confirmOrderDelivery,
+  resolveOrderActionIntent,
+} from '../../services/cashierOperations';
 import { formatOrderStatus } from '../../services/cashierOrders';
 import {
   type ClassifiedCameraError,
@@ -21,6 +29,8 @@ export interface PickupValidationPanelProps {
   headingLevel?: 'h1' | 'h2';
   scanIntervalMs?: number;
   onValidated?: (result: PickupValidationResponse, opaqueCode: string) => void;
+  onOrderDelivered?: (mutation: CashierOrderMutationResult) => void;
+  onRefreshRequired?: (reason: string) => void;
   onAccessRevoked?: (message: string) => void;
 }
 
@@ -31,19 +41,25 @@ export function PickupValidationPanel({
   headingLevel = 'h2',
   scanIntervalMs = 250,
   onValidated,
+  onOrderDelivered,
+  onRefreshRequired,
   onAccessRevoked,
 }: PickupValidationPanelProps) {
   const [manualCode, setManualCode] = useState<string>('');
   const [validating, setValidating] = useState<boolean>(false);
+  const [delivering, setDelivering] = useState<boolean>(false);
   const [cameraPhase, setCameraPhase] = useState<CameraPhase>('idle');
   const [cameraError, setCameraError] = useState<ClassifiedCameraError | null>(null);
   const [validationError, setValidationError] = useState<ClassifiedPickupValidationError | null>(
     null,
   );
+  const [deliveryError, setDeliveryError] = useState<ClassifiedCashierOperationError | null>(null);
   const [result, setResult] = useState<PickupValidationResponse | null>(null);
+  const [deliveredResult, setDeliveredResult] = useState<CashierOrderMutationResult | null>(null);
   const [accessRevoked, setAccessRevoked] = useState<boolean>(false);
 
   const inFlightRef = useRef<boolean>(false);
+  const deliveringRef = useRef<boolean>(false);
   const detectingFrameRef = useRef<boolean>(false);
   const mountedRef = useRef<boolean>(true);
   const cameraSessionRef = useRef<number>(0);
@@ -53,6 +69,8 @@ export function PickupValidationPanel({
   const abortControllerRef = useRef<AbortController | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const lastSubmittedCodeRef = useRef<string>('');
+  const validatedCodeRef = useRef<string>('');
+  const deliveryIntentRef = useRef<OrderActionIntent | null>(null);
 
   const clearScanTimer = useCallback(() => {
     if (scanTimerRef.current !== null) {
@@ -98,6 +116,9 @@ export function PickupValidationPanel({
       }
       abortControllerRef.current?.abort();
       inFlightRef.current = false;
+      deliveringRef.current = false;
+      validatedCodeRef.current = '';
+      deliveryIntentRef.current = null;
     };
   }, [clearScanTimer]);
 
@@ -106,36 +127,47 @@ export function PickupValidationPanel({
     stopCamera('idle');
     abortControllerRef.current?.abort();
     inFlightRef.current = false;
+    deliveringRef.current = false;
     lastSubmittedCodeRef.current = '';
+    validatedCodeRef.current = '';
+    deliveryIntentRef.current = null;
     setValidating(false);
+    setDelivering(false);
     setManualCode('');
     setCameraError(null);
     setValidationError(null);
+    setDeliveryError(null);
     setResult(null);
+    setDeliveredResult(null);
     setAccessRevoked(false);
   }, [cafeteriaId, stopCamera]);
 
   const submitValidation = useCallback(
     async (rawCode: string) => {
-      if (inFlightRef.current || accessRevoked) {
+      if (inFlightRef.current || deliveringRef.current || accessRevoked) {
         return;
       }
 
       stopCamera('idle');
       const normalized = normalizeOpaquePickupCode(rawCode);
       lastSubmittedCodeRef.current = normalized;
+      validatedCodeRef.current = '';
+      deliveryIntentRef.current = null;
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
       inFlightRef.current = true;
       setValidating(true);
       setValidationError(null);
+      setDeliveryError(null);
+      setDeliveredResult(null);
 
       try {
         const response = await validatePickupCode(normalized, controller.signal);
         if (!mountedRef.current || controller.signal.aborted) {
           return;
         }
+        validatedCodeRef.current = normalized;
         setResult(response);
         setValidationError(null);
         onValidated?.(response, normalized);
@@ -164,6 +196,101 @@ export function PickupValidationPanel({
     },
     [accessRevoked, stopCamera, onValidated, onAccessRevoked],
   );
+
+  const executeDelivery = useCallback(async () => {
+    if (
+      deliveringRef.current ||
+      inFlightRef.current ||
+      accessRevoked ||
+      !result ||
+      deliveredResult
+    ) {
+      return;
+    }
+
+    const codeForDelivery = validatedCodeRef.current;
+    if (
+      !codeForDelivery ||
+      result.orden.estado !== 'listo_para_retiro' ||
+      result.orden.cafeteriaId !== cafeteriaId
+    ) {
+      return;
+    }
+
+    const payloadDigest = `deliver:${result.orden.ordenId}:${codeForDelivery}`;
+    const intent = resolveOrderActionIntent(deliveryIntentRef.current, payloadDigest);
+    deliveryIntentRef.current = intent;
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    deliveringRef.current = true;
+    setDelivering(true);
+    setDeliveryError(null);
+
+    try {
+      const mutation = await confirmOrderDelivery(result.orden.ordenId, codeForDelivery, {
+        idempotencyKey: intent.idempotencyKey,
+        signal: controller.signal,
+      });
+
+      if (!mountedRef.current || controller.signal.aborted) {
+        return;
+      }
+
+      validatedCodeRef.current = '';
+      deliveryIntentRef.current = null;
+      setDeliveredResult(mutation);
+      setResult((prev) => (prev ? { ...prev, orden: mutation.order } : prev));
+      setDeliveryError(null);
+      onOrderDelivered?.(mutation);
+    } catch (error: unknown) {
+      if (!mountedRef.current || controller.signal.aborted) {
+        return;
+      }
+
+      const classified = classifyCashierOperationError(error, 'deliver');
+      setDeliveryError(classified);
+
+      if (classified.shouldResetDeliveryIntent) {
+        deliveryIntentRef.current = null;
+      }
+
+      if (classified.shouldClearValidation) {
+        validatedCodeRef.current = '';
+        setResult(null);
+        setDeliveredResult(null);
+      }
+
+      if (classified.shouldInvalidateSession) {
+        validatedCodeRef.current = '';
+        deliveryIntentRef.current = null;
+        setResult(null);
+        setDeliveredResult(null);
+        setAccessRevoked(true);
+        stopCamera('idle');
+        onAccessRevoked?.(classified.message);
+      } else if (classified.shouldRefreshOrders) {
+        onRefreshRequired?.(classified.message);
+      }
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+      deliveringRef.current = false;
+      if (mountedRef.current) {
+        setDelivering(false);
+      }
+    }
+  }, [
+    accessRevoked,
+    cafeteriaId,
+    deliveredResult,
+    onAccessRevoked,
+    onOrderDelivered,
+    onRefreshRequired,
+    result,
+    stopCamera,
+  ]);
 
   // Vincular stream al elemento <video> y ejecutar lectura periódica mientras la cámara escanea
   useEffect(() => {
@@ -305,24 +432,28 @@ export function PickupValidationPanel({
 
   const handleManualSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (inFlightRef.current || accessRevoked) {
+    if (inFlightRef.current || deliveringRef.current || accessRevoked) {
       return;
     }
     void submitValidation(manualCode);
   };
 
   const handleClear = () => {
-    if (inFlightRef.current) {
+    if (inFlightRef.current || deliveringRef.current) {
       return;
     }
     lastSubmittedCodeRef.current = '';
+    validatedCodeRef.current = '';
+    deliveryIntentRef.current = null;
     setManualCode('');
     setResult(null);
+    setDeliveredResult(null);
     setValidationError(null);
+    setDeliveryError(null);
   };
 
   const handleRetryValidation = () => {
-    if (inFlightRef.current || accessRevoked) {
+    if (inFlightRef.current || deliveringRef.current || accessRevoked) {
       return;
     }
     const codeToRetry = lastSubmittedCodeRef.current || manualCode;
@@ -331,6 +462,13 @@ export function PickupValidationPanel({
 
   const HeadingTag = headingLevel;
   const isCameraActive = cameraPhase === 'starting' || cameraPhase === 'scanning';
+  const isBusy = validating || delivering;
+  const canConfirmDelivery =
+    result !== null &&
+    !deliveredResult &&
+    result.orden.estado === 'listo_para_retiro' &&
+    result.orden.cafeteriaId === cafeteriaId &&
+    !accessRevoked;
 
   return (
     <section className="pickup-validation-card" aria-labelledby="pickup-validation-heading">
@@ -339,16 +477,20 @@ export function PickupValidationPanel({
           <HeadingTag id="pickup-validation-heading">Validación de retiro por QR o código</HeadingTag>
           <p className="pickup-validation-subtitle">
             Escanea el QR del cliente o ingresa el token opaco para verificar en el servidor que la
-            orden corresponde a tu cafetería y está lista para entrega.
+            orden corresponde a tu cafetería y confirmar la entrega.
           </p>
         </div>
       </div>
 
       {accessRevoked ? (
         <div className="pickup-alert pickup-alert--error" role="alert">
-          <strong>{validationError?.title ?? 'Acceso no autorizado'}</strong>
+          <strong>
+            {validationError?.title ??
+              (deliveryError ? 'Acceso o asignación no autorizada' : 'Acceso no autorizado')}
+          </strong>
           <p>
             {validationError?.message ??
+              deliveryError?.message ??
               'Tu sesión o asignación de cafetería no permite validar códigos de retiro.'}
           </p>
         </div>
@@ -362,7 +504,7 @@ export function PickupValidationPanel({
                   <button
                     type="button"
                     className="pickup-btn-secondary"
-                    disabled={validating}
+                    disabled={isBusy}
                     onClick={() => stopCamera('idle')}
                   >
                     Detener cámara
@@ -371,7 +513,7 @@ export function PickupValidationPanel({
                   <button
                     type="button"
                     className="pickup-btn-primary"
-                    disabled={validating}
+                    disabled={isBusy}
                     onClick={() => void handleStartCamera()}
                   >
                     Activar cámara QR
@@ -435,7 +577,7 @@ export function PickupValidationPanel({
                     autoComplete="off"
                     spellCheck={false}
                     placeholder="Pega o escribe el token opaco de 43 caracteres"
-                    disabled={validating}
+                    disabled={isBusy}
                     value={manualCode}
                     onChange={(event) => {
                       setManualCode(event.target.value);
@@ -447,14 +589,14 @@ export function PickupValidationPanel({
                 </div>
 
                 <div className="pickup-manual-actions">
-                  <button type="submit" className="pickup-btn-primary" disabled={validating}>
+                  <button type="submit" className="pickup-btn-primary" disabled={isBusy}>
                     {validating ? 'Validando código…' : 'Validar código'}
                   </button>
-                  {(manualCode || result || validationError) && (
+                  {(manualCode || result || deliveredResult || validationError || deliveryError) && (
                     <button
                       type="button"
                       className="pickup-btn-secondary"
-                      disabled={validating}
+                      disabled={isBusy}
                       onClick={handleClear}
                     >
                       Limpiar
@@ -471,6 +613,12 @@ export function PickupValidationPanel({
             </p>
           )}
 
+          {delivering && (
+            <p className="pickup-camera-status" role="status" aria-live="polite">
+              Confirmando entrega del pedido con el servidor…
+            </p>
+          )}
+
           {validationError && (
             <div className="pickup-alert pickup-alert--error" role="alert">
               <strong>{validationError.title}</strong>
@@ -480,10 +628,29 @@ export function PickupValidationPanel({
                   <button
                     type="button"
                     className="pickup-btn-secondary"
-                    disabled={validating}
+                    disabled={isBusy}
                     onClick={handleRetryValidation}
                   >
                     Reintentar validación
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {deliveryError && (
+            <div className="pickup-alert pickup-alert--error" role="alert">
+              <strong>No se pudo confirmar la entrega</strong>
+              <p>{deliveryError.message}</p>
+              {deliveryError.retryableSameKey && canConfirmDelivery && (
+                <div>
+                  <button
+                    type="button"
+                    className="pickup-btn-secondary"
+                    disabled={isBusy}
+                    onClick={() => void executeDelivery()}
+                  >
+                    Reintentar confirmar entrega
                   </button>
                 </div>
               )}
@@ -498,31 +665,54 @@ export function PickupValidationPanel({
               <div className="pickup-result-header">
                 <div>
                   <div className="pickup-result-badges">
-                    <span className="pickup-valid-badge">Código válido</span>
+                    <span className={deliveredResult ? 'pickup-delivered-badge' : 'pickup-valid-badge'}>
+                      {deliveredResult ? 'Entrega confirmada' : 'Código válido'}
+                    </span>
                     <span className="pickup-status-badge">
                       {formatOrderStatus(result.orden.estado)}
                     </span>
                   </div>
                   <h3 style={{ margin: '0.5rem 0 0.2rem' }}>Orden {result.orden.codigoOrden}</h3>
                   <p className="pickup-validation-subtitle" style={{ margin: 0 }}>
-                    {result.orden.cafeteriaNombre} · Vigente hasta:{' '}
-                    <strong>{formatSantiagoDateTime(result.expiraAt)}</strong>
+                    {result.orden.cafeteriaNombre} ·{' '}
+                    {deliveredResult ? (
+                      <>
+                        Entregada:{' '}
+                        <strong>
+                          {deliveredResult.order.entregadoAt
+                            ? formatSantiagoDateTime(deliveredResult.order.entregadoAt)
+                            : formatSantiagoDateTime(deliveredResult.order.actualizadoAt)}
+                        </strong>
+                      </>
+                    ) : (
+                      <>
+                        Vigente hasta: <strong>{formatSantiagoDateTime(result.expiraAt)}</strong>
+                      </>
+                    )}
                   </p>
                 </div>
 
                 <button
                   type="button"
                   className="pickup-btn-secondary"
-                  disabled={validating}
+                  disabled={isBusy}
                   onClick={handleClear}
                 >
                   Validar otro código
                 </button>
               </div>
 
-              <p className="pickup-readonly-notice" role="status">
-                Solo validación de lectura: esta consulta no registra ni confirma la entrega.
-              </p>
+              {deliveredResult ? (
+                <p className="pickup-delivery-notice" role="status">
+                  {deliveredResult.replayed
+                    ? 'Confirmación idempotente recuperada del servidor sin duplicar la entrega.'
+                    : 'Entrega registrada correctamente en el servidor. El código de retiro quedó utilizado.'}
+                </p>
+              ) : (
+                <p className="pickup-readonly-notice" role="status">
+                  Solo validación de lectura: esta consulta no registra ni confirma la entrega.
+                </p>
+              )}
 
               <ul
                 className="pickup-result-items"
@@ -539,8 +729,23 @@ export function PickupValidationPanel({
               </ul>
 
               <div className="pickup-result-footer">
-                <span>Total verificado</span>
-                <strong>{formatClpAmount(result.orden.montoTotal)}</strong>
+                <div>
+                  <span>Total verificado </span>
+                  <strong>{formatClpAmount(result.orden.montoTotal)}</strong>
+                </div>
+
+                {canConfirmDelivery && (
+                  <div className="pickup-delivery-actions">
+                    <button
+                      type="button"
+                      className="pickup-btn-primary"
+                      disabled={isBusy}
+                      onClick={() => void executeDelivery()}
+                    >
+                      {delivering ? 'Confirmando entrega…' : 'Confirmar entrega'}
+                    </button>
+                  </div>
+                )}
               </div>
             </article>
           )}
