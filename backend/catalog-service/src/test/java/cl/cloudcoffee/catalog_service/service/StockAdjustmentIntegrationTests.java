@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -176,6 +177,38 @@ class StockAdjustmentIntegrationTests extends JwtTestSupport {
         request(cafeteria, offer, token(actor, "CAJERO", null), UUID.randomUUID().toString(), body)
                 .andExpect(status().isBadRequest());
         assertUnchanged();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CAJERO", "ADMIN_CAFETERIA"})
+    void inventoryUsesPendingReservationsAndSearchWithinAssignment(String role) throws Exception {
+        var oldReservation = reservations.reserve(reserve(2)).reservation();
+        reservations.release(oldReservation.getId());
+        reservations.reserve(reserve(4));
+        String token = token(actor, role, null);
+        String path = "/catalog/cafeterias/{cafeteriaId}/ofertas";
+        mvc.perform(get(path, cafeteria).header("Authorization", "Bearer " + token).param("q", "AJUsTE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].stock").value(6))
+                .andExpect(jsonPath("$.content[0].reservadas").value(4));
+        mvc.perform(get(path, cafeteria).header("Authorization", "Bearer " + token).param("q", "sin coincidencias"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void onlyOneAdjustmentBasedOnTheSameVersionSucceedsAndItsReplayRemainsSafe() throws Exception {
+        long version = jdbc.queryForObject("SELECT version FROM offer WHERE id=?", Long.class, offer);
+        String body = "{\"cantidad\":1,\"motivo\":\"REPOSICION\",\"version\":" + version + "}";
+        String jwt = token(actor, "CAJERO", cafeteria);
+        String firstKey = UUID.randomUUID().toString();
+        request(cafeteria, offer, jwt, firstKey, body).andExpect(status().isCreated());
+        request(cafeteria, offer, jwt, UUID.randomUUID().toString(), body).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VERSION_CONFLICTO"));
+        request(cafeteria, offer, jwt, firstKey, body).andExpect(status().isCreated())
+                .andExpect(header().string("Idempotency-Replayed", "true"));
+        assertThat(stock()).isEqualTo(11);
+        assertThat(audits()).isEqualTo(1);
     }
 
     @Test

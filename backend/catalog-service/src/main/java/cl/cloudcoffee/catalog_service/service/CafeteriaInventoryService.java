@@ -21,10 +21,9 @@ public class CafeteriaInventoryService {
         this.offerRepository = offerRepository;
     }
 
-    public Page<CafeteriaInventoryItemResponse> findInventory(UUID cafeteriaId, Boolean activa, Pageable pageable) {
+    public Page<CafeteriaInventoryItemResponse> findInventory(UUID cafeteriaId, Boolean activa, String busqueda, Pageable pageable) {
         Pageable safe = PageRequest.of(Math.max(0, pageable.getPageNumber()),
                 Math.max(1, Math.min(100, pageable.getPageSize())));
-        return offerRepository.findInventoryByCafeteria(cafeteriaId, activa, safe)
-                .map(CafeteriaInventoryItemResponse::from);
+        return offerRepository.findInventoryByCafeteria(cafeteriaId, activa, busqueda.strip(), safe);
     }
 }

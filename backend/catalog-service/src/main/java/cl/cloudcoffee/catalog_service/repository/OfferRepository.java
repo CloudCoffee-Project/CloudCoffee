@@ -1,5 +1,6 @@
 package cl.cloudcoffee.catalog_service.repository;
 import cl.cloudcoffee.catalog_service.model.entity.*;
+import cl.cloudcoffee.catalog_service.dto.CafeteriaInventoryItemResponse;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.UUID;
 
@@ -65,15 +66,24 @@ public interface OfferRepository extends JpaRepository<Offer, UUID> {
     );
 
     // INT2-65: inventario completo de una cafetería, sin filtrar por estado.
-    @Query("""
-        SELECT o FROM Offer o
-        JOIN FETCH o.product p
+    @Query(value = """
+        SELECT new cl.cloudcoffee.catalog_service.dto.CafeteriaInventoryItemResponse(
+            o.id, p.id, p.name, o.price, o.stock, o.status, o.administrativeActive, o.bajaAt, o.version,
+            COALESCE((SELECT SUM(r.quantity) FROM StockReservation r WHERE r.offer = o
+                AND r.status = cl.cloudcoffee.catalog_service.model.enums.StockReservationStatus.RESERVED), 0L))
+        FROM Offer o JOIN o.product p
         WHERE o.cafeteria.id = :cafeteriaId
           AND (:administrativa IS NULL OR o.administrativeActive = :administrativa)
+          AND LOCATE(LOWER(:busqueda), LOWER(p.name)) > 0
         ORDER BY p.name ASC, o.id ASC
+    """, countQuery = """
+        SELECT COUNT(o) FROM Offer o
+        WHERE o.cafeteria.id = :cafeteriaId
+          AND (:administrativa IS NULL OR o.administrativeActive = :administrativa)
+          AND LOCATE(LOWER(:busqueda), LOWER(o.product.name)) > 0
     """)
-    Page<Offer> findInventoryByCafeteria(@Param("cafeteriaId") UUID cafeteriaId,
-            @Param("administrativa") Boolean administrativa, Pageable pageable);
+    Page<CafeteriaInventoryItemResponse> findInventoryByCafeteria(@Param("cafeteriaId") UUID cafeteriaId,
+            @Param("administrativa") Boolean administrativa, @Param("busqueda") String busqueda, Pageable pageable);
 
     // INT2-116: un seguimiento puntual exige que la cafetería ofrezca el producto, en cualquier estado.
     @Query("""
