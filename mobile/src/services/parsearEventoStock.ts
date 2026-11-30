@@ -1,17 +1,16 @@
 // src/services/parsearEventoStock.ts
 //
 // Parser de los eventos de stock del topic /topic/cafeteria/{id}/stock (INT4-138).
-// Acepta las dos formas del contrato: el payload plano StockCafeteriaEvento que
-// hoy emite main y el envelope CloudCoffeeEvent (eventId/eventType/payload) de
-// INT4-137, para que los tests cubran el envelope aunque ese branch aún no se
-// haya fusionado.
+// Acepta las dos formas del contrato: el payload plano StockCafeteriaPayload y
+// el envelope CloudCoffeeEvent (eventId/eventType/payload), para que los tests
+// cubran ambos formatos sin que los consumidores tengan que ramificar.
 //
 // Nunca lanza: cualquier mensaje que no respete el contrato devuelve null para
 // que el consumidor ignore el evento y siga esperando el siguiente.
 
-import type { StockCafeteriaEvento } from '../types/domain';
+import type { StockCafeteriaPayload } from '../types/domain';
 
-export function parsearEventoStock(body: string): StockCafeteriaEvento | null {
+export function parsearEventoStock(body: string): StockCafeteriaPayload | null {
   let crudo: unknown;
   try {
     crudo = JSON.parse(body);
