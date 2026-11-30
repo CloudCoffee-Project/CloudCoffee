@@ -3,7 +3,7 @@
 // Checklist de aceptación de INT4-137: endpoint, JWT, reconexión, limpieza
 // y envelope payload. Se ejecuta con `npm test` (no necesita backend).
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { Client } from '@stomp/stompjs';
@@ -82,11 +82,15 @@ beforeEach(() => {
 
 describe('INT4-137 · aceptación (configuración y fuentes)', () => {
   it('apunta al gateway público y ya no usa la IP LAN', () => {
-    const archivos = [leer('.env'), leer('.env.example')];
+    // `.env` no está versionado (no existe en CI): se valida siempre el
+    // ejemplo y, si el entorno local lo define, también ese archivo.
+    const ejemplo = leer('.env.example');
+    expect(ejemplo).toContain('EXPO_PUBLIC_API_URL=https://api-cloudcoffee.inf.uct.cl');
+    expect(ejemplo).not.toContain('192.168.100.59');
 
-    for (const contenido of archivos) {
-      expect(contenido).toContain('EXPO_PUBLIC_API_URL=https://api-cloudcoffee.inf.uct.cl');
-      expect(contenido).not.toContain('192.168.100.59');
+    const rutaEnv = resolve(MOBILE_ROOT, '.env');
+    if (existsSync(rutaEnv)) {
+      expect(readFileSync(rutaEnv, 'utf8')).not.toContain('192.168.100.59');
     }
   });
 
