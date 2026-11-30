@@ -143,6 +143,80 @@ describe('useNotificacionesPush', () => {
     expect(onAbrir).toHaveBeenCalledWith('/(cliente)/mis-compras');
   });
 
+  it('al tocar una notificación de producto abre el detalle desde productoId', async () => {
+    const onAbrir = jest.fn();
+    await renderizarSonda(onAbrir);
+    const listenerRespuesta = ultimoListener('addNotificationResponseReceivedListener');
+
+    await act(async () => {
+      listenerRespuesta(
+        respuestaDe(
+          notificacion('n-producto', 'Producto disponible', 'Volvió a estar disponible', {
+            productoId: 'producto-1',
+            url: '/(cliente)/producto/producto-1',
+          })
+        ) as never
+      );
+    });
+
+    expect(onAbrir).toHaveBeenCalledWith('/(cliente)/producto/producto-1');
+    expect(mockAgregar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'n-producto',
+        leida: true,
+        url: '/(cliente)/producto/producto-1',
+      })
+    );
+  });
+
+  it('al tocar una notificación de orden abre el seguimiento en vivo desde ordenId', async () => {
+    const onAbrir = jest.fn();
+    await renderizarSonda(onAbrir);
+    const listenerRespuesta = ultimoListener('addNotificationResponseReceivedListener');
+
+    await act(async () => {
+      listenerRespuesta(
+        respuestaDe(
+          notificacion('n-orden', 'Pedido listo', 'Tu café te espera', {
+            ordenId: 'orden-9',
+            url: '/(cliente)/orden/orden-9',
+          })
+        ) as never
+      );
+    });
+
+    expect(onAbrir).toHaveBeenCalledWith('/(cliente)/seguimientos?ordenId=orden-9');
+    expect(mockAgregar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'n-orden',
+        leida: true,
+        url: '/(cliente)/seguimientos?ordenId=orden-9',
+      })
+    );
+  });
+
+  it('en primer plano expone la ruta resuelta para que el banner abra la pantalla correcta', async () => {
+    const tree = await renderizarSonda(jest.fn());
+    const listenerRecibida = ultimoListener('addNotificationReceivedListener');
+
+    await act(async () => {
+      listenerRecibida(
+        notificacion('n-producto-fg', 'Producto disponible', 'Ya puedes pedirlo', {
+          productoId: 'producto-2',
+        }) as never
+      );
+    });
+
+    expect(mockAgregar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'n-producto-fg',
+        leida: false,
+        url: '/(cliente)/producto/producto-2',
+      })
+    );
+    expect(tree.root.findByType(Text).props.children).toBe('Producto disponible');
+  });
+
   it('al tocar una notificación sin url la persiste leída sin navegar', async () => {
     const onAbrir = jest.fn();
     await renderizarSonda(onAbrir);
@@ -170,5 +244,49 @@ describe('useNotificacionesPush', () => {
 
     expect(mockAgregar).toHaveBeenCalledWith(expect.objectContaining({ id: 'n-4', leida: true }));
     expect(onAbrir).toHaveBeenCalledWith('/(cliente)/mis-compras');
+  });
+
+  it('en arranque en frío abre el detalle del producto si el payload trae productoId', async () => {
+    const onAbrir = jest.fn();
+    (Notifications.getLastNotificationResponseAsync as unknown as jest.Mock).mockResolvedValue(
+      respuestaDe(
+        notificacion('n-producto-frio', 'Producto disponible', 'Volvió a estar disponible', {
+          productoId: 'producto-3',
+        })
+      )
+    );
+
+    await renderizarSonda(onAbrir);
+
+    expect(onAbrir).toHaveBeenCalledWith('/(cliente)/producto/producto-3');
+    expect(mockAgregar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'n-producto-frio',
+        leida: true,
+        url: '/(cliente)/producto/producto-3',
+      })
+    );
+  });
+
+  it('en arranque en frío abre la orden en vivo si el payload trae ordenId', async () => {
+    const onAbrir = jest.fn();
+    (Notifications.getLastNotificationResponseAsync as unknown as jest.Mock).mockResolvedValue(
+      respuestaDe(
+        notificacion('n-orden-frio', 'Pedido listo', 'Tu café te espera', {
+          ordenId: 'orden-10',
+        })
+      )
+    );
+
+    await renderizarSonda(onAbrir);
+
+    expect(onAbrir).toHaveBeenCalledWith('/(cliente)/seguimientos?ordenId=orden-10');
+    expect(mockAgregar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'n-orden-frio',
+        leida: true,
+        url: '/(cliente)/seguimientos?ordenId=orden-10',
+      })
+    );
   });
 });

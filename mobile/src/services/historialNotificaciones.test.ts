@@ -75,6 +75,23 @@ describe('paraHistorial', () => {
     });
   });
 
+  it('INT4-141: guarda la ruta resuelta desde productoId u ordenId', () => {
+    const producto = paraHistorial(
+      notificacionExpo('n-prod', 'Producto disponible', 'Ya puedes pedirlo', {
+        productoId: 'producto-1',
+      })
+    );
+    expect(producto?.url).toBe('/(cliente)/producto/producto-1');
+
+    const orden = paraHistorial(
+      notificacionExpo('n-orden', 'Pedido listo', 'Tu café te espera', {
+        ordenId: 'orden-1',
+        url: '/(cliente)/orden/orden-1',
+      })
+    );
+    expect(orden?.url).toBe('/(cliente)/seguimientos?ordenId=orden-1');
+  });
+
   it('devuelve null para notificaciones data-only (sin título ni cuerpo)', () => {
     expect(paraHistorial(notificacionExpo('n-2', undefined, undefined, { url: '/' }))).toBeNull();
   });
