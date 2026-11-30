@@ -48,6 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @SpringBootTest(properties = {"management.tracing.enabled=false", "cloudcoffee.creation.recovery-enabled=false",
         "cloudcoffee.revision.recovery-enabled=false",
+        "cloudcoffee.retiro.expiration-enabled=true", "cloudcoffee.retiro.expiration-scan-ms=3600000",
         "cloudcoffee.retiro.encryption-key=" + CredencialesRetiroTest.KEY})
 @AutoConfigureMockMvc
 @Import(ResultadoPagoIntegrationTests.Config.class)
@@ -57,6 +58,8 @@ class EntregaRetiroIntegrationTests extends JwtTestSupport {
     @Autowired JsonMapper json;
     @Autowired ConsultaComprasService consultas;
     @Autowired ResultadoPagoIntegrationTests.CatalogFake catalog;
+    @Autowired VencimientoRetiroService vencimientos;
+    @Autowired RecuperacionRetiros recuperacionRetiros;
     @MockitoBean AsignacionesCafeteria asignaciones;
     @MockitoBean Clock clock;
     @MockitoSpyBean OrderEventJournal events;
@@ -270,6 +273,92 @@ class EntregaRetiroIntegrationTests extends JwtTestSupport {
         assertThat(estado(id)).isEqualTo("listo_para_retiro");
         assertThat(entregadoPor(id)).isNull();
         assertThat(eventos(id)).isEqualTo(antes);
+    }
+
+    @Test
+    void vencePagadaYListaEnElLimiteExactoSinReingresarStockYUnaSolaVez() throws Exception {
+        UUID pagada = comprar().ordenes().getFirst().ordenId();
+        UUID lista = ordenLista();
+        String codigo = codigo(lista);
+        int eventosPagada = eventos(pagada);
+        int eventosLista = eventos(lista);
+        int stockConfirmado = catalog.stock.get(oferta);
+
+        when(clock.instant()).thenReturn(LIMITE.minusNanos(1));
+        recuperacionRetiros.recuperar();
+        assertThat(estado(pagada)).isEqualTo("pagado");
+        assertThat(estado(lista)).isEqualTo("listo_para_retiro");
+
+        when(clock.instant()).thenReturn(LIMITE);
+        recuperacionRetiros.recuperar();
+
+        assertThat(estado(pagada)).isEqualTo("no_retirado_pendiente_revision");
+        assertThat(estado(lista)).isEqualTo("no_retirado_pendiente_revision");
+        assertThat(eventos(pagada)).isEqualTo(eventosPagada + 1);
+        assertThat(eventos(lista)).isEqualTo(eventosLista + 1);
+        assertThat(evento(pagada, "order.orden.estado-cambiado.v1", "no_retirado_pendiente_revision")
+                .path("payload").path("estadoAnterior").asString()).isEqualTo("pagado");
+        assertThat(evento(lista, "order.orden.estado-cambiado.v1", "no_retirado_pendiente_revision")
+                .path("payload").path("estadoAnterior").asString()).isEqualTo("listo_para_retiro");
+        assertThat(catalog.stock.get(oferta)).isEqualTo(stockConfirmado);
+        assertThat(catalog.estados()).containsOnly("CONFIRMED");
+        validar(cajero, codigo).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QR_VENCIDO"));
+        entregar(cajero, lista, UUID.randomUUID(), codigo).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("QR_VENCIDO"));
+
+        recuperacionRetiros.recuperar();
+        assertThat(eventos(pagada)).isEqualTo(eventosPagada + 1);
+        assertThat(eventos(lista)).isEqualTo(eventosLista + 1);
+    }
+
+    @Test
+    void falloDelOutboxRevierteElVencimientoYElSiguienteBarridoLoRecupera() throws Exception {
+        UUID id = ordenLista();
+        int antes = eventos(id);
+        when(clock.instant()).thenReturn(LIMITE);
+        OrderEventJournal journal = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(events);
+        doThrow(new IllegalStateException("outbox no disponible")).when(journal)
+                .append(anyString(), anyMap(), anyString(), any());
+        try {
+            assertThatThrownBy(() -> vencimientos.vencer(id))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("outbox no disponible");
+        } finally {
+            doCallRealMethod().when(journal).append(anyString(), anyMap(), anyString(), any());
+        }
+
+        assertThat(estado(id)).isEqualTo("listo_para_retiro");
+        assertThat(eventos(id)).isEqualTo(antes);
+        recuperacionRetiros.recuperar();
+        assertThat(estado(id)).isEqualTo("no_retirado_pendiente_revision");
+        assertThat(eventos(id)).isEqualTo(antes + 1);
+    }
+
+    @Test
+    void vencimientoYEntregaConcurrentesEnElLimiteSoloConfirmanElVencimiento() throws Exception {
+        UUID id = ordenLista();
+        String codigo = codigo(id);
+        int antes = eventos(id);
+        when(clock.instant()).thenReturn(LIMITE);
+        CountDownLatch inicio = new CountDownLatch(1);
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var vencer = pool.submit(() -> {
+                if (!inicio.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Sin inicio concurrente");
+                return vencimientos.vencer(id);
+            });
+            var entregar = pool.submit(() -> {
+                if (!inicio.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Sin inicio concurrente");
+                return entregar(cajero, id, UUID.randomUUID(), codigo).andReturn();
+            });
+            inicio.countDown();
+
+            assertThat(vencer.get(30, TimeUnit.SECONDS)).isTrue();
+            assertThat(entregar.get(30, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(409);
+        }
+
+        assertThat(estado(id)).isEqualTo("no_retirado_pendiente_revision");
+        assertThat(entregadoPor(id)).isNull();
+        assertThat(eventos(id)).isEqualTo(antes + 1);
     }
 
     @Test
