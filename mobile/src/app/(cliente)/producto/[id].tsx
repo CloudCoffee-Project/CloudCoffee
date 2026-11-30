@@ -15,6 +15,11 @@
 // traslado al carrito ocurrió. El carrito (INT4-33) sigue siendo donde el usuario
 // revisa y cambia lo que compró.
 //
+// INT4-53: cada oferta agotada muestra su botón "Seguir"/"Siguiendo". El alta
+// usa POST /v1/catalog/seguimientos con la cafetería de esa oferta, la baja usa
+// DELETE con el id, y al cargar se consulta el listado para no duplicar ni
+// mentir sobre un seguimiento ya creado en otra pantalla.
+//
 // Los datos salen de services/catalog.ts, que habla con el Catalog-service:
 //   - GET /v1/catalog/productos?campusId=         → el producto dentro de la
 //     página del campus (no existe GET /productos/{id}, así que el detalle se
@@ -49,10 +54,15 @@ import {
   ordenarOfertasPorPrecio,
 } from '../../../services/catalog';
 import { ApiProblem, toApiError } from '../../../services/httpClient';
+import {
+  crearSeguimiento,
+  eliminarSeguimiento,
+  listarSeguimientos,
+} from '../../../services/seguimientos';
 import { useCarrito } from '../../../context/CarritoContext';
 import { Esqueleto, EsqueletoPulso } from '../../../components/Esqueleto';
 import { tokens } from '../../../theme/tokens';
-import type { Campus, Categoria, Oferta, Producto } from '../../../types/domain';
+import type { Campus, Categoria, Oferta, Producto, Seguimiento } from '../../../types/domain';
 
 function formatearPrecio(precio: number): string {
   return `$${precio.toLocaleString('es-CL')}`;
@@ -78,6 +88,12 @@ export default function DetalleProductoScreen() {
   const [cargando, setCargando] = useState(true);
   const [ofertaElegida, setOfertaElegida] = useState<string | null>(null);
   const [cantidad, setCantidad] = useState(1);
+
+  // INT4-53: el listado inicial decide qué botones arrancan en "Siguiendo".
+  // La cafetería en curso evita duplicar altas si el usuario toca dos veces.
+  const [seguimientos, setSeguimientos] = useState<Seguimiento[]>([]);
+  const [seguimientoPendiente, setSeguimientoPendiente] = useState<string | null>(null);
+  const [errorSeguimiento, setErrorSeguimiento] = useState<string | null>(null);
 
   const { agregar: agregarItem, quitar, cantidadDe } = useCarrito();
 
@@ -135,6 +151,8 @@ export default function DetalleProductoScreen() {
     // cafetería que había quedado de la vista anterior.
     setOfertaElegida(null);
     setCantidad(1);
+    setSeguimientos([]);
+    setErrorSeguimiento(null);
     try {
       const campusSeleccionado = await leerCampusSeleccionado();
       setCampus(campusSeleccionado);
@@ -146,13 +164,17 @@ export default function DetalleProductoScreen() {
         return;
       }
 
-      const [detalle, listaCategorias] = await Promise.all([
+      const [detalle, listaCategorias, listaSeguimientos] = await Promise.all([
         obtenerProducto(id, campusSeleccionado.id),
         listarCategorias(),
+        // Un fallo del listado no puede impedir ver el producto: en ese caso
+        // los botones arrancan en "Seguir" y se corrigen al volver a cargar.
+        listarSeguimientos().catch(() => [] as Seguimiento[]),
       ]);
 
       setProducto(detalle);
       setCategorias(listaCategorias);
+      setSeguimientos(listaSeguimientos);
       setErrorCarga(null);
     } catch (error) {
       const apiError = toApiError(error as AxiosError<ApiProblem>);
@@ -182,6 +204,18 @@ export default function DetalleProductoScreen() {
   // funcionan desde el inicio sobre la oferta que se ve destacada arriba.
   const activa = estaAgotada(elegida) ? (disponibles[0] ?? null) : elegida;
 
+  // Solo cuentan los seguimientos puntuales: uno general (sin cafetería) no
+  // debe hacer que el botón de una cafetería concreta diga "Siguiendo".
+  const seguimientosPorCafeteria = useMemo(() => {
+    const porCafeteria = new Map<string, Seguimiento>();
+    for (const seguimiento of seguimientos) {
+      if (seguimiento.cafeteriaId !== null) {
+        porCafeteria.set(seguimiento.cafeteriaId, seguimiento);
+      }
+    }
+    return porCafeteria;
+  }, [seguimientos]);
+
   const nombreCategoria = categorias.find((c) => c.id === producto?.categoriaId)?.nombre;
 
   function elegirOferta(oferta: Oferta): void {
@@ -189,6 +223,36 @@ export default function DetalleProductoScreen() {
     setOfertaElegida(oferta.ofertaId);
     setCantidad(1);
   }
+
+  // Seguir/dejar de seguir es idempotente desde la vista: mientras la petición
+  // está en curso el botón se desactiva, y el estado local cambia solo si el
+  // backend confirmó la alta o la baja.
+  const alternarSeguimiento = async (oferta: Oferta): Promise<void> => {
+    if (!producto || seguimientoPendiente !== null) return;
+
+    const existente = seguimientosPorCafeteria.get(oferta.cafeteriaId) ?? null;
+    setErrorSeguimiento(null);
+    setSeguimientoPendiente(oferta.cafeteriaId);
+    try {
+      if (existente) {
+        await eliminarSeguimiento(existente.id);
+        setSeguimientos((previos) => previos.filter((s) => s.id !== existente.id));
+      } else {
+        const creado = await crearSeguimiento(producto.id, oferta.cafeteriaId);
+        // El contrato devuelve la cafetería enviada; se fija igual para que el
+        // botón refleje el alta aunque el gateway responda con otro shape.
+        setSeguimientos((previos) => [
+          ...previos.filter((s) => s.id !== creado.id),
+          { ...creado, cafeteriaId: oferta.cafeteriaId },
+        ]);
+      }
+    } catch (error) {
+      const apiError = toApiError(error as AxiosError<ApiProblem>);
+      setErrorSeguimiento(apiError.message);
+    } finally {
+      setSeguimientoPendiente(null);
+    }
+  };
 
   const total = activa ? activa.precio * cantidad : 0;
 
@@ -359,6 +423,7 @@ export default function DetalleProductoScreen() {
               const agotada = estaAgotada(oferta);
               const seleccionadaActual = activa?.ofertaId === oferta.ofertaId;
               const disponible = Math.max(oferta.stock - cantidadDe(oferta.ofertaId), 0);
+              const siguiendo = agotada && seguimientosPorCafeteria.has(oferta.cafeteriaId);
 
               return (
                 <Presionable
@@ -392,12 +457,44 @@ export default function DetalleProductoScreen() {
                           ? `🟢 En stock · ${disponible} disp.`
                           : `📦 ${oferta.stock} en tu carrito`}
                     </Text>
+                    {/* INT4-53: avisar cuando esta cafetería vuelva a tener stock.
+                        El alta es puntual: viaja su cafeteriaId, no la general. */}
+                    {agotada ? (
+                      <Presionable
+                        style={[
+                          styles.botonSeguir,
+                          siguiendo ? styles.botonSiguiendo : null,
+                          seguimientoPendiente === oferta.cafeteriaId
+                            ? styles.botonSeguirPendiente
+                            : null,
+                        ]}
+                        onPress={() => void alternarSeguimiento(oferta)}
+                        disabled={seguimientoPendiente !== null}
+                        testID={`producto-detalle-seguir-${oferta.ofertaId}`}
+                        accessibilityLabel={
+                          siguiendo
+                            ? `Dejar de seguir ${oferta.cafeteriaNombre}`
+                            : `Seguir ${oferta.cafeteriaNombre}`
+                        }
+                      >
+                        <Text
+                          style={[styles.botonSeguirTexto, siguiendo && styles.botonSiguiendoTexto]}
+                        >
+                          {siguiendo ? 'Siguiendo' : 'Seguir'}
+                        </Text>
+                      </Presionable>
+                    ) : null}
                   </View>
                   <Text style={styles.ofertaPrecio}>{formatearPrecio(oferta.precio)}</Text>
                 </Presionable>
               );
             })}
           </View>
+          {errorSeguimiento ? (
+            <Text style={styles.errorSeguir} testID="producto-detalle-seguir-error">
+              {errorSeguimiento}
+            </Text>
+          ) : null}
         </View>
 
         {activa ? (
@@ -602,7 +699,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#F0F7FF',
   },
   ofertaCardAgotada: {
-    opacity: 0.5,
+    // Menos opacidad que antes: ahora la tarjeta tiene una acción (Seguir) y
+    // tiene que seguir siendo legible.
+    opacity: 0.75,
   },
   ofertaInfo: {
     flex: 1,
@@ -631,6 +730,36 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     color: '#0052CC',
+  },
+  botonSeguir: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    backgroundColor: '#EEF4FF',
+    borderWidth: 1,
+    borderColor: '#0052CC',
+    borderRadius: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+  },
+  botonSiguiendo: {
+    backgroundColor: '#0052CC',
+  },
+  botonSeguirPendiente: {
+    opacity: 0.6,
+  },
+  botonSeguirTexto: {
+    color: '#0052CC',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  botonSiguiendoTexto: {
+    color: '#FFFFFF',
+  },
+  errorSeguir: {
+    color: '#B42318',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 6,
   },
   cantidadWrapper: {
     flexDirection: 'row',
