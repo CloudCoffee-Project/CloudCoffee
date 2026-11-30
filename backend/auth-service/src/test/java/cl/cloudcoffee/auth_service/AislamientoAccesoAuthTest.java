@@ -77,8 +77,14 @@ class AislamientoAccesoAuthTest extends JwtTestSupport {
     Usuario admin;
     Usuario superAdmin;
 
+    /**
+     * Las matrices de JWT inválido y sin credenciales (78 casos) se rechazan antes de llegar a la base: no
+     * crean cuentas. Así la clase hace unas 30 inserciones con bcrypt en vez de 340 y carga mucho menos H2.
+     */
     @BeforeEach
-    void cuentas() {
+    void cuentas(org.junit.jupiter.api.TestInfo prueba) {
+        String metodo = prueba.getTestMethod().map(java.lang.reflect.Method::getName).orElse("");
+        if (metodo.startsWith("jwtInvalido") || metodo.startsWith("sinJwt")) return;
         cliente = cuenta(Rol.CLIENTE, null);
         cajero = cuenta(Rol.CAJERO, CENTRAL);
         admin = cuenta(Rol.ADMIN_CAFETERIA, CENTRAL);
