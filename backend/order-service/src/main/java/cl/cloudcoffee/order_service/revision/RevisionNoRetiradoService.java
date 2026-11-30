@@ -123,8 +123,6 @@ public class RevisionNoRetiradoService {
                     "No existe una orden accesible con ese identificador.");
         }
         UUID compraId = compraIds.getFirst();
-        diario.bloquearCompraNowait(compraId);
-
         var compra = compras.findForUpdate(compraId)
                 .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "ORDEN_NO_ENCONTRADA",
                         "No existe una orden accesible con ese identificador."));
@@ -176,7 +174,6 @@ public class RevisionNoRetiradoService {
             if ("TERMINADA".equals(r.fase())) {
                 return new Respuesta(r.status(), r.respuesta(), true, false);
             }
-            diario.bloquearCompraNowait(r.compraId());
             var compra = compras.findForUpdate(r.compraId()).orElseThrow();
             r = diario.buscar(revisionId);
             if ("TERMINADA".equals(r.fase())) {

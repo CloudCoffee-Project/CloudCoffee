@@ -80,12 +80,12 @@ public class HttpCatalogoCompras implements CatalogoCompras {
             cuerpo.put("note", nota);
         }
         var respuesta = post("/internal/servicios/catalogo/reingresos", cuerpo, ReingresoResponse.class);
-        if (respuesta == null || respuesta.id() == null || !oferta.equals(respuesta.ofertaId())
+        if (respuesta == null || respuesta.ajusteId() == null || !oferta.equals(respuesta.ofertaId())
                 || respuesta.cantidad() != cantidad) {
             throw new NoDisponible();
         }
     }
-    private record ReingresoResponse(UUID id, UUID ofertaId, int cantidad) {}
+    private record ReingresoResponse(UUID ajusteId, UUID ofertaId, int cantidad) {}
     private <T> T post(String ruta, Object body, Class<T> tipo) {
         if (token == null || token.length() < 32) throw new NoDisponible();
         try {
