@@ -18,6 +18,9 @@ El contrato objetivo de administración para los cuatro roles (cuentas, catálog
 stock, ventas y comprobantes) está en [Administración (INT2-109)](docs/administracion.md),
 con matriz de permisos, OpenAPI, eventos y decisión de arquitectura.
 
+Las [pruebas de aislamiento por usuario, rol y cafetería (INT2-59)](docs/aislamiento-acceso.md)
+recorren esa matriz en todas las APIs y documentan lo que se corrigió al aplicarlas.
+
 INT2-110 incorpora el [módulo base Payment](payment-service/README.md), su esquema
 propio, ejecución Compose y CI. El proveedor permanece deshabilitado y el webhook
 falla cerrado hasta INT2-111/112; Order conserva su flujo actual hasta INT2-113.

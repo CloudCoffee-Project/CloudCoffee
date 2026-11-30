@@ -26,7 +26,8 @@ class OpenApiAccessTests extends JwtTestSupport {
     void contractDescribesCatalogFiltersPaginationAndActualJwtRules() throws Exception {
         var api = mapper.readTree(mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
-        assertThat(api.path("paths").size()).isEqualTo(36);
+        // INT2-134 agrega productos-activos; INT2-59 saca del contrato las dos consultas internas de cafetería.
+        assertThat(api.path("paths").size()).isEqualTo(34);
         var activeOfferProducts = api.path("paths")
                 .path("/catalog/cafeterias/{cafeteriaId}/productos-activos")
                 .path("get");
