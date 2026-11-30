@@ -586,6 +586,38 @@ Sin una clave válida, la preparación responde `503` y revierte la operación.
 idempotencia, concurrencia, vencimiento y permisos. `CredencialesRetiroTest`
 comprueba recuperación tras reinicio y rechazo de ciphertext alterado.
 
+## Vencimiento y listado de órdenes no retiradas (INT2-126)
+
+Order revisa periódicamente órdenes `pagado` y `listo_para_retiro`. En el instante
+exacto `ahora >= retiroHasta`, las cambia a `no_retirado_pendiente_revision`. La
+transición bloquea la misma compra que la entrega y usa un `UPDATE` condicionado:
+si ambas compiten, solo entrega o vencimiento puede confirmarse. El nuevo estado
+invalida inmediatamente la consulta, validación y uso del QR.
+
+El vencimiento no libera reservas ni aumenta el stock: las unidades ya fueron
+vendidas. El reingreso o descarte posterior pertenece a INT2-127. Estado, versión y
+`order.orden.estado-cambiado.v1` se escriben en la misma transacción mediante el
+outbox; si falla el evento, se revierte el estado y el siguiente barrido lo recupera.
+
+El cajero consulta únicamente su cafetería, verificada contra Auth:
+
+```http
+GET /v1/orders?estado=no_retirado_pendiente_revision&page=0&size=20
+Authorization: Bearer <jwt-cajero>
+```
+
+Puede combinar `codigoOrden` para una búsqueda exacta. Configuración opcional:
+
+```dotenv
+ORDER_PICKUP_EXPIRATION_ENABLED=true
+ORDER_PICKUP_EXPIRATION_SCAN_MS=30000
+ORDER_PICKUP_EXPIRATION_BATCH_SIZE=100
+```
+
+El índice parcial `idx_ordenes_retiro_vencido` mantiene acotado el barrido. Las
+pruebas cubren límite exacto, repetición, recuperación tras fallo, carrera con la
+entrega, stock intacto y aislamiento del listado por cafetería.
+
 ## OpenAPI y Swagger · API Sprint 1 (INT2-31)
 
 El contrato objetivo del Sprint 2 está en

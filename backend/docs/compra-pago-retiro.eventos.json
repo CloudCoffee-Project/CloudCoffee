@@ -76,5 +76,20 @@
       "stockActual": 10,
       "version": 3
     }
+  },
+  {
+    "eventId": "70000000-0000-4000-8000-000000000006",
+    "timestamp": "2026-10-15T20:01:00Z",
+    "traceId": "ffeeddccbbaa99887766554433221100",
+    "eventType": "order.orden.estado-cambiado.v1",
+    "payload": {
+      "compraId": "30000000-0000-4000-8000-000000000001",
+      "clienteId": "10000000-0000-4000-8000-000000000001",
+      "ordenId": "40000000-0000-4000-8000-000000000001",
+      "cafeteriaId": "20000000-0000-4000-8000-000000000001",
+      "estadoAnterior": "listo_para_retiro",
+      "estado": "no_retirado_pendiente_revision",
+      "version": 4
+    }
   }
 ]
