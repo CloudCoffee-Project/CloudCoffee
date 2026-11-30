@@ -26,7 +26,8 @@ class OpenApiAccessTests extends JwtTestSupport {
     void contractDescribesCatalogFiltersPaginationAndActualJwtRules() throws Exception {
         var api = mapper.readTree(mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
-        assertThat(api.path("paths").size()).isEqualTo(35);
+        // INT2-59: las consultas internas de cafetería ya no se publican bajo /catalog ni en este contrato.
+        assertThat(api.path("paths").size()).isEqualTo(33);
         var adjustment = api.path("paths").path("/catalog/cafeterias/{cafeteriaId}/ofertas/{ofertaId}/ajustes-stock")
                 .path("post");
         assertThat(adjustment.at("/security/0/bearerAuth").isArray()).isTrue();

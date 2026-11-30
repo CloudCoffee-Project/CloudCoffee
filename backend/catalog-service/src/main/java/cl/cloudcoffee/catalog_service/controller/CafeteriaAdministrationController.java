@@ -111,16 +111,6 @@ public class CafeteriaAdministrationController {
         return service.cambiarEstadoOperativo(cafeteriaId, request, authentication);
     }
 
-    @GetMapping("/internal/servicios/cafeterias/{cafeteriaId}")
-    public CafeteriaResponse detalleInternoCafeteria(@PathVariable UUID cafeteriaId) {
-        return service.detalleCafeteria(cafeteriaId);
-    }
-
-    @GetMapping("/internal/servicios/catalogo/cafeterias/{cafeteriaId}")
-    public CafeteriaResponse detalleInternoCatalogoCafeteria(@PathVariable UUID cafeteriaId) {
-        return service.detalleCafeteria(cafeteriaId);
-    }
-
     private static void superAdmin(Authentication authentication) {
         boolean allowed = authentication instanceof JwtAuthenticationToken token
                 && "SUPER_ADMIN".equals(token.getToken().getClaimAsString("role"));
