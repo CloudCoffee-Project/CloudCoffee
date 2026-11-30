@@ -141,6 +141,12 @@ La guía de cuentas de los cuatro roles, escenarios de catálogo/compras/no reti
 dispositivos ficticios y recarga idempotente está en
 [docs/fixtures-desarrollo.md](docs/fixtures-desarrollo.md).
 
+### Prueba E2E de compra aprobada y retiro (INT2-82)
+
+El flujo integrado de compra multi-cafetería, pago simulado aprobado, confirmación
+de stock, preparación, QR y entrega única está documentado en
+[docs/e2e-pago-aprobado.md](docs/e2e-pago-aprobado.md).
+
 El proceso termina con código `0` únicamente cuando todas las comprobaciones pasan;
 usa código `1` ante un fallo de arranque, healthcheck, routing o contenido, y código
 `2` ante argumentos, variables o herramientas inválidas. Al fallar muestra
