@@ -34,6 +34,7 @@ import cl.cloudcoffee.catalog_service.dto.CafeteriaInventoryItemResponse;
 import cl.cloudcoffee.catalog_service.dto.CrearOfertaRequest;
 import cl.cloudcoffee.catalog_service.dto.EditarOfertaRequest;
 import cl.cloudcoffee.catalog_service.dto.OfertaAdminResponse;
+import cl.cloudcoffee.catalog_service.dto.ProductAdminResponse;
 import cl.cloudcoffee.catalog_service.dto.StockAdjustmentResponse;
 import cl.cloudcoffee.catalog_service.service.CafeteriaInventoryService;
 import cl.cloudcoffee.catalog_service.service.OfferAdministrationService;
@@ -61,6 +62,18 @@ public class StaffCatalogController {
         this.cafeteriaAccess = cafeteriaAccess;
         this.stockAdjustments = stockAdjustments;
         this.offerAdministration = offerAdministration;
+    }
+
+    @Operation(operationId = "listarProductosActivosParaOferta",
+            summary = "Listar productos activos disponibles para crear ofertas")
+    @SecurityRequirement(name = "bearerAuth")
+    @GetMapping("/{cafeteriaId}/productos-activos")
+    public AdminPageResponse<ProductAdminResponse> findActiveProductsForOffers(
+            @PathVariable UUID cafeteriaId,
+            @ParameterObject Pageable pageable,
+            Authentication authentication) {
+        return AdminPageResponse.from(
+                offerAdministration.listarProductosActivos(cafeteriaId, pageable, authentication));
     }
 
     @Operation(operationId = "inventarioCafeteria", summary = "Inventario de la cafetería asignada",
