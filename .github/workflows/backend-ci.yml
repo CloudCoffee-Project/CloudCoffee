@@ -221,6 +221,46 @@ jobs:
           `PAYMENT_PROVIDER=disabled`; no external payment provider is contacted.
           EOF
 
+  e2e_approved_purchase:
+    name: E2E approved simulated purchase and pickup
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Prepare dev environment and RSA keys
+        run: ./scripts/setup-dev-environment.sh
+      - name: Start integrated backend stack
+        env:
+          ORDER_PAYMENT_PROVIDER: simulado
+          PAYMENT_PROVIDER: disabled
+          RATE_LIMIT_LOGIN_CAPACITY: '50'
+        run: |
+          docker compose up --build -d \
+            api-gateway auth-service catalog-service order-service notification-service
+          for svc in auth-db catalog-db order-db notification-db rabbitmq auth-service catalog-service order-service notification-service api-gateway; do
+            echo "Waiting for $svc..."
+            timeout 180s sh -c '
+              until [ "$(docker inspect --format "{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}" "$(docker compose ps -q "'"$svc"'")")" = "healthy" ]; do
+                sleep 2
+              done
+            '
+          done
+      - name: Run E2E approved purchase flow
+        env:
+          RATE_LIMIT_LOGIN_CAPACITY: '50'
+        run: python3 scripts/e2e_approved_purchase.py
+      - name: Collect service logs on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs --no-color --tail=200 \
+            api-gateway auth-service catalog-service order-service rabbitmq || true
+      - name: Tear down Compose stack
+        if: always()
+        run: docker compose down -v --remove-orphans || true
+
   docker:
     name: Docker image (${{ matrix.service }})
     needs: verify
