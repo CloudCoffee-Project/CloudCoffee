@@ -135,6 +135,12 @@ La colección completa de contratos públicos y validaciones por rol está en
 [docs/postman/README.md](docs/postman/README.md) junto con
 `CloudCoffee.postman_collection.json` y `CloudCoffee.postman_environment.json`.
 
+### Fixtures de desarrollo (INT2-57)
+
+La guía de cuentas de los cuatro roles, escenarios de catálogo/compras/no retirados,
+dispositivos ficticios y recarga idempotente está en
+[docs/fixtures-desarrollo.md](docs/fixtures-desarrollo.md).
+
 El proceso termina con código `0` únicamente cuando todas las comprobaciones pasan;
 usa código `1` ante un fallo de arranque, healthcheck, routing o contenido, y código
 `2` ante argumentos, variables o herramientas inválidas. Al fallar muestra

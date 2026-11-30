@@ -103,6 +103,18 @@ class DevAccountsSeedIntegrationTests extends JwtTestSupport {
     }
 
     @Test
+    void segundoClienteYUsuarioDesactivadoQuedanSembrados() throws Exception {
+        Jwt jwtClienteB = login("comprador.b@cloudcoffee.dev");
+        assertThat(jwtClienteB.getClaimAsString("role")).isEqualTo("CLIENTE");
+        assertThat(jwtClienteB.getSubject()).isEqualTo("66666666-6666-4666-8666-666666666608");
+
+        mvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"cajero.desactivado@cloudcoffee.dev\", \"password\": \"" + PASSWORD + "\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void seedEsIdempotente() throws Exception {
         long totalUsuarios = usuarios.count();
 

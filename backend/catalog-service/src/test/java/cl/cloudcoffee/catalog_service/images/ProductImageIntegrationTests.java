@@ -73,7 +73,7 @@ class ProductImageIntegrationTests extends JwtTestSupport {
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/catalog/admin/imagenes/productos")).andExpect(status().isUnauthorized());
         mvc.perform(get("/catalog/admin/imagenes/productos").header("Authorization", bearer("SUPER_ADMIN")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(12));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(13));
     }
 
     @Test

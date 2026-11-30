@@ -1,0 +1,4 @@
+# INT2-57: perfil exclusivo de desarrollo para seeds de dispositivos ficticios.
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed/dev
