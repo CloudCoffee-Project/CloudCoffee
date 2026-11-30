@@ -1660,6 +1660,93 @@
         }
       }
     },
+    "/orders/{ordenId}/no-retirado/revisar": {
+      "post": {
+        "operationId": "revisarOrdenNoRetirada",
+        "tags": [
+          "Órdenes y retiro"
+        ],
+        "summary": "Resolver ítems de una orden no retirada",
+        "description": "Solo CAJERO o ADMIN_CAFETERIA con asignación persistida a la cafetería de la orden. Exige estado no_retirado_pendiente_revision. Decide REINGRESAR o DESCARTAR por ítem y cantidad; la suma por ítem debe coincidir exactamente con la cantidad original. Reingresa en Catalog de forma idempotente y transiciona la orden a no_retirado_final sin generar reembolso automático.",
+        "x-roles": [
+          "CAJERO",
+          "ADMIN_CAFETERIA"
+        ],
+        "responses": {
+          "200": {
+            "description": "Revisión completada y orden cerrada en no_retirado_final.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionNoRetiradoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "ordenId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisarNoRetiradoRequest"
+              }
+            }
+          }
+        }
+      }
+    },
     "/orders/{ordenId}/boleta": {
       "get": {
         "tags": [
@@ -1778,6 +1865,119 @@
           "no_retirado_pendiente_revision",
           "no_retirado_final",
           "cancelado"
+        ]
+      },
+      "DecisionNoRetirado": {
+        "type": "string",
+        "enum": [
+          "REINGRESAR",
+          "DESCARTAR"
+        ]
+      },
+      "ItemDecisionNoRetirado": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ordenItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ofertaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/DecisionNoRetirado"
+          },
+          "cantidad": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "decision",
+          "cantidad"
+        ]
+      },
+      "RevisarNoRetiradoRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ItemDecisionNoRetirado"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "DecisionItemNoRetiradoResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ordenItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ofertaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/DecisionNoRetirado"
+          },
+          "cantidad": {
+            "type": "integer"
+          },
+          "reingresado": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ordenItemId",
+          "ofertaId",
+          "productoId",
+          "decision",
+          "cantidad",
+          "reingresado"
+        ]
+      },
+      "RevisionNoRetiradoResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "orden": {
+            "$ref": "#/components/schemas/Orden"
+          },
+          "revisadoPor": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisadoAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisionItemNoRetiradoResponse"
+            }
+          }
+        },
+        "required": [
+          "orden",
+          "revisadoPor",
+          "revisadoAt",
+          "items"
         ]
       },
       "EstadoPago": {
