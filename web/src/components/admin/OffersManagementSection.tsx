@@ -6,6 +6,8 @@ import {
   validateInitialStock, validateOfferPrice, type ActiveOfferProduct, type AdminOffer,
 } from '../../services/offers';
 import type { SpringPage } from '../../services/cafeteriaAdmin';
+import { ApiRequestError } from '../../services/httpClient';
+import { collectUnmappedErrorMessages, extractFieldErrors } from '../../utils/formValidation';
 
 interface Props { cafeteriaId: string }
 
@@ -182,7 +184,28 @@ function CreateOfferForm({ cafeteriaId, products, onCancel, onDone }: CreateProp
       await createOffer(cafeteriaId, productoId, nextPrice, nextStock, intent.current.key);
       await onDone('Oferta creada correctamente.');
     } catch (failure) {
-      setError(formatOfferError(failure));
+      const mapped = extractFieldErrors(failure, {
+        productoId: 'productoId',
+        precio: 'price',
+        stockInicial: 'stock',
+      });
+      if (mapped.productoId) setProductError(mapped.productoId);
+      if (mapped.price) setPriceError(mapped.price);
+      if (mapped.stock) setStockError(mapped.stock);
+      if (
+        failure instanceof ApiRequestError &&
+        failure.code === 'PRODUCTO_INACTIVO' &&
+        !mapped.productoId
+      ) {
+        setProductError(formatOfferError(failure));
+      } else {
+        const unmapped = collectUnmappedErrorMessages(failure, ['productoId', 'precio', 'stockInicial']);
+        if (Object.keys(mapped).length === 0) {
+          setError(formatOfferError(failure));
+        } else if (unmapped.length > 0) {
+          setError(unmapped.join(' '));
+        }
+      }
     } finally {
       setSaving(false);
     }
@@ -190,14 +213,97 @@ function CreateOfferForm({ cafeteriaId, products, onCancel, onDone }: CreateProp
 
   return (
     <form className="admin-form-grid" aria-label="Crear oferta" noValidate onSubmit={submit}>
-      <label>Producto activo<select value={productoId} disabled={saving} onChange={(event) => setProductoId(event.target.value)}>
-        <option value="">Selecciona un producto</option>
-        {products.map((product) => <option key={product.productoId} value={product.productoId}>{product.nombre}</option>)}
-      </select>{productError && <span role="alert" className="admin-feedback-error">{productError}</span>}</label>
-      <label>Precio CLP<input type="number" min="1" max="1000000" step="1" value={price} disabled={saving} onChange={(event) => setPrice(event.target.value)} />{priceError && <span role="alert" className="admin-feedback-error">{priceError}</span>}</label>
-      <label>Stock inicial<input type="number" min="0" max="100000" step="1" value={stock} disabled={saving} onChange={(event) => setStock(event.target.value)} />{stockError && <span role="alert" className="admin-feedback-error">{stockError}</span>}</label>
-      <div className="admin-form-actions"><button className="btn-primary" disabled={saving}>{saving ? 'Creando…' : 'Guardar oferta'}</button><button type="button" className="admin-btn-secondary" disabled={saving} onClick={onCancel}>Cancelar</button></div>
-      {error && <p role="alert" className="admin-feedback-error">{error}</p>}
+      <div className="admin-form-field">
+        <label>
+          Producto activo
+          <select
+            value={productoId}
+            disabled={saving}
+            aria-invalid={Boolean(productError)}
+            aria-describedby={productError ? 'create-offer-product-error' : undefined}
+            onChange={(event) => {
+              setProductoId(event.target.value);
+              setProductError('');
+              setError('');
+            }}
+          >
+            <option value="">Selecciona un producto</option>
+            {products.map((product) => (
+              <option key={product.productoId} value={product.productoId}>
+                {product.nombre}
+              </option>
+            ))}
+          </select>
+        </label>
+        {productError && (
+          <span id="create-offer-product-error" role="alert" className="admin-field-error">
+            {productError}
+          </span>
+        )}
+      </div>
+      <div className="admin-form-field">
+        <label>
+          Precio CLP
+          <input
+            type="number"
+            min="1"
+            max="1000000"
+            step="1"
+            value={price}
+            disabled={saving}
+            aria-invalid={Boolean(priceError)}
+            aria-describedby={priceError ? 'create-offer-price-error' : undefined}
+            onChange={(event) => {
+              setPrice(event.target.value);
+              setPriceError('');
+              setError('');
+            }}
+          />
+        </label>
+        {priceError && (
+          <span id="create-offer-price-error" role="alert" className="admin-field-error">
+            {priceError}
+          </span>
+        )}
+      </div>
+      <div className="admin-form-field">
+        <label>
+          Stock inicial
+          <input
+            type="number"
+            min="0"
+            max="100000"
+            step="1"
+            value={stock}
+            disabled={saving}
+            aria-invalid={Boolean(stockError)}
+            aria-describedby={stockError ? 'create-offer-stock-error' : undefined}
+            onChange={(event) => {
+              setStock(event.target.value);
+              setStockError('');
+              setError('');
+            }}
+          />
+        </label>
+        {stockError && (
+          <span id="create-offer-stock-error" role="alert" className="admin-field-error">
+            {stockError}
+          </span>
+        )}
+      </div>
+      <div className="admin-form-actions">
+        <button className="btn-primary" disabled={saving}>
+          {saving ? 'Creando…' : 'Guardar oferta'}
+        </button>
+        <button type="button" className="admin-btn-secondary" disabled={saving} onClick={onCancel}>
+          Cancelar
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="admin-feedback-error">
+          {error}
+        </p>
+      )}
     </form>
   );
 }
@@ -219,7 +325,14 @@ function EditOfferForm({ cafeteriaId, offer, onCancel, onDone }: { cafeteriaId: 
       await updateOfferPrice(cafeteriaId, offer.id, Number(price), offer.version);
       await onDone('Precio actualizado. El catálogo reflejará el nuevo precio.');
     } catch (failure) {
-      setError(formatOfferError(failure));
+      const mapped = extractFieldErrors(failure, { precio: 'price' });
+      if (mapped.price) {
+        setPriceError(mapped.price);
+        const unmapped = collectUnmappedErrorMessages(failure, ['precio']);
+        if (unmapped.length > 0) setError(unmapped.join(' '));
+      } else {
+        setError(formatOfferError(failure));
+      }
     } finally {
       setSaving(false);
     }
@@ -227,7 +340,31 @@ function EditOfferForm({ cafeteriaId, offer, onCancel, onDone }: { cafeteriaId: 
   return (
     <form className="admin-form-grid" aria-label={`Editar precio de ${offer.productoNombre}`} noValidate onSubmit={submit}>
       <p><strong>{offer.productoNombre}</strong> · Versión {offer.version}</p>
-      <label>Precio CLP<input type="number" min="1" max="1000000" step="1" value={price} disabled={saving} onChange={(event) => setPrice(event.target.value)} />{priceError && <span role="alert" className="admin-feedback-error">{priceError}</span>}</label>
+      <div className="admin-form-field">
+        <label>
+          Precio CLP
+          <input
+            type="number"
+            min="1"
+            max="1000000"
+            step="1"
+            value={price}
+            disabled={saving}
+            aria-invalid={Boolean(priceError)}
+            aria-describedby={priceError ? 'edit-offer-price-error' : undefined}
+            onChange={(event) => {
+              setPrice(event.target.value);
+              setPriceError('');
+              setError('');
+            }}
+          />
+        </label>
+        {priceError && (
+          <span id="edit-offer-price-error" role="alert" className="admin-field-error">
+            {priceError}
+          </span>
+        )}
+      </div>
       <p>El stock no se modifica desde este formulario.</p>
       <div className="admin-form-actions"><button className="btn-primary" disabled={saving}>{saving ? 'Guardando…' : 'Guardar precio'}</button><button type="button" className="admin-btn-secondary" disabled={saving} onClick={onCancel}>Cancelar</button></div>
       {error && <p role="alert" className="admin-feedback-error">{error}</p>}
