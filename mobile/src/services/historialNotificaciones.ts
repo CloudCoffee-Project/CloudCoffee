@@ -9,7 +9,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Notification } from 'expo-notifications';
 
-import { urlDeNotificacion } from './notificacionesPush';
+import { rutaDeNotificacion } from './notificacionesPush';
 
 export interface NotificacionHistorial {
   id: string;
@@ -39,7 +39,7 @@ export function paraHistorial(notificacion: Notification): NotificacionHistorial
     id: notificacion.request.identifier || `n-${fechaMs}`,
     titulo,
     cuerpo,
-    url: urlDeNotificacion((content.data ?? {}) as Record<string, unknown>),
+    url: rutaDeNotificacion((content.data ?? {}) as Record<string, unknown>),
     leida: false,
     fechaIso: new Date(fechaMs).toISOString(),
   };

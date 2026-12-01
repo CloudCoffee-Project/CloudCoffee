@@ -2,7 +2,8 @@
 //
 // Bandeja de notificaciones push (INT4-43). Muestra el historial local de
 // notificaciones recibidas —en primer plano, segundo plano o con la app
-// cerrada— con su estado leída/no leída y la ruta interna asociada (data.url).
+// cerrada— con su estado leída/no leída y la ruta interna asociada (resuelta
+// desde productoId/ordenId o, en su defecto, data.url; INT4-141).
 //
 // El historial lo mantienen los listeners de useNotificacionesPush (servicio
 // historialNotificaciones, AsyncStorage). Esta pantalla solo lee y actualiza
