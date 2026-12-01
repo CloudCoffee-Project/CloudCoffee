@@ -102,4 +102,30 @@ describe('carrito web (INT2-60)', () => {
     }));
     expect(readCartItems()[0].quantity).toBe(2);
   });
+
+  it('permite vaciar temporalmente el campo de cantidad, restaura en blur y avisa al superar el stock', () => {
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify([itemA]));
+    renderCart();
+
+    const quantity = screen.getByLabelText(
+      'Cantidad de Latte en Cafetería Central',
+    ) as HTMLInputElement;
+
+    fireEvent.change(quantity, { target: { value: '' } });
+    expect(quantity.value).toBe('');
+    expect(readCartItems()[0].quantity).toBe(2);
+
+    fireEvent.blur(quantity);
+    expect(quantity.value).toBe('2');
+
+    fireEvent.change(quantity, { target: { value: '99' } });
+    expect(quantity.value).toBe('5');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Máximo disponible para Latte en Cafetería Central: 5.',
+    );
+
+    fireEvent.change(quantity, { target: { value: '4' } });
+    expect(quantity.value).toBe('4');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });
