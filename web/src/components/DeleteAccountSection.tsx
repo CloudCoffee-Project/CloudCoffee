@@ -32,7 +32,11 @@ export function DeleteAccountSection({ userId }: { userId: string }) {
     try {
       await deleteOwnAccount(password);
     } catch (cause) {
-      setError(cause instanceof ApiRequestError ? cause.detail : 'No se pudo confirmar la baja. Puedes reintentar.');
+      setError(
+        cause instanceof ApiRequestError
+          ? cause.errors[0]?.message || cause.detail
+          : 'No se pudo confirmar la baja. Puedes reintentar.',
+      );
       return;
     } finally {
       submitting.current = false;
@@ -60,10 +64,27 @@ export function DeleteAccountSection({ userId }: { userId: string }) {
             Si tienes compras abiertas, deberás esperar a que se cierren antes de volver a solicitar la baja.</p>
           <div className="profile-field">
             <label htmlFor="delete-password">Contraseña actual</label>
-            <input id="delete-password" type="password" autoComplete="current-password" required maxLength={72}
-              value={password} disabled={busy} onChange={(event) => setPassword(event.target.value)} />
+            <input
+              id="delete-password"
+              type="password"
+              autoComplete="current-password"
+              required
+              maxLength={72}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'delete-password-error' : undefined}
+              value={password}
+              disabled={busy}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setError('');
+              }}
+            />
           </div>
-          {error && <p role="alert" className="profile-message profile-message--error">{error}</p>}
+          {error && (
+            <p id="delete-password-error" role="alert" className="profile-message profile-message--error">
+              {error}
+            </p>
+          )}
           <button type="submit" className="btn-primary" disabled={busy || !password.trim()}>
             {busy ? 'Solicitando baja…' : 'Confirmar eliminación'}
           </button>
