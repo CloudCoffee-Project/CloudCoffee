@@ -30,6 +30,8 @@ Rama base: `main` (`96230b1`) · Rama de trabajo: `davidfernandez2024/int2-63-ve
 | Guardas de baja propia (`POST /v1/auth/users/me/baja`) | **PASS** | Contraseña incorrecta rechazada con `401 CONTRASENA_INCORRECTA`; rol `CAJERO` bloqueado con `403`. |
 | Stock insuficiente, carrito multi-cafetería, idempotencia y aislamiento | **PASS** | Cantidad sobre stock retorna `201 revision_requerida` con pago bloqueado (`409`) y cancelación limpia; compra multi-cafetería (`Cafetería Biblioteca` + `Cafetería Central`) crea 2 órdenes, replay idempotente (`Idempotency-Replayed: true`), lectura ajena (`comprador.b`) devuelve `404` en compra y pago, y cancelación libera reservas. |
 | Checkout desde navegador Web (`https://cloudcoffee.inf.uct.cl/checkout`) | **PASS** | Tras habilitar `Idempotency-Key` en `Access-Control-Allow-Headers`, Chrome ejecutó `POST /v1/compras` (`201`, compra `378995b0-9a37-4ab4-86ae-ca39e2e16f8c`) y `POST .../cancelar` (`200`). |
+| Retorno HTTPS autenticado y rechazo de parámetros manipulados (`/pago/retorno`) | **PASS** | En navegador autenticado como `comprador@cloudcoffee.dev` visitando `/pago/retorno?compraId=64cfe3e1-5ed0-42db-8e67-c782e770ba47&status=approved&collection_status=approved`, el frontend consultó `GET /v1/compras/...` (`200`) y `GET /v1/compras/.../pago` (`200`) y mostró `"Pago en conciliación"` / `"pendiente pago"` sin habilitar QR ni aprobación falsa. |
+| Red, reintentos idempotentes y reconexión | **PARCIAL (corte offline en browser no simulable en sandbox)** | En API se verificaron reintentos idempotentes (`Idempotency-Replayed: true`, `409`), `/v1/notifications/ws/info` (`200`) y carga limpia de `/compras` (`30` compras); las pruebas de integración web (`CashierOrdersPage.test.tsx`, `CheckoutPage.test.tsx`, `ProductDetailPage.test.tsx`, `httpClient.test.ts`) validan reconexión STOMP y reconciliación HTTP (`308/308`). En navegador vivo `webview_browser` no soporta `setOffline` ni `page.route` para emular caída de red. |
 | Boleta PDF por orden | **PASS** | `GET /v1/orders/467a52d8-e960-4009-8b7d-d8605118b013/boleta` devolvió `HTTP 200`, `application/pdf` (`10.706` bytes, cabecera `%PDF-`) tanto por API como desde `/compras`; usuario ajeno recibió `404`. |
 
 ### 2.2 `CAJERO` (`cajero.central@cloudcoffee.dev`, `cajero.sinasignar@cloudcoffee.dev`, `cajero.patio@cloudcoffee.dev`)
@@ -89,12 +91,15 @@ Se generaron y ejecutaron **3 compras reales** en Mercado Pago Checkout Pro Sand
 ## 5. Verificaciones ejecutadas en esta rama
 
 - `catalog-service`: `mvn -pl catalog-service -am clean verify` -> **BUILD SUCCESS** (`common-errors`: 23/23, `common-security`: 24/24, `catalog-service`: 197 ejecutadas, 0 fallos, 0 errores, 1 omitida correspondiente a `CatalogOutboxRabbitIntegrationTests`).
-- `payment-service`: `mvn -pl payment-service -am clean verify` -> **BUILD SUCCESS** (`payment-service`: 145 ejecutadas, 0 fallos, 0 errores, 5 omitidas).
+- `payment-service`: `mvn -pl payment-service -am clean verify` -> **BUILD SUCCESS** (`payment-service`: 146 ejecutadas, 0 fallos, 0 errores, 5 omitidas; incluye `PaymentPropertiesTests.acceptsLiveModeDependsOnCheckoutMode` y `PagosIntegrationTests.testUserModeAcceptsLiveModeTruePaymentsFromMercadoPago`).
+- `web`: `cd web && npm test -- --run` -> **40 archivos / 308 pruebas en verde** en re-ejecución inmediata (en la primera corrida paralela falló por timing `PickupCode.test.tsx:66` con `vi.advanceTimersByTime` y pasó limpiamente en el reintento).
 - `scripts/e2e_web_acceptance_four_roles.py`: `python3 -m py_compile` OK y ejecución real contra Kubero HTTPS (`PASS=13`, `FAIL=0` + preparación y verificación real de 3 escenarios Mercado Pago Sandbox).
 
-## 6. Re-ejecución tras desplegar los fixes en Kubero
+## 6. Despliegue en Kubero y re-ejecución final
 
-Una vez mergeada esta rama y redesplegados `payment-service` y `catalog-service` (más la sincronización de `MERCADOPAGO_WEBHOOK_SECRET` en Kubero):
+El workflow [.github/workflows/backend-cd.yml](../.github/workflows/backend-cd.yml) dispara al hacer merge/push en `main` bajo `backend/**`: compila y publica `ghcr.io/<owner>/cloudcoffee-<service>:latest` y reinicia los despliegues mediante `GET https://kubero.inf.uct.cl/api/apps/cloudcoffee/production/<service>/restart`. Por ello los cambios locales de esta rama requieren push/merge a `main` antes de poder verlos activos en Kubero.
+
+Una vez mergeada esta rama, ejecutado `Backend CD` y sincronizado `MERCADOPAGO_WEBHOOK_SECRET` en Kubero (`payment-service`):
 
 ```bash
 # 1. Suite de los 4 roles + preparación de 3 escenarios Checkout Pro Sandbox
