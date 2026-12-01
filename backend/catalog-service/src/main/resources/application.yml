@@ -41,7 +41,16 @@ spring:
 
 catalog:
   images:
+    storage-type: ${CATALOG_IMAGE_STORAGE_TYPE:filesystem}
     directory: ${CATALOG_IMAGE_STORAGE_PATH:./data/product-images}
+    s3:
+      endpoint: ${CATALOG_IMAGE_S3_ENDPOINT:}
+      bucket: ${CATALOG_IMAGE_S3_BUCKET:}
+      region: ${CATALOG_IMAGE_S3_REGION:us-east-1}
+      access-key: ${CATALOG_IMAGE_S3_ACCESS_KEY:}
+      secret-key: ${CATALOG_IMAGE_S3_SECRET_KEY:}
+      prefix: ${CATALOG_IMAGE_S3_PREFIX:}
+      path-style: ${CATALOG_IMAGE_S3_PATH_STYLE:true}
   outbox:
     publish-enabled: ${CATALOG_OUTBOX_PUBLISH_ENABLED:true}
     publish-ms: ${CATALOG_OUTBOX_PUBLISH_MS:2000}
