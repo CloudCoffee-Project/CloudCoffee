@@ -158,6 +158,19 @@ caída de RabbitMQ, vencimiento por reloj y fallos entre Order y Catalog está e
 El informe final reproducible, la matriz de trazabilidad y el registro de defectos
 se encuentran en [docs/aceptacion/informe-aceptacion-final.md](docs/aceptacion/informe-aceptacion-final.md).
 
+### Demo final y evidencia (INT2-70)
+
+El recorrido cronometrado de los cuatro roles, Checkout Pro Sandbox, retiro,
+no retirados, comprobantes y notificaciones está en
+[docs/demo-final-sprint-3.md](docs/demo-final-sprint-3.md). El
+[índice de evidencia](docs/evidencia-demo-final.md) enlaza cada criterio con su
+aceptación registrada y declara los límites operativos. Para comprobar salud y
+versión sin mutar el entorno desplegado:
+
+```bash
+./scripts/collect-demo-evidence.sh --public
+```
+
 El proceso termina con código `0` únicamente cuando todas las comprobaciones pasan;
 usa código `1` ante un fallo de arranque, healthcheck, routing o contenido, y código
 `2` ante argumentos, variables o herramientas inválidas. Al fallar muestra
