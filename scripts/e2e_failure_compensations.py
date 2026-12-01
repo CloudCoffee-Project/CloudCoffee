@@ -478,6 +478,94 @@ def run_cancellation_scenario(
     print(f"    OK compraId={compra_id} cancelación parcial + concurrente -> stock intacto")
 
 
+def _compose_action(db: ComposeDbInspector, *args: str) -> None:
+    cmd = [
+        "docker",
+        "compose",
+        "--project-directory",
+        str(db.project_root),
+        "--env-file",
+        str(db.env_file),
+        *args,
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        raise RuntimeError(
+            f"Error ejecutando docker compose {' '.join(args)}: {res.stderr.strip() or res.stdout.strip()}"
+        )
+
+
+def run_rabbitmq_outage_scenario(
+    client: ApiClient,
+    db: ComposeDbInspector,
+    tokens: dict[str, str],
+) -> None:
+    if not db.enabled:
+        print("==> [Escenario 4] Omitido (--no-compose-db activo)")
+        return
+
+    print("==> [Escenario 4] Caída de RabbitMQ, persistencia en outbox y recuperación tras reinicio")
+    _compose_action(db, "pause", "rabbitmq")
+    try:
+        ctx = _create_multi_cafeteria_purchase(client, db, tokens)
+        compra_id = ctx["compra_id"]
+
+        # Pago rechazado mientras RabbitMQ está caído: la transacción local persiste junto al outbox.
+        pago_resp = client.request(
+            "POST",
+            f"/v1/compras/{compra_id}/pago",
+            token=tokens["cliente_a"],
+            body={"escenario": "rechazar"},
+            idempotency_key=str(uuid.uuid4()),
+        )
+        assert_eq(pago_resp.status, 201, "Pago rechazado persiste aunque RabbitMQ esté pausado")
+
+        pending_rows = db.query_rows(
+            "order-db",
+            f"SELECT event_id, event_type, publicado FROM order_outbox "
+            f"WHERE cuerpo LIKE '%{compra_id}%' ORDER BY created_at, event_id",
+        )
+        assert_true(len(pending_rows) >= 3, f"Eventos persistidos en outbox durante caída: {len(pending_rows)}")
+        assert_true(
+            all(r[2] == "f" for r in pending_rows),
+            f"Eventos permanecen pendientes (publicado=FALSE) con RabbitMQ caído: {pending_rows}",
+        )
+        pending_ids = [r[0] for r in pending_rows]
+
+        # Reiniciar order-service antes de restaurar RabbitMQ no debe perder los eventos pendientes.
+        _compose_action(db, "restart", "order-service")
+    finally:
+        _compose_action(db, "unpause", "rabbitmq")
+
+    # Esperar a que order-service esté saludable y publique exactamente los mismos event_id.
+    db.poll_until(
+        "order-service saludable tras reinicio",
+        lambda: client.request("GET", f"/v1/compras/{compra_id}", token=tokens["cliente_a"]).status == 200,
+        timeout_seconds=60.0,
+        interval_seconds=0.5,
+    )
+    _assert_outbox_published(
+        db,
+        compra_id,
+        ["order.compra.creada.v1", "order.pago.resultado.v1", "order.compra.estado-cambiado.v1"],
+    )
+
+    after_rows = db.query_rows(
+        "order-db",
+        f"SELECT event_id, publicado FROM order_outbox "
+        f"WHERE cuerpo LIKE '%{compra_id}%' ORDER BY created_at, event_id",
+    )
+    after_ids = [r[0] for r in after_rows]
+    assert_eq(after_ids, pending_ids, "Mismos eventId publicados tras restaurar RabbitMQ y reiniciar")
+    assert_true(all(r[1] == "t" for r in after_rows), "Todos los eventos quedaron publicados")
+    assert_eq(
+        _get_offer_stock(client, OFERTA_CAPPUCCINO_CENTRAL)[0],
+        ctx["stock_central_inicial"],
+        "Stock Central restaurado tras recuperación",
+    )
+    print(f"    OK compraId={compra_id} ({len(pending_ids)} eventos recuperados sin pérdida ni duplicación)")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Prueba E2E de fallos y compensaciones INT2-83")
     parser.add_argument(
@@ -511,7 +599,8 @@ def main() -> int:
     run_rejected_payment_scenario(client, db, tokens)
     run_pending_payment_scenario(client, db, tokens)
     run_cancellation_scenario(client, db, tokens)
-    print("==> Escenarios E2E de rechazo, pendiente y cancelación completados correctamente")
+    run_rabbitmq_outage_scenario(client, db, tokens)
+    print("==> Escenarios E2E de fallos, compensaciones y RabbitMQ completados correctamente")
     return 0
 
 
