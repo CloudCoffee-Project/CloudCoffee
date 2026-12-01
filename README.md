@@ -147,6 +147,12 @@ El flujo integrado de compra multi-cafetería, pago simulado aprobado, confirmac
 de stock, preparación, QR y entrega única está documentado en
 [docs/e2e-pago-aprobado.md](docs/e2e-pago-aprobado.md).
 
+### Pruebas de fallos, compensaciones y recuperación (INT2-83)
+
+La automatización de pago rechazado, pago pendiente, cancelación concurrente,
+caída de RabbitMQ, vencimiento por reloj y fallos entre Order y Catalog está en
+[docs/e2e-fallos-compensaciones.md](docs/e2e-fallos-compensaciones.md).
+
 El proceso termina con código `0` únicamente cuando todas las comprobaciones pasan;
 usa código `1` ante un fallo de arranque, healthcheck, routing o contenido, y código
 `2` ante argumentos, variables o herramientas inválidas. Al fallar muestra
