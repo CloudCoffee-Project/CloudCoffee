@@ -10,7 +10,7 @@ import PedidosEntrantesScreen, {
 import { fetchPedidosEntrantes } from '../services/ordenes';
 import { ApiError, getAccessToken } from '../services/httpClient';
 import { useOrdenEstado } from '../hooks/useOrdenEstado';
-import { limpiarRouter, routerMock, textoDe } from '../test-utils';
+import { limpiarRouter, pulsarPorTexto, routerMock, textoDe } from '../test-utils';
 import type { Orden } from '../types/domain';
 
 jest.mock('expo-router', () => jest.requireActual('../test-utils').expoRouterMock);
@@ -351,6 +351,30 @@ describe('Pantalla de pedidos del cajero', () => {
     act(() => tree.unmount());
   }, 20000);
 
+  it('limpia la búsqueda del listado con el botón ✕', async () => {
+    mockGetAccessToken.mockReturnValue('token-real');
+    mockFetchPedidos.mockResolvedValue(ordenesMock);
+
+    const tree = await renderizarPedidos();
+
+    const chipTodos = tree.root.findByProps({ testID: 'cajero-filtro-todos' });
+    await act(async () => {
+      chipTodos.props.onPress();
+    });
+
+    await act(async () => {
+      tree.root.findByProps({ testID: 'cajero-buscador' }).props.onChangeText('ignacio');
+    });
+    expect(dataDe(tree)).toEqual([ordenesMock[0]]);
+
+    await pulsarPorTexto(tree, '✕');
+
+    expect(tree.root.findByProps({ testID: 'cajero-buscador' }).props.value).toBe('');
+    expect(dataDe(tree)).toEqual(ordenesMock);
+
+    act(() => tree.unmount());
+  }, 20000);
+
   it('muestra mensaje específico cuando no hay pedidos activos', async () => {
     mockGetAccessToken.mockReturnValue('token-real');
     mockFetchPedidos.mockResolvedValue([ordenesMock[1]]);
@@ -483,6 +507,50 @@ describe('Búsqueda manual por código de orden (INT4-10)', () => {
 
     const errorBanner = tree.root.findByProps({ testID: 'cajero-folio-error' });
     expect(textoDe(errorBanner)).toContain('Ingresa el folio o el código de la orden.');
+
+    act(() => tree.unmount());
+  }, 20000);
+
+  it('rechaza una orden cancelada desde la pantalla', async () => {
+    mockGetAccessToken.mockReturnValue('token-real');
+    mockFetchPedidos.mockResolvedValue(ordenesFiltrosMock);
+
+    const tree = await renderizarPedidos();
+
+    const input = tree.root.findByProps({ testID: 'cajero-folio-input' });
+    await act(async () => {
+      input.props.onChangeText('CC-9806');
+    });
+    const validar = tree.root.findByProps({ testID: 'cajero-folio-validar' });
+    await act(async () => {
+      validar.props.onPress();
+    });
+
+    const errorBanner = tree.root.findByProps({ testID: 'cajero-folio-error' });
+    expect(textoDe(errorBanner)).toContain('El pedido fue cancelado y no puede entregarse.');
+    expect(routerMock.replace).not.toHaveBeenCalled();
+
+    act(() => tree.unmount());
+  }, 20000);
+
+  it('limpia el error del folio al volver a escribir', async () => {
+    mockGetAccessToken.mockReturnValue('token-real');
+    mockFetchPedidos.mockResolvedValue(ordenesMock);
+
+    const tree = await renderizarPedidos();
+
+    const validar = tree.root.findByProps({ testID: 'cajero-folio-validar' });
+    await act(async () => {
+      validar.props.onPress();
+    });
+    expect(tree.root.findByProps({ testID: 'cajero-folio-error' })).toBeTruthy();
+
+    const input = tree.root.findByProps({ testID: 'cajero-folio-input' });
+    await act(async () => {
+      input.props.onChangeText('CC-9');
+    });
+
+    expect(tree.root.findAllByProps({ testID: 'cajero-folio-error' })).toHaveLength(0);
 
     act(() => tree.unmount());
   }, 20000);

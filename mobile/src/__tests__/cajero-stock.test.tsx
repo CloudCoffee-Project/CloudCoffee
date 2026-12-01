@@ -1,29 +1,28 @@
 // src/__tests__/cajero-stock.test.tsx
 import { act, create } from 'react-test-renderer';
 import type { ReactTestRenderer } from 'react-test-renderer';
-import { FlatList } from 'react-native';
+import { FlatList, RefreshControl } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
 import StockScreen from '../app/(cajero)/stock';
+import { useAuth } from '../context/AuthContext';
 import { useCafeteriaStock } from '../hooks/useCafeteriaStock';
 import { listarInventarioCafeteria, obtenerNombreCafeteria } from '../services/inventario';
-import { desmontar, promesaPendiente, textoDe } from '../test-utils';
+import {
+  desmontar,
+  limpiarRouter,
+  promesaPendiente,
+  pulsar,
+  pulsarPorTexto,
+  routerMock,
+  textoDe,
+} from '../test-utils';
 import type { InventarioItem } from '../types/domain';
 
 jest.mock('expo-router', () => jest.requireActual('../test-utils').expoRouterMock);
 
 jest.mock('../context/AuthContext', () => ({
-  useAuth: jest.fn(() => ({
-    sesion: {
-      userId: 'user-1',
-      rol: 'cajero',
-      cafeteriaId: 'cafe-1',
-      exp: 0,
-    },
-    bootstrapping: false,
-    iniciarSesion: jest.fn(),
-    cerrarSesion: jest.fn(),
-  })),
+  useAuth: jest.fn(),
 }));
 
 jest.mock('../services/inventario', () => ({
@@ -39,6 +38,14 @@ const mockListar = listarInventarioCafeteria as unknown as jest.Mock;
 const mockNombre = obtenerNombreCafeteria as unknown as jest.Mock;
 const mockUseCafeteriaStock = useCafeteriaStock as unknown as jest.Mock;
 const mockUseFocusEffect = useFocusEffect as unknown as jest.Mock;
+const mockUseAuth = useAuth as unknown as jest.Mock;
+
+const sesionCajero = {
+  userId: 'user-1',
+  rol: 'cajero' as const,
+  cafeteriaId: 'cafe-1',
+  exp: 0,
+};
 
 const inventarioMock: InventarioItem[] = [
   {
@@ -96,6 +103,14 @@ beforeEach(() => {
   mockNombre.mockReset();
   mockUseCafeteriaStock.mockReset();
   mockUseFocusEffect.mockReset();
+  mockUseAuth.mockReset();
+  limpiarRouter();
+  mockUseAuth.mockReturnValue({
+    sesion: sesionCajero,
+    bootstrapping: false,
+    iniciarSesion: jest.fn(),
+    cerrarSesion: jest.fn(),
+  });
   mockListar.mockResolvedValue(inventarioMock);
   mockNombre.mockResolvedValue('Cafetería Central');
   mockUseCafeteriaStock.mockReturnValue({});
@@ -212,5 +227,95 @@ describe('Pantalla de stock del cajero', () => {
     expect(textoDe(tree.root.findByProps({ testID: 'cajero-stock-vacio' }))).toContain(
       'No hay productos registrados en el stock de esta cafetería.'
     );
+  }, 20000);
+
+  it('no consulta el inventario si la cuenta no tiene cafetería asignada', async () => {
+    mockUseAuth.mockReturnValue({
+      sesion: { ...sesionCajero, cafeteriaId: null },
+      bootstrapping: false,
+      iniciarSesion: jest.fn(),
+      cerrarSesion: jest.fn(),
+    });
+
+    const tree = await renderStock();
+
+    const sinCafeteria = tree.root.findByProps({ testID: 'cajero-stock-sin-cafeteria' });
+    expect(textoDe(sinCafeteria)).toContain('no tiene una cafetería asignada');
+    expect(mockListar).not.toHaveBeenCalled();
+    expect(mockUseCafeteriaStock).toHaveBeenCalledWith('');
+    expect(tree.root.findAllByProps({ testID: 'cajero-stock-esqueleto' })).toHaveLength(0);
+  }, 20000);
+
+  it('limpia la búsqueda con el botón ✕ y recupera todo el listado', async () => {
+    const tree = await renderStock();
+
+    await act(async () => {
+      tree.root.findByProps({ testID: 'cajero-stock-buscador' }).props.onChangeText('latte');
+    });
+    expect(dataDe(tree)).toEqual([inventarioMock[1]]);
+
+    await pulsar(tree, 'cajero-stock-limpiar');
+
+    expect(tree.root.findByProps({ testID: 'cajero-stock-buscador' }).props.value).toBe('');
+    expect(dataDe(tree)).toEqual(inventarioMock);
+    expect(tree.root.findAllByProps({ testID: 'cajero-stock-limpiar' })).toHaveLength(0);
+  }, 20000);
+
+  it('vuelve a "Todos" después de filtrar agotados', async () => {
+    const tree = await renderStock();
+
+    await pulsar(tree, 'cajero-stock-chip-agotados');
+    expect(dataDe(tree)).toEqual([inventarioMock[1], inventarioMock[2]]);
+
+    await pulsar(tree, 'cajero-stock-chip-todos');
+    expect(dataDe(tree)).toEqual(inventarioMock);
+    expect(textoDe(tree.root.findByProps({ testID: 'cajero-stock-chip-todos' }))).toBe('Todos (3)');
+  }, 20000);
+
+  it('recarga el inventario al hacer pull-to-refresh', async () => {
+    const tree = await renderStock();
+    expect(mockListar).toHaveBeenCalledTimes(1);
+
+    const refresco = tree.root.findByType(RefreshControl);
+    await act(async () => {
+      refresco.props.onRefresh();
+    });
+
+    expect(mockListar).toHaveBeenCalledTimes(2);
+    expect(dataDe(tree)).toEqual(inventarioMock);
+  }, 20000);
+
+  it('marca como agotado un producto cuyo stock en vivo llega a cero', async () => {
+    mockUseCafeteriaStock.mockReturnValue({ 'of-1': 0 });
+
+    const tree = await renderStock();
+
+    expect(textoDe(tree.root.findByProps({ testID: 'cajero-stock-badge-of-1' }))).toBe('0 un.');
+    expect(textoDe(tree.root.findByProps({ testID: 'cajero-stock-chip-agotados' }))).toBe(
+      'Agotados (3)'
+    );
+    expect(textoDe(tree.root.findByProps({ testID: 'cajero-stock-chip-disponibles' }))).toBe(
+      'Disponibles (0)'
+    );
+  }, 20000);
+
+  it('reactiva un producto agotado cuando el stock en vivo vuelve a ser positivo', async () => {
+    mockUseCafeteriaStock.mockReturnValue({ 'of-3': 4 });
+
+    const tree = await renderStock();
+
+    expect(textoDe(tree.root.findByProps({ testID: 'cajero-stock-badge-of-3' }))).toBe('4 un.');
+    expect(textoDe(tree.root.findByProps({ testID: 'cajero-stock-chip-disponibles' }))).toBe(
+      'Disponibles (2)'
+    );
+  }, 20000);
+
+  it('vuelve a la pantalla anterior con el botón de volver', async () => {
+    const tree = await renderStock();
+
+    // El testID queda en el Pressable memo; se pulsa por su texto visible.
+    await pulsarPorTexto(tree, '← Volver');
+
+    expect(routerMock.back).toHaveBeenCalled();
   }, 20000);
 });
