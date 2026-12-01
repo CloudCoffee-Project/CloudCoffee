@@ -57,15 +57,21 @@ it('retira la credencial cuando la orden pasa a entregada', async () => {
 });
 
 it('al vencer el plazo retira el código y relee la compra', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.useFakeTimers();
   const onStale = vi.fn();
   vi.mocked(getPickupCode).mockResolvedValue(credencial(new Date(Date.now() + 5_000).toISOString()));
-  render(<PickupCode order={lista()} onStale={onStale} />);
-  await screen.findByRole('img', { name: 'Código QR de retiro' });
-  await act(async () => { vi.advanceTimersByTime(6_000); });
+  await act(async () => {
+    render(<PickupCode order={lista()} onStale={onStale} />);
+  });
+
+  act(() => { vi.advanceTimersByTime(4_999); });
+  expect(screen.getByRole('img', { name: 'Código QR de retiro' })).toBeTruthy();
+  expect(onStale).not.toHaveBeenCalled();
+
+  act(() => { vi.advanceTimersByTime(1); });
   expect(screen.queryByRole('img', { name: 'Código QR de retiro' })).toBeNull();
   expect(screen.getByRole('alert').textContent).toMatch(/plazo de retiro terminó/);
-  expect(onStale).toHaveBeenCalled();
+  expect(onStale).toHaveBeenCalledTimes(1);
 });
 
 it('si Order ya no habilita el QR no lo muestra y actualiza la compra', async () => {
