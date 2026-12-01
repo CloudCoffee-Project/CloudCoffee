@@ -851,7 +851,7 @@ class AcceptanceRunner:
                     )
                 if r_create.status not in (200, 201) or not isinstance(r_create.body_json, dict):
                     raise RuntimeError(f"Alta temporal de cajero falló: {r_create.status} {r_create.body_text}")
-                staff_id = r_create.body_json["id"]
+                staff_id = r_create.body_json["usuarioId"]
                 ver = int(r_create.body_json["version"])
 
                 r_patch = self.api.request(
@@ -872,7 +872,7 @@ class AcceptanceRunner:
                         "email": f"qa.ajeno.{unique_suffix}@cloudcoffee.dev",
                         "nombre": "Ajeno",
                         "apellido": "Test",
-                        "telefono": None,
+                        "telefono": "+56998765432",
                         "rol": "CAJERO",
                         "cafeteriaId": CAFETERIA_PATIO_NORTE,
                     },
@@ -880,10 +880,10 @@ class AcceptanceRunner:
                 if r_cross.status != 403:
                     raise RuntimeError(f"Alta en cafetería ajena debía ser 403, dio {r_cross.status}")
 
-                return f"Cajero temporal {staff_id} creado/editado/desactivado; cafetería ajena=403", 200, None
+                return f"Cajero temporal {staff_id} creado/editado/dado de baja; cafetería ajena=403", 200, None
             finally:
                 if staff_id:
-                    self.api.request("POST", f"/v1/auth/admin/usuarios/{staff_id}/desactivar", token=token_admin)
+                    self.api.request("POST", f"/v1/auth/admin/usuarios/{staff_id}/baja", token=token_admin)
 
         def check_sales() -> tuple[str, int | None, str | None]:
             r_sales = self.api.request("GET", "/v1/orders/ventas?page=0&size=10", token=token_admin)
