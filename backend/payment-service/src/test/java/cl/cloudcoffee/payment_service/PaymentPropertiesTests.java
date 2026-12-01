@@ -97,6 +97,19 @@ class PaymentPropertiesTests {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void acceptsLiveModeDependsOnCheckoutMode() {
+        var testUser = properties("mercadopago_sandbox", "APP_USR-x", "test-user", WEB, MOBILE);
+        assertThat(testUser.acceptsLiveMode(true)).isTrue();
+        assertThat(testUser.acceptsLiveMode(false)).isTrue();
+        assertThat(testUser.acceptsLiveMode(null)).isFalse();
+
+        var testCreds = properties("mercadopago_sandbox", "TEST-x", "test-credentials", WEB, MOBILE);
+        assertThat(testCreds.acceptsLiveMode(false)).isTrue();
+        assertThat(testCreds.acceptsLiveMode(true)).isFalse();
+        assertThat(testCreds.acceptsLiveMode(null)).isFalse();
+    }
+
     private PaymentProperties properties(String provider, String token, String mode, URI web, URI mobile) {
         return new PaymentProperties(provider, Duration.ofSeconds(5), Duration.ofMinutes(5),
                 token, "secret-webhook", null, web, mobile, mode, null, null);
