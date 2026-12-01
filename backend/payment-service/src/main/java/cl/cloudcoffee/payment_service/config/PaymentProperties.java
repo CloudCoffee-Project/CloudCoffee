@@ -59,6 +59,16 @@ public record PaymentProperties(String provider, Duration requestTimeout, Durati
         return MODE_TEST_CREDENTIALS.equals(checkoutMode);
     }
 
+    /**
+     * En modo {@code test-user} las credenciales {@code APP_USR-} pertenecen a un vendedor de prueba y Mercado Pago
+     * informa {@code live_mode=true} en la API de pagos; en {@code test-credentials} ({@code TEST-}) solo se admite
+     * {@code false}. Un {@code live_mode} ausente ({@code null}) siempre se considera discrepante.
+     */
+    public boolean acceptsLiveMode(Boolean liveMode) {
+        if (liveMode == null) return false;
+        return MODE_TEST_USER.equals(checkoutMode) || Boolean.FALSE.equals(liveMode);
+    }
+
     private static void validateSandbox(String token, String mode, URI web, URI mobile, URI webhook, URI api) {
         if (token == null || token.isBlank()) {
             throw new IllegalArgumentException("MERCADOPAGO_ACCESS_TOKEN is required for mercadopago_sandbox");

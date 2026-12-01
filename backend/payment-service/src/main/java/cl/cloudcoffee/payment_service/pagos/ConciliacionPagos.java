@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import cl.cloudcoffee.payment_service.config.PaymentProperties;
 import cl.cloudcoffee.payment_service.mercadopago.ProveedorPagos.PagoProveedor;
 import cl.cloudcoffee.payment_service.preferencias.IntencionRepository;
 import cl.cloudcoffee.payment_service.preferencias.IntencionRepository.Intencion;
@@ -71,14 +72,16 @@ public class ConciliacionPagos {
     private final PagosRepository repo;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final PaymentProperties properties;
     private final JsonMapper json = JsonMapper.builder().build();
 
     public ConciliacionPagos(IntencionRepository intenciones, PagosRepository repo, PlatformTransactionManager manager,
-            Clock clock) {
+            Clock clock, PaymentProperties properties) {
         this.intenciones = intenciones;
         this.repo = repo;
         this.tx = new TransactionTemplate(manager);
         this.clock = clock;
+        this.properties = properties;
     }
 
     /**
@@ -186,11 +189,11 @@ public class ConciliacionPagos {
     }
 
     /** Referencia ya coincide (se buscó por ella); se comparan monto, moneda y entorno de prueba. */
-    private static List<String> discrepancias(Intencion intencion, PagoProveedor pago) {
+    private List<String> discrepancias(Intencion intencion, PagoProveedor pago) {
         List<String> motivos = new ArrayList<>();
         if (!"CLP".equals(pago.moneda())) motivos.add("moneda_discrepante");
-        // Un pago productivo (o sin live_mode informado) nunca acredita una intención sandbox.
-        if (!Boolean.FALSE.equals(pago.liveMode())) motivos.add("entorno_discrepante");
+        // En test-credentials solo live_mode=false; en test-user (vendedor de prueba APP_USR-) MP informa live_mode=true.
+        if (!properties.acceptsLiveMode(pago.liveMode())) motivos.add("entorno_discrepante");
         BigDecimal monto = pago.monto();
         if (monto == null || monto.signum() <= 0 || monto.compareTo(MAXIMO) > 0
                 || monto.compareTo(BigDecimal.valueOf(intencion.monto())) != 0) {

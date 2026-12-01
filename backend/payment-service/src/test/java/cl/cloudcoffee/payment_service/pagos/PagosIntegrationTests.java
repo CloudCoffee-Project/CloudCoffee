@@ -338,13 +338,23 @@ class PagosIntegrationTests extends JwtTestSupport {
                 .contains("4700");
 
         UUID otra = intencionPendiente(4800, EXPIRA);
-        proveedor.publicar(PagosControlados.pago("11", "approved", otra.toString(), "4800.5", "USD", true, INICIO, INICIO));
+        proveedor.publicar(PagosControlados.pago("11", "approved", otra.toString(), "4800.5", "USD", null, INICIO, INICIO));
         webhook("11", "2").andExpect(status().isAccepted());
         procesar();
         assertThat(jdbc.queryForObject("SELECT status FROM payment_intent WHERE id = ?", String.class, otra))
                 .isEqualTo("REQUIRES_RECONCILIATION");
         assertThat(jdbc.queryForList("SELECT reason FROM payment_anomaly WHERE provider_payment_id = '11'", String.class))
                 .containsExactlyInAnyOrder("moneda_discrepante", "entorno_discrepante", "monto_discrepante");
+    }
+
+    @Test
+    void testUserModeAcceptsLiveModeTruePaymentsFromMercadoPago() throws Exception {
+        proveedor.publicar(PagosControlados.pago("1101", "approved", referencia, "4800", "CLP", true, INICIO, INICIO));
+        webhook("1101", "1101").andExpect(status().isAccepted());
+        procesar();
+        assertThat(estado()).isEqualTo("APPROVED");
+        assertThat(motivo()).isEqualTo("proveedor_confirmado");
+        assertThat(filas("SELECT COUNT(*) FROM payment_anomaly WHERE provider_payment_id = '1101'")).isZero();
     }
 
     @Test
