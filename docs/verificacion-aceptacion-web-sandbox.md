@@ -1,7 +1,7 @@
 # Verificación de Aceptación Web de Cuatro Roles y Mercado Pago Sandbox (INT2-63 / INT2-61)
 
-Fecha de ejecución: `2026-11-30` / `2026-12-01` (UTC `2026-11-30T23:54Z` – `2026-12-01T03:43Z`)  
-Rama base: `main` (`96230b1`) · Rama de trabajo: `davidfernandez2024/int2-63-verificar-aceptacion-web-sandbox`
+Fecha de ejecución: `2026-11-30` / `2026-12-01` (corrida inicial `2026-11-30T23:54Z` – `2026-12-01T03:43Z`; verificación final post-despliegue `2026-12-01T04:36Z` – `2026-12-01T04:52Z`)  
+Rama base: `main` (`01cb311`, tras merge de PR `#269`) · Rama de evidencia final: `davidfernandez2024/int2-63-evidencia-final-sandbox`
 
 ## 1. Entorno, versiones y servicios evaluados
 
@@ -9,11 +9,11 @@ Rama base: `main` (`96230b1`) · Rama de trabajo: `davidfernandez2024/int2-63-ve
 - **API Gateway HTTPS (Kubero):** `https://api-cloudcoffee.inf.uct.cl` (`GET /actuator/health` -> `UP`, `GET /actuator/info` -> `api-gateway`)
 - **Pipeline Kubero (`cloudcoffee`, fase `production`):**
   - `api-gateway`
-  - `auth-service` (puerto interno `8081`)
-  - `catalog-service` (puerto interno `8082`)
-  - `order-service` (puerto interno `8083`, `ORDER_PAYMENT_PROVIDER=mercadopago_sandbox`, `PAYMENT_SERVICE_URL=http://payment-service-kuberoapp:80`)
+  - `auth-service` (puerto interno `8081`, `CATALOG_SERVICE_URL=http://catalog-service-kuberoapp:80`)
+  - `catalog-service` (puerto interno `8082`, redesplegado con fix `d509d1a`)
+  - `order-service` (puerto interno `8083`, `ORDER_PAYMENT_PROVIDER=mercadopago_sandbox`, `PAYMENT_SERVICE_URL=http://payment-service-kuberoapp:80`, `ORDER_PICKUP_ENCRYPTION_KEY` AES-256 configurada)
   - `notification-service` (`GET /v1/notifications/ws/info` -> HTTP `200`, SockJS/WebSocket activo)
-  - `payment-service` (puerto interno `8085`, `PAYMENT_PROVIDER=mercadopago_sandbox`, `PAYMENT_CHECKOUT_MODE=test-user`, `PAYMENT_WEBHOOK_PUBLIC_URL=https://api-cloudcoffee.inf.uct.cl/v1/payments/webhooks/mercadopago`, `PAYMENT_WEB_RETURN_URL=https://cloudcoffee.inf.uct.cl/pago/retorno`)
+  - `payment-service` (puerto interno `8085`, `PAYMENT_PROVIDER=mercadopago_sandbox`, `PAYMENT_CHECKOUT_MODE=test-user`, `PAYMENT_WEBHOOK_PUBLIC_URL=https://api-cloudcoffee.inf.uct.cl/v1/payments/webhooks/mercadopago`, `PAYMENT_WEB_RETURN_URL=https://cloudcoffee.inf.uct.cl/pago/retorno`, redesplegado con fix `a54bf1d`)
   - `rabbitmq-host` (`rabbitmq-host-rabbitmq:5672`)
   - `web`
 - **Suite reproducible creada:** `scripts/e2e_web_acceptance_four_roles.py` (Python 3 stdlib, sin registrar contraseñas, JWT ni tokens QR opacos).
@@ -53,25 +53,30 @@ Rama base: `main` (`96230b1`) · Rama de trabajo: `davidfernandez2024/int2-63-ve
 |---|---|---|
 | Campus, cafeterías, usuarios, categorías y guardas 403 | **PASS** | `/superadmin/cafeterias` (5 cafeterías), `/superadmin/usuarios`, `/superadmin/ventas` (aviso informativo), `GET /v1/catalog/admin/categorias` (`200`), guardas `403` en endpoints ajenos (`admin -> cafeterias`, `cliente -> usuarios`, `superadmin -> orders/ventas`). |
 | CRUD maestro de categoría y producto | **PASS** | Creación, edición con control optimista de versión, baja y reactivación (`200`/`201`) con limpieza final en baja. |
-| Listado maestro de productos sin filtro `q` (`/superadmin/catalogo`) | **DEFECT -> CORREGIDO EN CÓDIGO** | En Kubero (pre-despliegue del fix), `GET /v1/catalog/admin/productos?page=0&size=20` sin `q` devolvió `HTTP 500` (con `?q=Ca` devolvió `200`), mostrando error en la pestaña `Productos`. Corregido en esta rama (`ProductRepository.findAdmin` + `CatalogAdministrationService`). |
+| Listado maestro de productos sin filtro `q` (`/superadmin/catalogo`) | **PASS (tras redespliegue PR #269)** | Antes del merge fallaba con `HTTP 500` sin `q`. Tras redesplegar `catalog-service` (`d509d1a`), `GET /v1/catalog/admin/productos?page=0&size=20` devolvió `HTTP 200` (`16` productos en API, `17` en navegador al validar `/superadmin/catalogo`, sin banners de error). |
 
 ---
 
 ## 3. Ejecución real de INT2-61 contra Mercado Pago Checkout Pro Sandbox
 
-Se generaron y ejecutaron **3 compras reales** en Mercado Pago Checkout Pro Sandbox (Chile, cuenta compradora de prueba y tarjetas de prueba `APRO`, `OTHE`, `CONT`) contra `https://api-cloudcoffee.inf.uct.cl` y `https://cloudcoffee.inf.uct.cl`:
+### 3.1 Primera ejecución (pre-despliegue `payment-service` `a54bf1d`, `00:30`–`00:35 -03:00`)
+Se ejecutaron 3 compras reales (`64cfe3e1-5ed0-42db-8e67-c782e770ba47`, `ab694cee-5adf-49b9-9eba-feae74583d00`, `c40555b5-86eb-44bf-b89c-e84edaa064b7`). `payment-service` creó las 3 preferencias y la conciliación periódica consultó los 3 pagos y los publicó por RabbitMQ a `order-service`, pero todos quedaron en `requiere_conciliacion` (`motivo: entorno_discrepante`, `version: 3`) debido a **D1** (`live_mode: true` en modo `test-user`), además de **D5** (6 notificaciones webhook rechazadas por `hmac no coincide`).
 
-| Escenario | `compraId` | Monto | `paymentId` / Preferencia MP | Replay / 2da clave | Retorno HTTPS | Resultado en Kubero (pre-fix `payment-service`) |
-|---|---|---|---|---|---|---|
-| **1. Aprobado** (multi-cafetería Biblioteca + Central) | `64cfe3e1-5ed0-42db-8e67-c782e770ba47` | `$3.900 CLP` | `6eda1234-1af1-4939-8f6c-8fbe7c536f17` (`3891577246-0ed15dc0-...`) | Replay `true` / 2da clave `409` | `200` (`/pago/retorno`) | `requiere_conciliacion` (`motivo: entorno_discrepante`, `version: 3`) |
-| **2. Rechazado** (Central) | `ab694cee-5adf-49b9-9eba-feae74583d00` | `$1.500 CLP` | `5bc26af0-3eeb-471d-9f4b-900214807118` (`3891577246-66af4219-...`) | Replay `true` / 2da clave `409` | `200` (`/pago/retorno`) | `requiere_conciliacion` (`motivo: entorno_discrepante`, `version: 3`) |
-| **3. Pendiente** (Central) | `c40555b5-86eb-44bf-b89c-e84edaa064b7` | `$1.500 CLP` | `f739655a-b166-460c-9fcd-96ea6a90e2df` (`3891577246-2f5c332b-...`) | Replay `true` / 2da clave `409` | `200` (`/pago/retorno`) | `requiere_conciliacion` (`motivo: entorno_discrepante`, `version: 3`) |
+### 3.2 Ejecución final post-despliegue (tras PR `#269` y configuración `ORDER_PICKUP_ENCRYPTION_KEY`, `04:36`–`04:52 UTC`)
+Se generaron y ejecutaron **3 compras nuevas** con `ORDER_PAYMENT_PROVIDER=mercadopago_sandbox`:
 
-### Trazabilidad observada en logs reales de Kubero (`00:30`–`00:35 -03:00`)
-1. **Creación de preferencias:** `payment-service` creó las 3 preferencias en Mercado Pago (`PreferenciaService`) y devolvió `initPoint` válido con `simulado: false`, `proveedor: mercadopago_sandbox`.
-2. **Notificaciones Webhook:** Mercado Pago envió 6 notificaciones reales entre `00:34:05` y `00:34:37`, pero `RecepcionWebhook` las rechazó con `hmac no coincide` (secreto `MERCADOPAGO_WEBHOOK_SECRET` en Kubero desalineado respecto al panel de Mercado Pago).
-3. **Conciliación periódica + RabbitMQ:** Entre `00:34:55` y `00:35:01`, `ConciliacionPagos` consultó los 3 pagos reales al proveedor, los transicionó a `REQUIRES_RECONCILIATION (entorno_discrepante)` (versión 3), publicó los 3 eventos `payment.pago.resultado.v1` a `rabbitmq-host-rabbitmq:5672` y `order-service` (`ResultadosPaymentConsumer`) los aplicó (`APLICADO`) sin pérdida de mensajes ni duplicación.
-4. **Causa raíz de `entorno_discrepante`:** En `PAYMENT_CHECKOUT_MODE=test-user` (vendedor de prueba con credencial `APP_USR-...`), Mercado Pago informa `live_mode: true` en `/v1/payments/{id}`, pero `ConciliacionPagos.discrepancias` exigía incondicionalmente `live_mode == false`. Al quedar la compra en `pendiente_pago` + `requiere_conciliacion`, no se liberó ni confirmó la transición a `pagado` para el flujo posterior de QR/entrega en vivo hasta desplegar el fix de `payment-service`.
+| Escenario | `compraId` | Monto | `paymentId` / Preferencia MP | Replay / 2da clave | Retorno HTTPS y estado final observado |
+|---|---|---|---|---|---|
+| **1. Multi-cafetería** (Central + Biblioteca) | `b74475b8-16ae-45fd-9fac-1945505e6732` | `$3.900 CLP` | `4e0ad88b-6036-46e5-9441-3ed254bff12d` (`3891577246-a5a00c3e-...`) | Replay `true` / 2da clave `409` | `200` -> conciliado **`aprobado`** (`proveedor_confirmado`, v4) y compra **`pagado`** (v2); en navegador `/pago/retorno` mostró **`Pago aprobado`**. |
+| **2. Compra adicional** (Central) | `0bf895a6-b1cc-4411-9064-982598a17816` | `$1.500 CLP` | `8e3a17b0-6321-49a3-890b-55378c967d65` (`3891577246-14c1b1b4-...`) | Replay `true` / 2da clave `409` | `200` -> Mercado Pago devolvió también pago aprobado durante la sesión del comprador de prueba -> **`aprobado`** / **`pagado`** (`CC-2D6E9AB2B5774C2BB317F49829EC0F74`). |
+| **3. Compra adicional** (Central) | `80504812-56db-4b32-961b-e01c2c00d0c0` | `$1.500 CLP` | `41b08735-c69b-4df3-be3f-f76bdc2baf5a` (`3891577246-22148f83-...`) | Replay `true` / 2da clave `409` | `200` -> Mercado Pago devolvió también pago aprobado -> **`aprobado`** / **`pagado`** (`CC-078E8B37CF0646F4A6E18367054944E4`). |
+
+- **Cumplimiento completo de punta a punta sobre orden aprobada (`b13ed720-f160-4772-b0bd-1a13273fee95` · `Cafetería Central` en compra `b74475b8-...`):**
+  - Stock verificado en Catalog: `Café americano` Central `43 -> 40` (`reservadas: 0`), `Cappuccino` Biblioteca `12 -> 11`.
+  - Cajero de otra cafetería (`Patio Norte`) rechazado con `404` en `/listo`.
+  - Cajero asignado (`Central`) marcó `listo_para_retiro` con replay idempotente (`200`), cliente obtuvo QR opaco (`GET /v1/orders/{id}/qr` -> `200`), cajero validó QR (`200`), entregó (`entregado`), reintento con misma clave devolvió `Idempotency-Replayed: true`, segunda clave distinta bloqueada con `409`, y descarga de boleta PDF devolvió `10.580` bytes (`%PDF-`).
+  - Confirmado en navegador (`/compras/b74475b8-16ae-45fd-9fac-1945505e6732`): `Cafetería Central` en estado **`entregado`** (`01-12-2026, 1:49 a. m.`), `Cafetería Biblioteca` en estado **`pagado`** y botón `Descargar comprobante PDF` habilitado.
+- *Nota sobre escenarios de rechazo y pendiente:* durante esta corrida final en Checkout Pro las 3 tarjetas/sesiones ingresadas terminaron aprobadas por Mercado Pago; el comportamiento ante rechazo y pendiente queda cubierto en las pruebas automatizadas de `payment-service` (`PagosIntegrationTests` / `OrderPaymentFlow`), mientras **D5** (`MERCADOPAGO_WEBHOOK_SECRET`) queda pendiente de sincronización operativa en Kubero si se requiere webhook inmediato `202` además de la conciliación periódica.
 
 ---
 
@@ -79,21 +84,25 @@ Se generaron y ejecutaron **3 compras reales** en Mercado Pago Checkout Pro Sand
 
 | # | Severidad | Componente | Síntoma y causa raíz | Estado |
 |---|---|---|---|---|
-| **D1** | **BLOCKER** | `backend/payment-service` | En `PAYMENT_CHECKOUT_MODE=test-user`, Mercado Pago devuelve `live_mode=true` en los pagos reales de cuenta vendedora de prueba; `ConciliacionPagos.discrepancias` rechazaba cualquier `live_mode != false` con `entorno_discrepante`, bloqueando la acreditación de pagos reales en Sandbox. | **Corregido en esta rama** (`PaymentProperties.acceptsLiveMode`, `ConciliacionPagos`, `PagosIntegrationTests`); **pendiente redespliegue en Kubero**. |
-| **D2** | **HIGH** | `backend/catalog-service` | `GET /v1/catalog/admin/productos` sin parámetro `q` devolvía `HTTP 500` en PostgreSQL por parámetro `:q` sin tipo en JPQL (`ProductRepository.findAdmin`). Rompía la pestaña `Productos` en `/superadmin/catalogo`. | **Corregido en esta rama** (`ProductRepository`, `CatalogAdministrationService`, `CatalogAdministrationIntegrationTests`); **pendiente redespliegue en Kubero**. |
-| **D3** | **HIGH** | `backend/catalog-service` | `EditarOfertaRequest` exigía `@Min(1)` en `version`, rechazando con `400` la edición de precio de cualquier oferta sembrada intacta (`V3__add_offer_version.sql` usa `DEFAULT 0`). Además `StaffCafeteriaAuthorizationTests` compartía H2 `dev-catalog-seed` con `DevCatalogSeedIntegrationTests`. | **Corregido en esta rama** (`EditarOfertaRequest`, `administracion.openapi.json`, `StaffCafeteriaAuthorizationTests`). |
+| **D1** | **BLOCKER** | `backend/payment-service` | En `PAYMENT_CHECKOUT_MODE=test-user`, Mercado Pago devuelve `live_mode=true` en los pagos reales de cuenta vendedora de prueba; `ConciliacionPagos.discrepancias` rechazaba cualquier `live_mode != false` con `entorno_discrepante`, bloqueando la acreditación de pagos reales en Sandbox. | **Corregido (PR `#269`) y verificado en vivo en Kubero** tras redespliegue (`aprobado` / `pagado`). |
+| **D2** | **HIGH** | `backend/catalog-service` | `GET /v1/catalog/admin/productos` sin parámetro `q` devolvía `HTTP 500` en PostgreSQL por parámetro `:q` sin tipo en JPQL (`ProductRepository.findAdmin`). Rompía la pestaña `Productos` en `/superadmin/catalogo`. | **Corregido (PR `#269`) y verificado en vivo en Kubero** (`HTTP 200`, 17 productos en UI). |
+| **D3** | **HIGH** | `backend/catalog-service` | `EditarOfertaRequest` exigía `@Min(1)` en `version`, rechazando con `400` la edición de precio de cualquier oferta sembrada intacta (`V3__add_offer_version.sql` usa `DEFAULT 0`). Además `StaffCafeteriaAuthorizationTests` compartía H2 `dev-catalog-seed` con `DevCatalogSeedIntegrationTests`. | **Corregido y mergeado en `main` (PR `#269`)**. |
 | **D4** | **HIGH** | Infra Kubero (`auth-service`) | `POST /v1/auth/admin/personal` respondía `503 OPERACION_PENDIENTE` porque faltaba la variable `CATALOG_SERVICE_URL`. | **Resuelto en vivo en Kubero** (`CATALOG_SERVICE_URL=http://catalog-service-kuberoapp:80`); verificado `201 Created` y `403` cruzado. |
-| **D5** | **HIGH** | Infra Kubero (`payment-service`) | 6 webhooks reales de Mercado Pago fueron rechazados por `RecepcionWebhook` con `hmac no coincide`. | **Pendiente operativa en Kubero:** sincronizar `MERCADOPAGO_WEBHOOK_SECRET` con la clave secreta actual en *Tus integraciones -> Webhooks* de Mercado Pago. |
-| **D6** | **INFO** | Infra Kubero (CORS) | En la primera corrida (`23:54Z`), `OPTIONS /v1/compras` omitía `Idempotency-Key` en `Access-Control-Allow-Headers`. | **Resuelto en vivo en Kubero** (`00:01Z`, verificado por `curl` y Chrome `POST /v1/compras` `201`). |
+| **D5** | **HIGH** | Infra Kubero (`payment-service`) | 6 webhooks reales de Mercado Pago fueron rechazados por `RecepcionWebhook` con `hmac no coincide`. | **Pendiente operativa en Kubero:** sincronizar `MERCADOPAGO_WEBHOOK_SECRET` con la clave secreta actual en *Tus integraciones -> Webhooks* de Mercado Pago (mientras tanto la conciliación periódica acredita correctamente). |
+| **D6** | **INFO** | Infra Kubero (CORS) | En la primera corrida (`23:54Z`), `OPTIONS /v1/compras` omitía `Idempotency-Key` en `Access-Control-Allow-Headers`. | **Resuelto en vivo en Kubero** (`00:01Z`, verificado por `curl`, Chrome y suite E2E post-despliegue `204`). |
+| **D7** | **BLOCKER** | Infra Kubero (`order-service`) | `POST /v1/orders/{id}/listo` respondía `503 Service Unavailable` porque faltaba `ORDER_PICKUP_ENCRYPTION_KEY` (clave AES de 32 bytes en Base64 para `CredencialesRetiro`). | **Resuelto en vivo en Kubero** (`MISSING -> SET`, pod `web-6b7dbdf8b9-sghk7` `Listo`); flujo completo `listo -> QR -> entrega -> boleta PDF` verificado en vivo. |
 
 ---
 
-## 5. Verificaciones ejecutadas en esta rama
+## 5. Verificaciones ejecutadas
 
-- `catalog-service`: `mvn -pl catalog-service -am clean verify` -> **BUILD SUCCESS** (`common-errors`: 23/23, `common-security`: 24/24, `catalog-service`: 197 ejecutadas, 0 fallos, 0 errores, 1 omitida correspondiente a `CatalogOutboxRabbitIntegrationTests`).
-- `payment-service`: `mvn -pl payment-service -am clean verify` -> **BUILD SUCCESS** (`payment-service`: 146 ejecutadas, 0 fallos, 0 errores, 5 omitidas; incluye `PaymentPropertiesTests.acceptsLiveModeDependsOnCheckoutMode` y `PagosIntegrationTests.testUserModeAcceptsLiveModeTruePaymentsFromMercadoPago`).
+- `catalog-service` (PR `#269`): `mvn -pl catalog-service -am clean verify` -> **BUILD SUCCESS** (`common-errors`: 23/23, `common-security`: 24/24, `catalog-service`: 197 ejecutadas, 0 fallos, 0 errores, 1 omitida correspondiente a `CatalogOutboxRabbitIntegrationTests`).
+- `payment-service` (PR `#269`): `mvn -pl payment-service -am clean verify` -> **BUILD SUCCESS** (`payment-service`: 146 ejecutadas, 0 fallos, 0 errores, 5 omitidas; incluye `PaymentPropertiesTests.acceptsLiveModeDependsOnCheckoutMode` y `PagosIntegrationTests.testUserModeAcceptsLiveModeTruePaymentsFromMercadoPago`).
 - `web`: `cd web && npm test -- --run` -> **40 archivos / 308 pruebas en verde** en re-ejecución inmediata (en la primera corrida paralela falló por timing `PickupCode.test.tsx:66` con `vi.advanceTimersByTime` y pasó limpiamente en el reintento).
-- `scripts/e2e_web_acceptance_four_roles.py`: `python3 -m py_compile` OK y ejecución real contra Kubero HTTPS (`PASS=13`, `FAIL=0` + preparación y verificación real de 3 escenarios Mercado Pago Sandbox).
+- `scripts/e2e_web_acceptance_four_roles.py` (post-despliegue en Kubero HTTPS):
+  - `python3 -m py_compile scripts/e2e_web_acceptance_four_roles.py`: OK.
+  - Corrida general: `PASS=16, DEFECT=0, FAIL=1` (`KeyError 'id'` del propio script al leer `usuarioId` tras recibir `201`), seguida de la corrección del script y re-ejecución verde de `verify_admin_cafeteria_flow` (**3/3 `PASS`, `0` fallos**, **17/17 checks cubiertos sin defectos activos**).
+  - `--verify-sandbox` final tras configurar `ORDER_PICKUP_ENCRYPTION_KEY`: **`PASS=1, DEFECT=0, FAIL=0`** con cumplimiento completo de `b13ed720-f160-4772-b0bd-1a13273fee95` (`entregado`, replay idempotente, `409` en reintento duplicado y boleta PDF de `10.580` bytes).
 
 ## 6. Despliegue en Kubero y re-ejecución final
 
