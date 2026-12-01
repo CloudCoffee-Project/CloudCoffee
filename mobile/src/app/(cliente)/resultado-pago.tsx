@@ -179,7 +179,7 @@ export default function ResultadoPagoScreen() {
 
   if (cargando) {
     return (
-      <SafeAreaView style={styles.container} edges={['top']}>
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <Presionable
           style={styles.botonVolver}
           onPress={() => router.back()}
@@ -195,7 +195,7 @@ export default function ResultadoPagoScreen() {
 
   if (error !== null) {
     return (
-      <SafeAreaView style={styles.container} edges={['top']}>
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <ScrollView contentContainerStyle={styles.contenido} showsVerticalScrollIndicator={false}>
           <Presionable
             style={styles.botonVolver}
@@ -228,7 +228,7 @@ export default function ResultadoPagoScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.contenido} showsVerticalScrollIndicator={false}>
         {/* INT4-145: sin Tabs, toda pantalla que tiene una anterior ofrece su
             volver explícito. Acá el stack previo es el carrito (checkout usó

@@ -12,6 +12,10 @@
 // de la cafetería, sin filtrar por estado, ordenadas por nombre de producto.
 // Incluye las agotadas: la pantalla decide cómo mostrarlas.
 //
+// El controlador responde una página (AdminPageResponse), no un arreglo suelto:
+// el servicio recorre `content` hasta `last`, igual que ordenes.ts, para que la
+// pantalla siga trabajando sobre el inventario completo.
+//
 // El gateway enruta /v1/catalog/** con StripPrefix=1, así que la ruta que ve la
 // app es /v1/catalog/cafeterias/... (misma familia que services/catalog.ts).
 //
@@ -23,6 +27,11 @@ import { listarCampus } from './catalog';
 import type { EstadoOferta, InventarioItem } from '../types/domain';
 
 export const INVENTARIO_ENDPOINT = '/v1/catalog/cafeterias';
+
+// El contrato limita `size` a 100 (y usa 20 por defecto). Pedimos la página más
+// grande y seguimos hasta `last` para no perder ofertas por paginación.
+export const INVENTARIO_TAMANO_PAGINA = 100;
+const MAX_PAGINAS = 50;
 
 /** Ruta del inventario de una cafetería. */
 export function inventarioEndpoint(cafeteriaId: string): string {
@@ -39,6 +48,12 @@ interface InventarioItemResponse {
   precio: number | string;
   stock: number;
   estado: string;
+}
+
+/** AdminPageResponse<CafeteriaInventoryItemResponse> del catalog-service. */
+interface PaginaInventario {
+  content: InventarioItemResponse[];
+  last: boolean;
 }
 
 function mapearEstado(estado: string): EstadoOferta {
@@ -65,9 +80,20 @@ export function mapearInventarioItem(dto: InventarioItemResponse): InventarioIte
  * inventario real de la cafetería, agotadas incluidas.
  */
 export async function listarInventarioCafeteria(cafeteriaId: string): Promise<InventarioItem[]> {
-  const response = await httpClient.get<InventarioItemResponse[]>(inventarioEndpoint(cafeteriaId));
+  const items: InventarioItem[] = [];
 
-  return response.data.map(mapearInventarioItem);
+  for (let page = 0; page < MAX_PAGINAS; page += 1) {
+    const response = await httpClient.get<PaginaInventario>(inventarioEndpoint(cafeteriaId), {
+      params: { page, size: INVENTARIO_TAMANO_PAGINA },
+    });
+    items.push(...response.data.content.map(mapearInventarioItem));
+
+    if (response.data.last || response.data.content.length === 0) {
+      break;
+    }
+  }
+
+  return items;
 }
 
 /**

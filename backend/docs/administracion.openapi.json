@@ -4125,7 +4125,7 @@
           },
           "version": {
             "type": "integer",
-            "minimum": 1,
+            "minimum": 0,
             "description": "Versión optimista del recurso; se envía la última leída."
           }
         },

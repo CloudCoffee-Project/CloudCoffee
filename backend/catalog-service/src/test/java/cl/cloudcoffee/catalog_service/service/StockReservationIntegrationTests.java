@@ -247,6 +247,39 @@ class StockReservationIntegrationTests extends JwtTestSupport {
     }
 
     @Test
+    void exactExpirationBoundaryAndRestartDoNotDoubleReleaseStock() {
+        offer.setStock(5);
+        offerRepository.saveAndFlush(offer);
+
+        UUID orderId = UUID.randomUUID();
+        UUID attemptId = UUID.randomUUID();
+        Instant expiresAt = NOW.plusSeconds(900);
+        reservationService.reserve(new ReserveStockRequest(orderId, offer.getId(), 2, attemptId, expiresAt, null));
+        assertThat(offerRepository.findById(offer.getId()).orElseThrow().getStock()).isEqualTo(3);
+
+        // 1 ms antes del vencimiento: la reserva sigue activa y no libera stock.
+        when(clock.instant()).thenReturn(expiresAt.minusMillis(1));
+        reservationScheduler.releaseExpiredReservations();
+        assertThat(reservationRepository.findByOrderIdAndOfferIdAndAttemptId(orderId, offer.getId(), attemptId)
+                .orElseThrow().getStatus()).isEqualTo(StockReservationStatus.RESERVED);
+        assertThat(offerRepository.findById(offer.getId()).orElseThrow().getStock()).isEqualTo(3);
+
+        // En el límite exacto: libera exactamente una vez.
+        when(clock.instant()).thenReturn(expiresAt);
+        reservationScheduler.releaseExpiredReservations();
+        assertThat(reservationRepository.findByOrderIdAndOfferIdAndAttemptId(orderId, offer.getId(), attemptId)
+                .orElseThrow().getStatus()).isEqualTo(StockReservationStatus.EXPIRED);
+        assertThat(offerRepository.findById(offer.getId()).orElseThrow().getStock()).isEqualTo(5);
+
+        // Reejecución y reinicio del scheduler: no duplica devolución ni eventos.
+        reservationScheduler.releaseExpiredReservations();
+        new ExpiredStockReservationScheduler(clock, reservationRepository, reservationService)
+                .releaseExpiredReservations();
+        assertThat(offerRepository.findById(offer.getId()).orElseThrow().getStock()).isEqualTo(5);
+        verify(stockEventPublisher, times(2)).publishStockUpdated(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     void confirmingReservationIsIdempotentByReservationId() {
         var reservation = reservationService.reserve(
                 new ReserveStockRequest(UUID.randomUUID(), offer.getId(), 1)).reservation();

@@ -7,6 +7,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { AxiosError } from 'axios';
 
+import BotonVolverCajero from '../../components/cajero/BotonVolverCajero';
 import { Presionable } from '../../components/Presionable';
 import { useAuth } from '../../context/AuthContext';
 import { obtenerPerfil } from '../../services/auth';
@@ -63,7 +64,10 @@ export default function CajeroPerfilScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <View style={styles.volver}>
+        <BotonVolverCajero testID="perfil-cajero-volver" />
+      </View>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {cargando ? (
           <ActivityIndicator size="large" color="#0052CC" testID="cargando-perfil-cajero" />
@@ -141,6 +145,10 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     paddingBottom: 32,
+  },
+  volver: {
+    paddingHorizontal: 24,
+    paddingVertical: 8,
   },
   header: {
     paddingHorizontal: 24,

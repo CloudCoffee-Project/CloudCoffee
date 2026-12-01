@@ -146,7 +146,7 @@ public class CatalogAdministrationService {
         }
         return products.findAdmin(categoriaId, activo,
                 activo == null ? null : activo ? ProductStatus.ACTIVE : ProductStatus.INACTIVE,
-                query, safePage(pageable))
+                query == null ? "" : query, safePage(pageable))
                 .map(ProductAdminResponse::from);
     }
 

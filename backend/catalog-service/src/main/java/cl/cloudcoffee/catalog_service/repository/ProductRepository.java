@@ -57,8 +57,8 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
             SELECT p FROM Product p
             WHERE (:categoriaId IS NULL OR p.category.id = :categoriaId)
               AND (:activo IS NULL OR p.status = :status)
-              AND (:q IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', :q, '%'))
-                   OR LOWER(COALESCE(p.description, '')) LIKE LOWER(CONCAT('%', :q, '%')))
+              AND (:q IS NULL OR :q = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
+                   OR LOWER(COALESCE(p.description, '')) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%')))
             ORDER BY p.name ASC, p.id ASC
             """)
     Page<Product> findAdmin(@Param("categoriaId") UUID categoriaId, @Param("activo") Boolean activo,

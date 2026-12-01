@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import {
   describeSaleStatus,
   formatClpAmount,
@@ -393,6 +393,18 @@ export function CafeteriaSalesSection() {
                     Total histórico de la orden:{' '}
                     <strong>{formatClpAmount(detailState.detail.venta.montoTotal)}</strong>
                   </p>
+
+                  {detailState.detail.venta.estado === 'no_retirado_pendiente_revision' && (
+                    <div className="admin-form-actions" style={{ marginTop: '0.75rem' }}>
+                      <Link
+                        className="btn-primary"
+                        style={{ textDecoration: 'none' }}
+                        to={`/admin/no-retirados?ordenId=${encodeURIComponent(detailState.detail.venta.ordenId)}&codigo=${encodeURIComponent(detailState.detail.venta.codigoOrden)}`}
+                      >
+                        Revisar ítems no retirados
+                      </Link>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -442,13 +454,24 @@ export function CafeteriaSalesSection() {
                               <strong>{formatClpAmount(sale.montoTotal)}</strong>
                             </td>
                             <td>
-                              <button
-                                type="button"
-                                className="admin-btn-secondary"
-                                onClick={() => openOrderDetail(sale.ordenId)}
-                              >
-                                Ver detalle
-                              </button>
+                              <div className="admin-form-actions">
+                                <button
+                                  type="button"
+                                  className="admin-btn-secondary"
+                                  onClick={() => openOrderDetail(sale.ordenId)}
+                                >
+                                  Ver detalle
+                                </button>
+                                {sale.estado === 'no_retirado_pendiente_revision' && (
+                                  <Link
+                                    className="admin-btn-secondary"
+                                    style={{ textDecoration: 'none' }}
+                                    to={`/admin/no-retirados?ordenId=${encodeURIComponent(sale.ordenId)}&codigo=${encodeURIComponent(sale.codigoOrden)}`}
+                                  >
+                                    Revisar no retirado
+                                  </Link>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );

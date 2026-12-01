@@ -1,7 +1,7 @@
 // src/app/(cajero)/no-retirados.tsx
 //
 // Listado de órdenes no retiradas pendientes (INT4-11) y flujo de decisión ítem
-// por ítem (INT4-12). Reemplaza el placeholder con la pestaña "No Retirados"
+// por ítem (INT4-12). Reemplaza el placeholder con la pantalla "No Retirados"
 // del mockup (cloudcoffee-react → Cajero_Main → sección 3.2.6 "Órdenes no
 // retiradas pendientes de revisión"):
 //
@@ -31,6 +31,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BotonVolverCajero from '../../components/cajero/BotonVolverCajero';
 import { Presionable } from '../../components/Presionable';
 
 import { fetchPedidosEntrantes, resolverOrdenNoRetirada } from '../../services/ordenes';
@@ -184,7 +185,7 @@ function FilaNoRetirado({
   );
 }
 
-// Chips de la pestaña: "Pendientes de revisión" (no_retirado_pendiente_revision)
+// Chips de la pantalla: "Pendientes de revisión" (no_retirado_pendiente_revision)
 // y "Finales" (no_retirado_final), más el acceso a todas. Derivadas del union
 // EstadoOrden, nunca de strings planos.
 type FiltroNoRetirado = 'todos' | 'revision' | 'final';
@@ -253,7 +254,7 @@ export default function NoRetiradosScreen() {
     void cargarPedidos();
   }, []);
 
-  // El listado filtra por el estado base de la Orden (igual que la pestaña
+  // El listado filtra por el estado base de la Orden (igual que la pantalla
   // Pedidos); el badge de cada tarjeta muestra el estado en vivo por
   // WebSocket cuando llega (useOrdenEstado).
   const noRetirados = useMemo<Orden[]>(
@@ -371,14 +372,16 @@ export default function NoRetiradosScreen() {
 
   if (cargando && pedidos.length === 0) {
     return (
-      <SafeAreaView style={styles.centrado} edges={['top']} testID="cajero-nr-cargando">
+      <SafeAreaView style={styles.centrado} edges={['top', 'bottom']} testID="cajero-nr-cargando">
+        <BotonVolverCajero testID="cajero-nr-volver" />
         <ActivityIndicator size="large" color="#0052CC" />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.contenedor} edges={['top']}>
+    <SafeAreaView style={styles.contenedor} edges={['top', 'bottom']}>
+      <BotonVolverCajero testID="cajero-nr-volver" />
       <View style={styles.header}>
         <View style={styles.headerInfo}>
           <Text style={styles.rolePill}>POS Cajero</Text>

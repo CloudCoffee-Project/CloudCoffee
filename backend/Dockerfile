@@ -1,4 +1,4 @@
-FROM eclipse-temurin:21-jdk-alpine AS build
+FROM maven:3.9-eclipse-temurin-21-alpine AS build
 
 ARG SERVICE_NAME
 WORKDIR /workspace
@@ -6,8 +6,7 @@ WORKDIR /workspace
 COPY . .
 
 # -am construye common-errors antes del servicio elegido por -pl.
-RUN chmod +x auth-service/mvnw \
-    && ./auth-service/mvnw --batch-mode --quiet -pl "${SERVICE_NAME}" -am -DskipTests package \
+RUN mvn --batch-mode --quiet -pl "${SERVICE_NAME}" -am -DskipTests package \
     && cp "${SERVICE_NAME}"/target/*.jar application.jar
 
 FROM eclipse-temurin:21-jre-alpine AS runtime

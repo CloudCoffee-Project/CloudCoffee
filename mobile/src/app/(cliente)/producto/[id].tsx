@@ -562,7 +562,7 @@ export default function DetalleProductoScreen() {
   const botonAgregarDisabled = !activa || sinStockRestante;
 
   return (
-    <SafeAreaView style={styles.pantalla} edges={['top']}>
+    <SafeAreaView style={styles.pantalla} edges={['top', 'bottom']}>
       <Presionable
         style={styles.botonVolver}
         onPress={() => router.back()}

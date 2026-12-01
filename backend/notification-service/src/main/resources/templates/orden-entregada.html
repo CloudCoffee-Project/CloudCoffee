@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Retiro completado</title>
+</head>
+<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+    <h2>Retiro completado</h2>
+    <p>La orden <strong th:text="${ordenId}"></strong> fue entregada.</p>
+    <p><a th:href="${compraUrl}">Ver compra en CloudCoffee web</a></p>
+    <p><a th:href="${appUrl}">Abrir la orden en la app</a></p>
+    <p>Saludos,<br>El equipo de CloudCoffee</p>
+</body>
+</html>
