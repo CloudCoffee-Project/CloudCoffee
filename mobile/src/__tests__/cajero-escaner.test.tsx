@@ -250,7 +250,7 @@ describe('Pantalla de escaneo de QR (cajero)', () => {
     act(() => tree.unmount());
   });
 
-  it('no mantiene la cámara activa cuando la pestaña pierde el foco', async () => {
+  it('no mantiene la cámara activa cuando la pantalla pierde el foco', async () => {
     mockUseIsFocused.mockReturnValue(false);
     mockFetchPedidos.mockResolvedValue([ordenEntregable]);
     const tree = await renderizarEscaner();

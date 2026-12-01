@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BotonVolverCajero from '../../components/cajero/BotonVolverCajero';
 import { Presionable } from '../../components/Presionable';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
@@ -116,7 +117,12 @@ export default function ConfirmacionEntregaScreen() {
   // pantalla también puede abrirse con params inválidos desde la URL.
   if (!pedido || !estadoValido || !codigoValido) {
     return (
-      <SafeAreaView style={styles.contenedor} edges={['top']} testID="cajero-confirmacion-invalida">
+      <SafeAreaView
+        style={styles.contenedor}
+        edges={['top', 'bottom']}
+        testID="cajero-confirmacion-invalida"
+      >
+        <BotonVolverCajero testID="cajero-confirmacion-volver-arriba" onPress={volverAlEscaner} />
         <View style={styles.header}>
           <Text style={styles.headerTitulo}>Confirmación de entrega</Text>
           <Text style={styles.headerSubtitulo}>Verifica los productos antes de entregar</Text>
@@ -146,9 +152,10 @@ export default function ConfirmacionEntregaScreen() {
     return (
       <SafeAreaView
         style={styles.contenedor}
-        edges={['top']}
+        edges={['top', 'bottom']}
         testID="cajero-confirmacion-entregada"
       >
+        <BotonVolverCajero testID="cajero-confirmacion-volver-arriba" onPress={volverAlEscaner} />
         <View style={styles.header}>
           <Text style={styles.headerTitulo}>Confirmación de entrega</Text>
           <Text style={styles.headerSubtitulo}>Verifica los productos antes de entregar</Text>
@@ -173,7 +180,8 @@ export default function ConfirmacionEntregaScreen() {
 
   // QR validado: detalle con el checklist de ítems a entregar.
   return (
-    <SafeAreaView style={styles.contenedor} edges={['top']}>
+    <SafeAreaView style={styles.contenedor} edges={['top', 'bottom']}>
+      <BotonVolverCajero testID="cajero-confirmacion-volver-arriba" onPress={volverAlEscaner} />
       <ScrollView
         style={styles.contenedor}
         contentContainerStyle={styles.scrollContenido}
