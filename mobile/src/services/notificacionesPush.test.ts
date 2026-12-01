@@ -1,12 +1,16 @@
 // src/services/notificacionesPush.test.ts
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
 
 import { httpClient } from './httpClient';
 import {
+  DEVICE_TOKEN_ENDPOINT,
   eliminarRegistroPush,
   eliminarTokenEnBackend,
+  registrarPush,
   registrarTokenEnBackend,
+  suscribirRoladoDeToken,
   urlDeNotificacion,
 } from './notificacionesPush';
 
@@ -40,6 +44,26 @@ jest.mock('expo-notifications', () => ({
   },
 }));
 
+const tipoTokenEsperado = Platform.OS === 'ios' ? 'APNS' : 'FCM';
+const cuerpoEsperado = (token: string) => ({
+  token,
+  plataforma: Platform.OS,
+  tipoToken: tipoTokenEsperado,
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  (AsyncStorage.getItem as jest.Mock).mockImplementation(async () => null);
+  (Notifications.getPermissionsAsync as unknown as jest.Mock).mockResolvedValue({
+    granted: true,
+    status: 'granted',
+  });
+  (Notifications.getDevicePushTokenAsync as unknown as jest.Mock).mockResolvedValue({
+    data: 'token-fcm',
+    type: 'android',
+  });
+});
+
 describe('urlDeNotificacion', () => {
   it('extrae una ruta interna válida desde data.url', () => {
     expect(urlDeNotificacion({ url: '/(cliente)/orden/abc' })).toBe('/(cliente)/orden/abc');
@@ -71,10 +95,7 @@ describe('registrarTokenEnBackend', () => {
 
     await registrarTokenEnBackend('token-fcm-1');
 
-    expect(post).toHaveBeenCalledWith('/v1/notifications/device-token', {
-      token: 'token-fcm-1',
-      plataforma: Platform.OS,
-    });
+    expect(post).toHaveBeenCalledWith(DEVICE_TOKEN_ENDPOINT, cuerpoEsperado('token-fcm-1'));
     post.mockRestore();
   });
 
@@ -94,8 +115,8 @@ describe('eliminarTokenEnBackend', () => {
 
     await eliminarTokenEnBackend('token-fcm-3');
 
-    expect(del).toHaveBeenCalledWith('/v1/notifications/device-token', {
-      data: { token: 'token-fcm-3', plataforma: Platform.OS },
+    expect(del).toHaveBeenCalledWith(DEVICE_TOKEN_ENDPOINT, {
+      data: cuerpoEsperado('token-fcm-3'),
     });
     del.mockRestore();
   });
@@ -118,8 +139,8 @@ describe('eliminarRegistroPush', () => {
 
     await eliminarRegistroPush();
 
-    expect(del).toHaveBeenCalledWith('/v1/notifications/device-token', {
-      data: { token: 'token-fcm-5', plataforma: Platform.OS },
+    expect(del).toHaveBeenCalledWith(DEVICE_TOKEN_ENDPOINT, {
+      data: cuerpoEsperado('token-fcm-5'),
     });
     expect(removeItem).toHaveBeenCalledWith('@app_fcm_token');
     del.mockRestore();
@@ -155,3 +176,70 @@ describe('eliminarRegistroPush', () => {
     removeItem.mockClear();
   });
 });
+
+describe('registrarPush (INT4-143)', () => {
+  it('registra el token del dispositivo al entrar con sesión', async () => {
+    (Notifications.getDevicePushTokenAsync as unknown as jest.Mock).mockResolvedValueOnce({
+      data: 'token-login',
+      type: 'android',
+    });
+    const post = jest.spyOn(httpClient, 'post').mockResolvedValue({ data: {} } as never);
+
+    const estado = await registrarPush(false);
+
+    expect(estado).toEqual({ permiso: true, token: 'token-login', mensaje: null });
+    expect(post).toHaveBeenCalledWith(DEVICE_TOKEN_ENDPOINT, cuerpoEsperado('token-login'));
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('@app_fcm_token', 'token-login');
+    post.mockRestore();
+  });
+
+  it('reintenta el alta si el backend aún no responde (sin romper el login)', async () => {
+    (Notifications.getDevicePushTokenAsync as unknown as jest.Mock).mockResolvedValueOnce({
+      data: 'token-sin-backend',
+      type: 'android',
+    });
+    const post = jest.spyOn(httpClient, 'post').mockRejectedValue(new Error('404'));
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await expect(registrarPush(false)).resolves.toEqual({
+      permiso: true,
+      token: 'token-sin-backend',
+      mensaje: null,
+    });
+    expect(post).toHaveBeenCalledWith(DEVICE_TOKEN_ENDPOINT, cuerpoEsperado('token-sin-backend'));
+    post.mockRestore();
+  });
+});
+
+describe('suscribirRoladoDeToken (INT4-143)', () => {
+  it('da de baja el token anterior y registra el nuevo al rotar', async () => {
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(async (key: string) =>
+      key === '@app_fcm_token' ? 'token-anterior' : null
+    );
+    const del = jest.spyOn(httpClient, 'delete').mockResolvedValue({ data: {} } as never);
+    const post = jest.spyOn(httpClient, 'post').mockResolvedValue({ data: {} } as never);
+    const alNuevoToken = jest.fn();
+    const quitar = suscribirRoladoDeToken(alNuevoToken);
+    const llamadas = (Notifications.addPushTokenListener as unknown as jest.Mock).mock.calls;
+    const listener = llamadas[llamadas.length - 1][0];
+
+    listener({ data: 'token-rotado', type: 'android' } as never);
+    await esperarLlamadasAsync();
+
+    expect(del).toHaveBeenCalledWith(DEVICE_TOKEN_ENDPOINT, {
+      data: cuerpoEsperado('token-anterior'),
+    });
+    expect(post).toHaveBeenCalledWith(DEVICE_TOKEN_ENDPOINT, cuerpoEsperado('token-rotado'));
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('@app_fcm_token', 'token-rotado');
+    expect(alNuevoToken).toHaveBeenCalledWith('token-rotado');
+    quitar();
+    del.mockRestore();
+    post.mockRestore();
+  });
+});
+
+// El listener de rotación dispara una IIFE asíncrona; este helper deja que se
+// encadenen el DELETE del token viejo y el POST del nuevo antes de afirmar.
+async function esperarLlamadasAsync(): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}

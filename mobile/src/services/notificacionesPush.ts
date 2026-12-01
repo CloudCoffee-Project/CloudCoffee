@@ -11,10 +11,15 @@
 //      para que las notificaciones se muestren con la app en primer plano.
 //   2. registrarPush()  → pide permisos, crea el canal Android, obtiene el
 //      token FCM, lo persiste en AsyncStorage y lo registra en el backend.
-//   3. suscribirRoladoDeToken()  → reacciona si FCM rota el token en caliente
-//      (el token viejo deja de ser válido y el nuevo debe re-registrarse).
+//   3. suscribirRoladoDeToken()  → reacciona si FCM/APNs rota el token en caliente:
+//      da de baja el anterior y registra el nuevo (INT4-143).
 //   4. eliminarRegistroPush()    → al cerrar sesión (INT4-42): borra el token
 //      en el backend y limpia el almacenamiento local.
+//
+// El backend ya expone POST/DELETE /v1/notifications/device-token (INT2-114).
+// El alta es idempotente: hace upsert por el hash del token, así que reentrar
+// con la misma sesión o volver a iniciar sesión no crea registros duplicados.
+// La baja repetida responde 204 sin revelar el propietario del token.
 //
 // NOTA: las notificaciones push remotas requieren un development build; en
 // Expo Go (Android, SDK 53+) no están disponibles. Además, en Android el push
@@ -47,6 +52,10 @@ const Notifications: NotificationsDeExpo | null = (() => {
 // Debe coincidir con defaultChannel del plugin en app.json.
 export const CANAL_PEDIDOS = 'pedidos';
 
+// Ruta canónica del device token. El gateway la rutea al notification-service
+// con StripPrefix=1; centralizarla evita repetirla en cada llamada.
+export const DEVICE_TOKEN_ENDPOINT = '/v1/notifications/device-token';
+
 export interface EstadoPush {
   permiso: boolean;
   token: string | null;
@@ -54,6 +63,29 @@ export interface EstadoPush {
 }
 
 const TOKEN_STORAGE_KEY = '@app_fcm_token';
+
+type PlataformaPush = 'android' | 'ios';
+type TipoTokenPush = 'FCM' | 'APNS';
+
+interface CuerpoDeviceToken {
+  token: string;
+  plataforma: PlataformaPush;
+  tipoToken: TipoTokenPush;
+}
+
+// getDevicePushTokenAsync devuelve FCM en Android y APNs en iOS (SDK 57). En
+// web no hay push remoto, así que no se arma ningún cuerpo ni se llama al API.
+function cuerpoDeviceToken(token: string): CuerpoDeviceToken | null {
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
+    return null;
+  }
+
+  return {
+    token,
+    plataforma: Platform.OS,
+    tipoToken: Platform.OS === 'ios' ? 'APNS' : 'FCM',
+  };
+}
 
 // Define cómo se presentan las notificaciones cuando la app está en primer
 // plano (imperativo llamarlo temprano; setNotificationHandler es global).
@@ -159,35 +191,42 @@ export async function registrarPush(
 }
 
 // Registra el dispositivo en el backend vía el API Gateway.
-// Contrato esperado (pendiente de implementar en notification-service, no
-// modificar backend en esta tarea): POST /v1/notifications/device-token
-//   Body: { "token": "...", "plataforma": "android" | "ios" }
+// Contrato real (INT2-114): POST /v1/notifications/device-token con
+//   Body: { "token": "...", "plataforma": "android" | "ios", "tipoToken": "FCM" | "APNS" }
+// Responde 204. Repetir el alta es idempotente (upsert por hash del token), así
+// que un segundo login o un reinicio con sesión guardada no duplica el registro.
 export async function registrarTokenEnBackend(token: string): Promise<void> {
+  const cuerpo = cuerpoDeviceToken(token);
+  if (!cuerpo) {
+    console.warn('[push] El registro de device token solo aplica a Android/iOS.');
+    return;
+  }
+
   try {
-    await httpClient.post('/v1/notifications/device-token', {
-      token,
-      plataforma: Platform.OS,
-    });
+    await httpClient.post(DEVICE_TOKEN_ENDPOINT, cuerpo);
   } catch (error) {
-    // El endpoint aún no existe en el backend: se registra el token localmente
-    // igual y se continúa sin romper el flujo de la app.
-    console.warn('[push] No se pudo registrar el token FCM en el backend:', error);
+    // El registro local ya quedó guardado: una falla de red no puede impedir
+    // el login. El próximo arranque con sesión reintentará el alta.
+    console.warn('[push] No se pudo registrar el device token en el backend:', error);
   }
 }
 
 // Elimina el registro del dispositivo en el backend vía el API Gateway.
-// Contrato esperado (pendiente de implementar en notification-service, no
-// modificar backend en esta tarea): DELETE /v1/notifications/device-token
-//   Body: { "token": "...", "plataforma": "android" | "ios" }
+// Contrato real (INT2-114): DELETE /v1/notifications/device-token con el mismo
+// body. Responde 204 también si el token ya no existía o era de otro usuario.
 export async function eliminarTokenEnBackend(token: string): Promise<void> {
+  const cuerpo = cuerpoDeviceToken(token);
+  if (!cuerpo) {
+    console.warn('[push] La baja de device token solo aplica a Android/iOS.');
+    return;
+  }
+
   try {
-    await httpClient.delete('/v1/notifications/device-token', {
-      data: { token, plataforma: Platform.OS },
-    });
+    await httpClient.delete(DEVICE_TOKEN_ENDPOINT, { data: cuerpo });
   } catch (error) {
-    // El endpoint aún no existe en el backend: se limpia el token localmente
-    // igual y se continúa sin romper el cierre de sesión.
-    console.warn('[push] No se pudo eliminar el token FCM en el backend:', error);
+    // El cierre de sesión no puede quedar atrapado por una falla de red: la
+    // limpieza local se hace igual en eliminarRegistroPush().
+    console.warn('[push] No se pudo eliminar el device token en el backend:', error);
   }
 }
 
@@ -218,15 +257,34 @@ export async function limpiarTokenGuardado(): Promise<void> {
 
 // Se suscribe a la rotación del token por parte de FCM/APNs. Devuelve una
 // función de limpieza para el cleanup del useEffect.
+//
+// El backend no considera "la misma persona" a dos tokens distintos: al rotar
+// hay que dar de baja el anterior y registrar el nuevo. Si no, quedarían dos
+// filas apuntando al mismo dispositivo y llegarían notificaciones duplicadas.
 export function suscribirRoladoDeToken(alNuevoToken: (token: string) => void): () => void {
   if (!Notifications) {
     return () => {};
   }
   const suscripcion = Notifications.addPushTokenListener((dispositivo) => {
-    if (typeof dispositivo.data === 'string') {
-      const token = dispositivo.data;
-      void guardarToken(token).then(() => alNuevoToken(token));
+    if (typeof dispositivo.data !== 'string') {
+      return;
     }
+
+    const token = dispositivo.data;
+    void (async () => {
+      try {
+        const anterior = await obtenerTokenGuardado();
+        if (anterior && anterior !== token) {
+          await eliminarTokenEnBackend(anterior);
+        }
+        await guardarToken(token);
+        await registrarTokenEnBackend(token);
+      } catch (error) {
+        console.warn('[push] No se pudo sincronizar el device token rotado:', error);
+      } finally {
+        alNuevoToken(token);
+      }
+    })();
   });
 
   return () => suscripcion.remove();
