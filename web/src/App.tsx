@@ -5,6 +5,7 @@ import { MainLayout } from './components/layout/MainLayout';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { LoginPage } from './pages/LoginPage';
+import { AccountActivationPage } from './pages/AccountActivationPage';
 import { VerificationPage } from './pages/VerificationPage';
 import { PasswordRecoveryPage } from './pages/PasswordRecoveryPage';
 import { PasswordResetPage } from './pages/PasswordResetPage';
@@ -39,6 +40,7 @@ export function App() {
         <Route path="/carrito" element={<CartPage />} />
         <Route path="/registro" element={<RegisterPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/activar-cuenta" element={<AccountActivationPage />} />
         <Route path="/verificar-correo" element={<VerificationPage />} />
         <Route path="/recuperar-contrasena" element={<PasswordRecoveryPage />} />
         <Route path="/restablecer-contrasena" element={<PasswordResetPage />} />

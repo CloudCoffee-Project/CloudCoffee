@@ -249,7 +249,9 @@ export function createHttpClient(
       const isAuthRoute = path.startsWith('/v1/auth/login') ||
         path.startsWith('/v1/auth/register') ||
         path.startsWith('/v1/auth/refresh') ||
-        path.startsWith('/v1/auth/verificacion');
+        path.startsWith('/v1/auth/verificacion') ||
+        path.startsWith('/v1/auth/activacion') ||
+        path.startsWith('/v1/auth/password/');
       const canUseSessionToken = !omitAccessToken && !isAuthRoute && !hasCustomAuthHeader;
 
       if (canUseSessionToken && refreshInFlight) {

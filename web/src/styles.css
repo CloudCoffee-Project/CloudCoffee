@@ -183,7 +183,19 @@ input,select,textarea { color:var(--color-text-main); accent-color:var(--color-p
 .auth-form-content { padding:3rem; align-self:center; min-width:0; } .auth-form-content>h2 { font-size:2.5rem; margin-bottom:1.5rem!important; }
 .back-link { display:inline-block; color:var(--color-text-muted); font-size:.9rem; font-weight:600; margin-bottom:1.8rem; }
 .auth-form-content label { font-size:.76rem!important; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
-.auth-form-content input { min-height:50px; padding:.85rem!important; background:#fffcf9; border:1px solid var(--color-border)!important; border-radius:15px!important; }
+.auth-form-content input { min-height:50px; padding:.85rem!important; background:#fffcf9; border:1px solid var(--color-border); border-radius:15px!important; }
+.auth-form-content input[aria-invalid='true'] { border-color:#991b1b; background:#fff7f7; }
+.auth-field-error { color:#991b1b; font-size:.85rem; margin-top:.35rem; }
+.auth-field-hint { color:var(--color-text-muted); font-size:.82rem; margin-top:.3rem; }
+.auth-password-field { position:relative; display:flex; align-items:center; }
+.auth-password-field input { padding-right:4.8rem!important; }
+.auth-password-toggle { position:absolute; right:.65rem; background:transparent; color:var(--color-text-muted); font-size:.8rem; font-weight:600; padding:.35rem .5rem; border-radius:8px; }
+.auth-password-toggle:hover { color:var(--color-text-main); background:#f3ede6; }
+.auth-alert { padding:.9rem 1rem; border-radius:12px; margin-bottom:1.25rem; font-size:.92rem; border:1px solid transparent; }
+.auth-alert--error { background-color:#fee2e2; color:#991b1b; border-color:#fecaca; }
+.auth-alert--success { background-color:#dcfce7; color:#166534; border-color:#bbf7d0; }
+.auth-footer-link { margin-top:1.1rem; font-size:.9rem; color:var(--color-text-muted); }
+.auth-footer-link a { color:var(--color-text-main); font-weight:600; text-decoration:underline; text-underline-offset:3px; }
 .auth-form-content form>.btn-primary { width:100%; border-radius:15px; min-height:50px; }
 .main-content .password-page,.main-content .verification-page { max-width:580px; width:100%; border-radius:30px; margin:3rem auto; padding:2.8rem; box-shadow:none; }
 .main-content .password-page h1,.main-content .password-intro { text-align:left; } .main-content .password-page h1 { font-size:2.6rem; }
