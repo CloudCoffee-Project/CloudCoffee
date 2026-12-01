@@ -105,10 +105,20 @@ print(json.dumps({"total": data.get("total", 0), "sample": msgs}, indent=2, ensu
         | python3 -c 'import json, sys; print(json.load(sys.stdin)["accessToken"])')
     curl -fsS --max-time 10 \
         -H "Authorization: Bearer $JWT_TOKEN" \
-        "$GATEWAY_URL/v1/orders/88888888-8888-4888-8888-888888888804/comprobante" \
+        "$GATEWAY_URL/v1/orders/88888888-8888-4888-8888-888888888804/boleta" \
         -o "$REPORT_DIR/comprobante-aceptacion.pdf"
     unset JWT_TOKEN SEED_PW
     head -c 5 "$REPORT_DIR/comprobante-aceptacion.pdf" | grep -q '%PDF-'
 fi
+
+cat > "$REPORT_DIR/summary.md" <<EOF
+# Resumen de Ejecución de Aceptación Backend
+
+- Fecha: $(date -Is)
+- SHA evaluado: $(git -C "$PROJECT_ROOT" rev-parse HEAD)
+- Rama: $(git -C "$PROJECT_ROOT" rev-parse --abbrev-ref HEAD)
+- Maven ejecutado: $RUN_MAVEN
+- Docker Compose + E2E ejecutado: $RUN_COMPOSE
+EOF
 
 echo "==> Aceptación backend completada correctamente. Evidencias en: $REPORT_DIR"
