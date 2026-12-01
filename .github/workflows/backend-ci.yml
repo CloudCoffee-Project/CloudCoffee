@@ -256,6 +256,10 @@ jobs:
         env:
           RATE_LIMIT_LOGIN_CAPACITY: '50'
         run: python3 scripts/e2e_approved_purchase.py
+      - name: Run E2E failure and compensation scenarios
+        env:
+          RATE_LIMIT_LOGIN_CAPACITY: '50'
+        run: python3 scripts/e2e_failure_compensations.py
       - name: Collect service logs on failure
         if: failure()
         run: |
