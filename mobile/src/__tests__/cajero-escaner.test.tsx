@@ -1,12 +1,13 @@
 // src/__tests__/cajero-escaner.test.tsx
 import { act, create } from 'react-test-renderer';
 import type { ReactTestRenderer } from 'react-test-renderer';
+import { Linking } from 'react-native';
 
 import EscanerQRScreen, { procesarCodigo } from '../app/(cajero)/escaner';
 import { fetchPedidosEntrantes } from '../services/ordenes';
 import { getAccessToken } from '../services/httpClient';
 import { serializarQrRetiro } from '../services/qrRetiro';
-import { useIsFocused } from 'expo-router';
+import { useFocusEffect, useIsFocused } from 'expo-router';
 import { useCameraPermissions } from 'expo-camera';
 import { limpiarRouter, routerMock, textoDe } from '../test-utils';
 import type { Orden, QrRetiro } from '../types/domain';
@@ -46,6 +47,7 @@ const mockFetchPedidos = fetchPedidosEntrantes as unknown as jest.Mock;
 const mockGetAccessToken = getAccessToken as unknown as jest.Mock;
 const mockUseIsFocused = useIsFocused as unknown as jest.Mock;
 const mockUseCameraPermissions = useCameraPermissions as unknown as jest.Mock;
+const mockUseFocusEffect = useFocusEffect as unknown as jest.Mock;
 
 const CODIGO_RETIRO = 'd'.repeat(43);
 const payloadValido: QrRetiro = {
@@ -99,6 +101,22 @@ async function escanear(tree: ReactTestRenderer, contenido: string): Promise<voi
   const camara = tree.root.findByProps({ testID: 'cajero-camara' });
   await act(async () => {
     camara.props.onBarcodeScanned({ data: contenido });
+  });
+}
+
+/**
+ * `Pressable` de RN 0.86 es un memo: el testID puede quedar en un nodo sin
+ * `onPress`. Se busca la instancia que sí es pulsable.
+ */
+async function pulsarBoton(tree: ReactTestRenderer, testID: string): Promise<void> {
+  const nodo = tree.root
+    .findAllByProps({ testID })
+    .find((candidato) => typeof candidato.props.onPress === 'function');
+  if (!nodo) {
+    throw new Error(`El nodo con testID "${testID}" no tiene onPress`);
+  }
+  await act(async () => {
+    await nodo.props.onPress();
   });
 }
 
@@ -186,6 +204,8 @@ describe('Pantalla de escaneo de QR (cajero)', () => {
     mockUseIsFocused.mockReturnValue(true);
     mockUseCameraPermissions.mockReset();
     mockUseCameraPermissions.mockReturnValue([{ granted: true }, requestPermission]);
+    mockUseFocusEffect.mockClear();
+    mockFetchPedidos.mockResolvedValue([]);
   });
 
   it('muestra la cámara y escanea solo códigos QR', async () => {
@@ -249,6 +269,141 @@ describe('Pantalla de escaneo de QR (cajero)', () => {
 
     act(() => tree.unmount());
   });
+
+  it('muestra la pantalla del permiso mientras expo-camera lo resuelve', async () => {
+    mockUseCameraPermissions.mockReturnValue([null, requestPermission]);
+
+    const tree = await renderizarEscaner();
+
+    expect(tree.root.findByProps({ testID: 'cajero-escaner-cargando' })).toBeTruthy();
+    expect(tree.root.findAllByProps({ testID: 'cajero-camara' })).toHaveLength(0);
+    // No se ofrece pedir permiso ni abrir ajustes antes de saber el estado.
+    expect(tree.root.findAllByProps({ testID: 'cajero-escaner-permiso' })).toHaveLength(0);
+
+    act(() => tree.unmount());
+  });
+
+  it('activa la cámara cuando el usuario concede el permiso', async () => {
+    mockUseCameraPermissions.mockReturnValue([
+      { granted: false, canAskAgain: true },
+      requestPermission,
+    ]);
+    const tree = await renderizarEscaner();
+
+    tree.root.findByProps({ testID: 'cajero-escaner-permiso' });
+
+    // El sistema concede el permiso y expo-camera re-renderiza la pantalla.
+    mockUseCameraPermissions.mockReturnValue([{ granted: true }, requestPermission]);
+    await act(async () => {
+      tree.update(<EscanerQRScreen />);
+    });
+
+    expect(tree.root.findByProps({ testID: 'cajero-camara' })).toBeTruthy();
+    expect(tree.root.findAllByProps({ testID: 'cajero-escaner-permiso' })).toHaveLength(0);
+
+    act(() => tree.unmount());
+  }, 20000);
+
+  it('ofrece abrir los ajustes del teléfono cuando el permiso no se puede volver a pedir', async () => {
+    mockUseCameraPermissions.mockReturnValue([
+      { granted: false, canAskAgain: false },
+      requestPermission,
+    ]);
+    const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
+
+    const tree = await renderizarEscaner();
+
+    expect(tree.root.findByProps({ testID: 'cajero-escaner-pedir-permiso' })).toBeTruthy();
+    await pulsarBoton(tree, 'cajero-escaner-abrir-ajustes');
+
+    expect(openSettings).toHaveBeenCalled();
+    // La pantalla sigue mostrando la explicación mientras vuelve de ajustes.
+    expect(tree.root.findByProps({ testID: 'cajero-escaner-permiso' })).toBeTruthy();
+
+    openSettings.mockRestore();
+    act(() => tree.unmount());
+  }, 20000);
+
+  it('permite volver desde la pantalla del permiso', async () => {
+    mockUseCameraPermissions.mockReturnValue([
+      { granted: false, canAskAgain: true },
+      requestPermission,
+    ]);
+    const tree = await renderizarEscaner();
+
+    await pulsarBoton(tree, 'cajero-escaner-volver');
+
+    expect(routerMock.back).toHaveBeenCalled();
+
+    act(() => tree.unmount());
+  });
+
+  it('enciende y apaga la linterna de la cámara', async () => {
+    const tree = await renderizarEscaner();
+
+    const linterna = tree.root.findByProps({ testID: 'cajero-escaner-linterna' });
+    expect(tree.root.findByProps({ testID: 'cajero-camara' }).props.enableTorch).toBe(false);
+
+    await act(async () => {
+      linterna.props.onPress();
+    });
+    expect(tree.root.findByProps({ testID: 'cajero-camara' }).props.enableTorch).toBe(true);
+    expect(textoDe(tree.root.findByProps({ testID: 'cajero-escaner-linterna' }))).toContain(
+      'Apagar'
+    );
+
+    await act(async () => {
+      tree.root.findByProps({ testID: 'cajero-escaner-linterna' }).props.onPress();
+    });
+    expect(tree.root.findByProps({ testID: 'cajero-camara' }).props.enableTorch).toBe(false);
+
+    act(() => tree.unmount());
+  });
+
+  it('vuelve a la pantalla anterior desde la cámara', async () => {
+    const tree = await renderizarEscaner();
+
+    await pulsarBoton(tree, 'cajero-escaner-volver');
+
+    expect(routerMock.back).toHaveBeenCalled();
+
+    act(() => tree.unmount());
+  });
+
+  it('ignora un segundo escaneo mientras navega a la confirmación', async () => {
+    mockFetchPedidos.mockResolvedValue([ordenEntregable]);
+    const tree = await renderizarEscaner();
+
+    await escanear(tree, contenidoValido);
+    // La cámara sigue montada hasta que el Stack cambia de pantalla; el
+    // segundo evento no debe disparar otra navegación.
+    await escanear(tree, contenidoValido);
+
+    expect(routerMock.replace).toHaveBeenCalledTimes(1);
+
+    act(() => tree.unmount());
+  }, 20000);
+
+  it('vuelve a la cámara cuando la pantalla recupera el foco', async () => {
+    mockFetchPedidos.mockResolvedValue([ordenYaEntregada]);
+    const tree = await renderizarEscaner();
+    await escanear(tree, contenidoValido);
+
+    tree.root.findByProps({ testID: 'cajero-escaner-error' });
+
+    // `useFocusEffect` se ejecuta al volver desde la confirmación o al cerrar
+    // el banner de error; la pantalla debe quedar lista para escanear otra vez.
+    const llamadas = mockUseFocusEffect.mock.calls;
+    const alEnfocar = llamadas[llamadas.length - 1][0] as () => void;
+    await act(async () => {
+      alEnfocar();
+    });
+
+    expect(tree.root.findByProps({ testID: 'cajero-camara' })).toBeTruthy();
+    expect(tree.root.findAllByProps({ testID: 'cajero-escaner-error' })).toHaveLength(0);
+
+    act(() => tree.unmount());
+  }, 20000);
 
   it('no mantiene la cámara activa cuando la pantalla pierde el foco', async () => {
     mockUseIsFocused.mockReturnValue(false);

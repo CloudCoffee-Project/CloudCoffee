@@ -265,4 +265,25 @@ describe('Pantalla de confirmación de entrega (INT4-9)', () => {
 
     act(() => tree.unmount());
   });
+
+  it('no actualiza el estado si la pantalla se desmonta antes del listado', async () => {
+    let resolver!: (ordenes: Orden[]) => void;
+    mockFetchPedidos.mockReturnValue(
+      new Promise<Orden[]>((resolve) => {
+        resolver = resolve;
+      })
+    );
+    mockGetAccessToken.mockReturnValue('token-real');
+    const errores = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const tree = await renderizarConfirmacion();
+
+    act(() => tree.unmount());
+    await act(async () => {
+      resolver([ordenEntregable]);
+    });
+
+    expect(errores).not.toHaveBeenCalled();
+    errores.mockRestore();
+  }, 20000);
 });

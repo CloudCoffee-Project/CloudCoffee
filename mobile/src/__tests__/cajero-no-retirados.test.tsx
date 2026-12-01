@@ -357,6 +357,35 @@ describe('Listado de órdenes no retiradas del cajero (INT4-11)', () => {
     act(() => tree.unmount());
   }, 20000);
 
+  it('permite cerrar el banner de éxito tras registrar la revisión', async () => {
+    mockResolverOrden.mockResolvedValue({ ...ordenesMock[2], estado: 'no_retirado_final' });
+    mockGetAccessToken.mockReturnValue('token-real');
+    mockFetchPedidos.mockResolvedValue(ordenesMock);
+
+    const tree = await renderizarNoRetirados();
+
+    const btnReingresar = tree.root.findByProps({
+      testID: 'cajero-nr-accion-itm-3-reingresar',
+    });
+    await act(async () => {
+      btnReingresar.props.onPress();
+    });
+    const confirmar = tree.root.findByProps({ testID: 'cajero-nr-confirmar-o-3' });
+    await act(async () => {
+      confirmar.props.onPress();
+    });
+    expect(tree.root.findByProps({ testID: 'cajero-nr-exito' })).toBeTruthy();
+
+    const cerrar = tree.root.findByProps({ testID: 'cajero-nr-cerrar-exito' });
+    await act(async () => {
+      cerrar.props.onPress();
+    });
+
+    expect(tree.root.findAllByProps({ testID: 'cajero-nr-exito' })).toHaveLength(0);
+
+    act(() => tree.unmount());
+  }, 20000);
+
   it('permite cambiar la decisión de un ítem antes de confirmar', async () => {
     mockResolverOrden.mockResolvedValue({ ...ordenesMock[2], estado: 'no_retirado_final' });
     mockGetAccessToken.mockReturnValue('token-real');
