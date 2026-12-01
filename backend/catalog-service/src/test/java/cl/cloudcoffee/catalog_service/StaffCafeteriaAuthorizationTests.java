@@ -41,7 +41,7 @@ import cl.cloudcoffee.security.testing.JwtTestSupport;
  */
 @SpringBootTest(properties = {
         "management.tracing.enabled=false",
-        "spring.datasource.url=jdbc:h2:mem:dev-catalog-seed;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:staff-cafeteria-auth;DB_CLOSE_DELAY=-1",
         "spring.datasource.username=sa",
         "spring.datasource.password="
 })

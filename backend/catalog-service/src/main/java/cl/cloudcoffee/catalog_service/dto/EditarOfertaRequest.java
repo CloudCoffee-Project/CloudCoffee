@@ -7,5 +7,5 @@ import jakarta.validation.constraints.NotNull;
 
 public record EditarOfertaRequest(
         @NotNull @Min(1) @Max(1_000_000) @Schema(example = "1900") Integer precio,
-        @NotNull @Min(1) @Schema(example = "4") Long version
+        @NotNull @Min(0) @Schema(example = "4") Long version
 ) {}
