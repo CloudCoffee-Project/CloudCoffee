@@ -153,6 +153,11 @@ La automatización de pago rechazado, pago pendiente, cancelación concurrente,
 caída de RabbitMQ, vencimiento por reloj y fallos entre Order y Catalog está en
 [docs/e2e-fallos-compensaciones.md](docs/e2e-fallos-compensaciones.md).
 
+### Consolidación de aceptación backend (INT2-84)
+
+El informe final reproducible, la matriz de trazabilidad y el registro de defectos
+se encuentran en [docs/aceptacion/informe-aceptacion-final.md](docs/aceptacion/informe-aceptacion-final.md).
+
 El proceso termina con código `0` únicamente cuando todas las comprobaciones pasan;
 usa código `1` ante un fallo de arranque, healthcheck, routing o contenido, y código
 `2` ante argumentos, variables o herramientas inválidas. Al fallar muestra
