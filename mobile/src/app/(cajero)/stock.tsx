@@ -1,7 +1,7 @@
 // src/app/(cajero)/stock.tsx
 //
 // Stock de la cafetería del cajero (INT4-100). Reemplaza el placeholder y
-// sigue la pestaña "Stock" del mockup (cloudcoffee-react → Cajero_Main):
+// sigue la pantalla "Stock" del mockup (cloudcoffee-react → Cajero_Main):
 // encabezado con el rol, buscador "🔍 Buscar producto en stock...", chips de
 // filtro y una tarjeta por producto con su precio y las unidades disponibles.
 //
@@ -29,6 +29,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BotonVolverCajero from '../../components/cajero/BotonVolverCajero';
 import { Presionable } from '../../components/Presionable';
 import { useFocusEffect } from 'expo-router';
 
@@ -181,7 +182,7 @@ export default function StockScreen() {
   }, [cafeteriaId]);
 
   // Se recarga al ganar foco: refleja el stock que cambió mientras el cajero
-  // estaba en otra pestaña; el WebSocket cubre los cambios con la pantalla
+  // estaba en otra pantalla; el WebSocket cubre los cambios con la pantalla
   // abierta.
   useFocusEffect(
     useCallback(() => {
@@ -220,7 +221,12 @@ export default function StockScreen() {
 
   if (!cafeteriaId) {
     return (
-      <SafeAreaView style={styles.centrado} edges={['top']} testID="cajero-stock-sin-cafeteria">
+      <SafeAreaView
+        style={styles.centrado}
+        edges={['top', 'bottom']}
+        testID="cajero-stock-sin-cafeteria"
+      >
+        <BotonVolverCajero testID="cajero-stock-volver" />
         <Text style={styles.emptyText}>
           Tu cuenta no tiene una cafetería asignada, así que no hay stock para mostrar.
         </Text>
@@ -230,7 +236,8 @@ export default function StockScreen() {
 
   if (cargando && inventario.length === 0) {
     return (
-      <SafeAreaView style={styles.contenedor} edges={['top']}>
+      <SafeAreaView style={styles.contenedor} edges={['top', 'bottom']}>
+        <BotonVolverCajero testID="cajero-stock-volver" />
         <CabeceraStock cafeteriaNombre={cafeteriaNombre} />
         <EsqueletoPulso testID="cajero-stock-esqueleto" style={styles.listaContenido}>
           {[0, 1, 2, 3, 4].map((indice) => (
@@ -248,7 +255,8 @@ export default function StockScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.contenedor} edges={['top']}>
+    <SafeAreaView style={styles.contenedor} edges={['top', 'bottom']}>
+      <BotonVolverCajero testID="cajero-stock-volver" />
       <CabeceraStock cafeteriaNombre={cafeteriaNombre} />
 
       <View style={styles.searchWrapper}>

@@ -1,7 +1,7 @@
 // src/app/(cajero)/index.tsx
 //
 // Pedidos entrantes del cajero (INT4-7). Diseño basado en el mockup
-// (cloudcoffee-react/Cajero_Main → pestaña "Pedidos"): header con rol,
+// (cloudcoffee-react/Cajero_Main → pantalla "Pedidos"): header con rol,
 // buscador, chips de filtro y tarjetas de orden. Los filtros básicos son
 // "Activos" (pagado + listo_para_retiro) y "No retirados"
 // (no_retirado_pendiente_revision + no_retirado_final), derivados del union
@@ -189,6 +189,46 @@ function ChipFiltro({ activo, etiqueta, onPress, testID }: PropsChipFiltro) {
   );
 }
 
+// INT4-146: Pedidos es la pantalla raíz del cajero. Sin la barra inferior,
+// estas cuatro acciones son las únicas puertas a los demás flujos; por eso se
+// muestran también mientras carga la cola.
+function AccionesCajero() {
+  const router = useRouter();
+
+  return (
+    <View style={styles.acciones} testID="cajero-acciones">
+      <Presionable
+        style={[styles.botonAccion, styles.botonAccionPrimario]}
+        onPress={() => router.push('/(cajero)/escaner')}
+        testID="cajero-ir-escaner"
+      >
+        <Text style={styles.botonAccionTexto}>📷 Escanear QR</Text>
+      </Presionable>
+      <Presionable
+        style={styles.botonAccion}
+        onPress={() => router.push('/(cajero)/stock')}
+        testID="cajero-ir-stock"
+      >
+        <Text style={styles.botonAccionTextoSecundario}>📦 Stock</Text>
+      </Presionable>
+      <Presionable
+        style={styles.botonAccion}
+        onPress={() => router.push('/(cajero)/no-retirados')}
+        testID="cajero-ir-no-retirados"
+      >
+        <Text style={styles.botonAccionTextoSecundario}>⏳ No Retirados</Text>
+      </Presionable>
+      <Presionable
+        style={styles.botonAccion}
+        onPress={() => router.push('/(cajero)/perfil')}
+        testID="cajero-ir-perfil"
+      >
+        <Text style={styles.botonAccionTextoSecundario}>👤 Perfil</Text>
+      </Presionable>
+    </View>
+  );
+}
+
 export default function PedidosEntrantesScreen() {
   const router = useRouter();
   const [pedidos, setPedidos] = useState<Orden[]>([]);
@@ -301,20 +341,23 @@ export default function PedidosEntrantesScreen() {
 
   if (cargando && pedidos.length === 0) {
     return (
-      <SafeAreaView style={styles.centrado} edges={['top']} testID="cajero-cargando">
+      <SafeAreaView style={styles.centrado} edges={['top', 'bottom']} testID="cajero-cargando">
         <ActivityIndicator size="large" color="#0052CC" />
+        <AccionesCajero />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.contenedor} edges={['top']}>
+    <SafeAreaView style={styles.contenedor} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <View style={styles.headerInfo}>
           <Text style={styles.rolePill}>POS Cajero</Text>
           <Text style={styles.headerTitulo}>{cafeteriaNombre}</Text>
         </View>
       </View>
+
+      <AccionesCajero />
 
       {/* Búsqueda manual por folio corto (INT4-10): respaldo ante fallas de
           escaneo, como el formulario "O buscar folio corto" del mockup. */}
@@ -454,6 +497,37 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#FAF7F2',
+    paddingHorizontal: 14,
+    gap: 16,
+  },
+  acciones: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
+  botonAccion: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EFE9DE',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  botonAccionPrimario: {
+    backgroundColor: '#0052CC',
+    borderColor: '#0052CC',
+  },
+  botonAccionTexto: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  botonAccionTextoSecundario: {
+    color: '#1D2433',
+    fontSize: 12,
+    fontWeight: '700',
   },
   header: {
     backgroundColor: '#FFFFFF',
