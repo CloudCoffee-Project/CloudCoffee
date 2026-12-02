@@ -98,6 +98,7 @@ jest.mock('../services/pagos', () => {
       version: 1,
     })),
     consultarPago: jest.fn(),
+    parsearRetornoPago: jest.fn(() => ({ compraId: undefined, resultado: 'desconocido' })),
   };
 });
 
@@ -344,14 +345,10 @@ describe('Checkout (INT4-35)', () => {
     expect(texto(tree, 'checkout-entrega-detalle')).toContain('Retiro programado en 2 puntos');
     expect(() => tree.root.findByProps({ testID: 'checkout-direccion' })).toThrow();
 
-    // Método de pago (INT4-128/131): pago de Order, SIN selector de resultado.
-    // El cliente no puede decidir si se aprueba, se rechaza o queda pendiente:
-    // eso lo resuelve Order con el estado real de la compra. Tampoco se le
-    // muestra que el cobro es simulado ni que antes se usaba Mercado Pago.
-    expect(texto(tree, 'checkout-metodo-pago')).toContain('Confirmación de pago');
-    expect(texto(tree, 'checkout-metodo-pago')).toContain('Confirmamos el resultado');
+    // Método de pago: Checkout Pro real. Sin selector de resultado simulado.
+    expect(texto(tree, 'checkout-metodo-pago')).toContain('Mercado Pago (Checkout Pro)');
+    expect(texto(tree, 'checkout-metodo-pago')).toContain('estado real con el backend');
     expect(texto(tree, 'checkout-metodo-pago')).not.toContain('simulado');
-    expect(texto(tree, 'checkout-metodo-pago')).not.toContain('Mercado Pago');
     expect(texto(tree, 'checkout-nota')).not.toContain('simula');
     expect(() => tree.root.findByProps({ testID: 'checkout-escenario-aprobar' })).toThrow();
     expect(() => tree.root.findByProps({ testID: 'checkout-escenario-rechazar' })).toThrow();
@@ -547,7 +544,7 @@ describe('Checkout (INT4-35)', () => {
     await agregar(tree, linea(), 1);
     mockCrearCompra.mockResolvedValue({
       compraId: 'cmp-rev',
-      estado: 'revisión requerida',
+      estado: 'revision_requerida',
       // Aunque viniera un initPoint, una compra en revisión no abre Mercado
       // Pago: todavía no se puede cobrar.
       initPoint: 'https://checkout.mp.test/revision',
@@ -809,7 +806,7 @@ describe('Checkout (INT4-35)', () => {
     desmontar(tree);
   });
 
-  it('INT4-130/131: al confirmar se persiste la clave con el escenario configurado', async () => {
+  it('INT4-130/131: al confirmar se persiste la intención con idempotencyKey y compraId', async () => {
     const tree = montar();
 
     await agregar(tree, linea(), 1);
@@ -818,9 +815,9 @@ describe('Checkout (INT4-35)', () => {
 
     const llamada = mockSetItem.mock.calls[mockSetItem.mock.calls.length - 1];
     const guardado = JSON.parse(llamada[1]);
-    expect(guardado.escenario).toBe('mobile');
     expect(guardado.idempotencyKey).toMatch(UUID_V4);
     expect(guardado.compraId).toBe('cmp-1');
+    expect(guardado.escenario).toBeUndefined();
 
     desmontar(tree);
   });
@@ -846,9 +843,9 @@ describe('Checkout (INT4-35)', () => {
     const guardado = JSON.parse(escrito[1]);
     expect(guardado).toMatchObject({
       compraId: 'cmp-1',
-      canalRetorno: 'mobile',
       idempotencyKey: expect.stringMatching(UUID_V4),
     });
+    expect(guardado.canalRetorno).toBeUndefined();
     desmontar(tree);
 
     // Reapertura: AsyncStorage devuelve EXACTAMENTE la intención del timeout.
@@ -865,10 +862,9 @@ describe('Checkout (INT4-35)', () => {
     await llenarFormulario(reabierto);
     await pulsar(reabierto, 'checkout-confirmar');
 
-    // No se crea otra compra y se reutilizan clave y escenario configurado:
-    // cambiar cualquiera de los dos daría 409 PAGO_YA_INICIADO.
+    // No se crea otra compra y se reutiliza la misma clave de idempotencia.
     expect(mockCrearCompra).toHaveBeenCalledTimes(1);
-    expect(mockIniciarPago).toHaveBeenLastCalledWith('cmp-1', 'mobile', guardado.idempotencyKey);
+    expect(mockIniciarPago).toHaveBeenLastCalledWith('cmp-1', guardado.idempotencyKey);
     expect(routerMock.replace).toHaveBeenCalledWith({
       pathname: '/resultado-pago',
       params: { compraId: 'cmp-1', pagoId: 'pago-1' },
@@ -878,11 +874,26 @@ describe('Checkout (INT4-35)', () => {
     desmontar(reabierto);
   });
 
-  it('INT4-131: 409 PAGO_YA_INICIADO muestra el detail del Problem Details sin confirmar pago', async () => {
+  it('INT4-131: 409 PAGO_YA_INICIADO consulta el pago existente y navega con su estado real', async () => {
     const tree = montar();
 
     await agregar(tree, linea(), 1);
     await llenarFormulario(tree);
+    // Pre-check sin pago previo; luego 409 al iniciar y recuperación consultando pago existente.
+    mockConsultarPago
+      .mockRejectedValueOnce(new ApiError('PAGO_NO_ENCONTRADO', 404))
+      .mockResolvedValueOnce({
+        pagoId: 'pago-ya-iniciado',
+        compraId: 'cmp-1',
+        estado: 'aprobado',
+        montoTotal: 6000,
+        moneda: 'CLP',
+        simulado: false,
+        proveedor: 'mercadopago_sandbox',
+        creadoAt: '2026-01-01T00:00:00Z',
+        actualizadoAt: '2026-01-01T00:00:00Z',
+        version: 1,
+      });
     mockIniciarPago.mockRejectedValue({
       response: {
         status: 409,
@@ -899,12 +910,12 @@ describe('Checkout (INT4-35)', () => {
 
     await pulsar(tree, 'checkout-confirmar');
 
-    // toApiError (real en esta suite) usa el detail del problem+json, no un
-    // mensaje inventado; la pantalla sigue siendo la de fallo.
-    expect(texto(tree, 'checkout-fallo-mensaje')).toBe('La compra ya tiene un pago iniciado.');
-    expect(routerMock.replace).not.toHaveBeenCalled();
+    expect(mockConsultarPago).toHaveBeenCalledWith('cmp-1');
+    expect(routerMock.replace).toHaveBeenCalledWith({
+      pathname: '/resultado-pago',
+      params: { compraId: 'cmp-1', pagoId: 'pago-ya-iniciado' },
+    });
     expect(mockAbrirCheckout).not.toHaveBeenCalled();
-    expect(leerCarrito(tree).items).toHaveLength(1);
 
     desmontar(tree);
   });
