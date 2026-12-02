@@ -2,7 +2,8 @@
 //
 // Banner in-app que despliega la última notificación push recibida cuando la
 // app está en primer plano (INT4-43). Aparece unos segundos sobre el contenido
-// y se oculta solo; al tocarlo navega a la ruta interna asociada (data.url).
+// y se oculta solo; al tocarlo navega a la ruta interna asociada (resuelta
+// desde productoId/ordenId o data.url; INT4-141).
 //
 // La visibilidad la maneja el hook desde _layout (ultimaNotificacion): este
 // componente solo recibe la notificación nueva y administra su propio timer.

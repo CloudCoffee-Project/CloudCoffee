@@ -43,6 +43,15 @@ const PASOS_SEGUIMIENTO = [
 // Order solo habilita el QR cuando la orden alcanzó este estado.
 const ESTADO_CON_QR: EstadoOrden = 'listo_para_retiro';
 
+// Estados en los que todavía tiene sentido avisar que el QR se habilita más
+// adelante. En los terminales (entregado o no retirado) el aviso sobra: la
+// instrucción de la tarjeta ya explica que el pedido se cerró.
+const ESTADOS_ESPERANDO_QR: readonly EstadoOrden[] = [
+  'revision_requerida',
+  'pendiente_pago',
+  'pagado',
+];
+
 // Devuelve el índice (0-based) del hito actual del timeline según el estado
 // real de la orden. `pasos.length` significa "todos completados" (entregado)
 // y -1 el estado terminal cancelado.
@@ -73,6 +82,36 @@ function elegirOrden(ordenes: Orden[]): Orden | undefined {
     ordenes.find((orden) => orden.estado !== 'cancelado') ??
     (ordenes.length > 0 ? ordenes[ordenes.length - 1] : undefined)
   );
+}
+
+// Una frase corta que dice qué hacer (o qué está pasando) según el estado real.
+// No reemplaza el timeline: lo aterriza en una instrucción concreta, incluida la
+// cafetería de retiro cuando el contrato la trae.
+function instruccionDelEstado(estado: EstadoOrden | null, cafeteria: string | null): string {
+  const lugar = cafeteria ? ` en ${cafeteria}` : '';
+
+  switch (estado) {
+    case 'revision_requerida':
+      return 'Estamos revisando la disponibilidad de tu pedido. Te avisaremos cuando continúe.';
+    case 'pendiente_pago':
+      return 'Tu pago está en proceso. Apenas se confirme, la cafetería recibirá el pedido.';
+    case 'pagado':
+      return cafeteria
+        ? `${cafeteria} está preparando tu pedido. Te avisaremos cuando esté listo.`
+        : 'La cafetería está preparando tu pedido. Te avisaremos cuando esté listo.';
+    case 'listo_para_retiro':
+      return `Tu pedido te espera${lugar}. Abre tu código de retiro y muéstralo en la barra.`;
+    case 'no_retirado_pendiente_revision':
+      return 'No alcanzaste a retirar el pedido. La cafetería revisará el caso y te contactará.';
+    case 'no_retirado_final':
+      return 'El pedido no fue retirado y quedó cerrado. Revisa Mis compras para ver el detalle.';
+    case 'entregado':
+      return 'Pedido entregado. ¡Que disfrutes tu café!';
+    case 'cancelado':
+      return 'Revisa el detalle en Mis compras. Si tienes dudas, contacta a la cafetería.';
+    default:
+      return 'El estado se actualiza en tiempo real mientras la cafetería prepara tu pedido.';
+  }
 }
 
 export default function SeguimientosScreen() {
@@ -148,6 +187,8 @@ export default function SeguimientosScreen() {
   const pill = estado === null ? { fondo: '#F3F4F6', texto: '#6B7280' } : visualEstadoOrden(estado);
   const etiqueta = estado === null ? 'Esperando estado…' : etiquetaEstadoOrden(estado);
   const ordenId = orden?.ordenId ?? ordenParam;
+  const cafeteriaNombre = orden?.cafeteriaNombre ?? null;
+  const instruccion = instruccionDelEstado(estado, cafeteriaNombre);
 
   const abrirQrRetiro = (): void => {
     if (!ordenId) return;
@@ -196,10 +237,27 @@ export default function SeguimientosScreen() {
 
             <View style={styles.ticketCard}>
               <Text style={styles.orderLabel}>N° DE PEDIDO</Text>
-              <Text style={styles.orderId} testID="seguimiento-orden">
+              <Text style={styles.orderId} numberOfLines={1} testID="seguimiento-orden">
                 #{orden?.codigoOrden || ordenId}
               </Text>
+
+              {cafeteriaNombre ? (
+                <>
+                  <View style={styles.divider} />
+                  <View style={styles.retiro} testID="seguimiento-cafeteria">
+                    <Text style={styles.retiroIcono}>📍</Text>
+                    <View style={styles.retiroInfo}>
+                      <Text style={styles.retiroLabel}>RETIRAS EN</Text>
+                      <Text style={styles.retiroNombre} numberOfLines={1}>
+                        {cafeteriaNombre}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              ) : null}
+
               <View style={styles.divider} />
+              <Text style={styles.statusLabel}>ESTADO DE TU PEDIDO</Text>
               <View style={[styles.statusPill, { backgroundColor: pill.fondo }]}>
                 <Text
                   style={[styles.statusPillText, { color: pill.texto }]}
@@ -208,6 +266,11 @@ export default function SeguimientosScreen() {
                   {etiqueta}
                 </Text>
               </View>
+            </View>
+
+            <View style={styles.instruccionCard} testID="seguimiento-instruccion">
+              <Text style={styles.instruccionIcono}>💡</Text>
+              <Text style={styles.instruccionTexto}>{instruccion}</Text>
             </View>
 
             {estado === 'cancelado' && (
@@ -266,13 +329,13 @@ export default function SeguimientosScreen() {
               >
                 <Text style={styles.primaryButtonText}>Ver código de retiro</Text>
               </Presionable>
-            ) : (
+            ) : estado === null || ESTADOS_ESPERANDO_QR.includes(estado) ? (
               <View style={styles.qrPendiente} testID="seguimiento-sin-qr">
                 <Text style={styles.qrPendienteTexto}>
                   El código de retiro se habilita cuando tu orden esté lista para retiro.
                 </Text>
               </View>
-            )}
+            ) : null}
           </>
         )}
       </ScrollView>
@@ -360,16 +423,48 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   orderId: {
-    color: '#0052CC',
-    fontSize: 28,
-    fontWeight: '900',
-    letterSpacing: -0.5,
+    color: '#1D2433',
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   divider: {
     width: '100%',
     height: 1,
     backgroundColor: '#EFE9DE',
     marginVertical: 14,
+  },
+  retiro: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  retiroIcono: {
+    fontSize: 18,
+  },
+  retiroInfo: {
+    flexShrink: 1,
+  },
+  retiroLabel: {
+    color: '#6B7280',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    marginBottom: 2,
+  },
+  retiroNombre: {
+    color: '#1D2433',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  statusLabel: {
+    color: '#6B7280',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    marginBottom: 6,
   },
   statusPill: {
     paddingHorizontal: 12,
@@ -379,6 +474,29 @@ const styles = StyleSheet.create({
   statusPillText: {
     fontSize: 12,
     fontWeight: '800',
+  },
+  instruccionCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginTop: 12,
+  },
+  instruccionIcono: {
+    fontSize: 15,
+    lineHeight: 19,
+  },
+  instruccionTexto: {
+    flex: 1,
+    color: '#1E3A8A',
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: '600',
   },
   cancelBanner: {
     backgroundColor: '#FEF2F2',

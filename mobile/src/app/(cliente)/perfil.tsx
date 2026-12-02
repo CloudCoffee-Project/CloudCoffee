@@ -150,7 +150,7 @@ export default function PerfilScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* INT4-145: el perfil ya no es un tab, se abre desde el catálogo y
             necesita su propio volver. Los accesos a las otras secciones viven

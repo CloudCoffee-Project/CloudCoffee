@@ -1,7 +1,8 @@
 // src/services/pagos.test.ts
 import * as Linking from 'expo-linking';
 
-import { parsearRetornoPago } from './pagos';
+import { ApiError } from './httpClient';
+import { mensajeErrorPago, parsearRetornoPago } from './pagos';
 
 // INT4-130: pagos.ts importa la intención persistida; en Jest AsyncStorage se
 // reemplaza por el mock del proyecto (no hay módulo nativo).
@@ -154,5 +155,55 @@ describe('servicio de pagos - parsearRetornoPago', () => {
 
     expect(resultado.estado).toBe('exitoso');
     expect(resultado.paymentId).toBe('col_777');
+  });
+
+  it('lee retorno HTTPS de Checkout Pro con resultado y compraId', () => {
+    mockedLinking.parse.mockReturnValue({
+      queryParams: { resultado: 'exito', compraId: 'cmp-123' },
+    } as any);
+
+    const resultado = parsearRetornoPago(
+      'https://cloudcoffee.inf.uct.cl/pago/retorno?compraId=cmp-123&resultado=exito'
+    );
+
+    expect(resultado.estado).toBe('exitoso');
+    expect(resultado.compraId).toBe('cmp-123');
+  });
+});
+
+describe('mensajeErrorPago', () => {
+  it('traduce el 400 "Failed to read request" a un mensaje entendible', () => {
+    const error = new ApiError('Failed to read request', 400, {
+      type: 'about:blank',
+      title: 'Bad Request',
+      status: 400,
+      detail: 'Failed to read request',
+    });
+
+    expect(mensajeErrorPago(error)).toMatch(/modo de pago/i);
+    expect(mensajeErrorPago(error)).not.toContain('Failed to read request');
+  });
+
+  it('prioriza el código de negocio del backend sobre el detail', () => {
+    const error = new ApiError('conflicto', 409, {
+      type: 'about:blank',
+      title: 'Conflict',
+      status: 409,
+      detail: 'El pago ya fue iniciado.',
+      code: 'PAGO_YA_INICIADO',
+    });
+
+    expect(mensajeErrorPago(error)).toContain('ya tiene un pago iniciado');
+  });
+
+  it('conserva el detail cuando no es el error crudo de Spring', () => {
+    const error = new ApiError('x', 422, {
+      type: 'about:blank',
+      title: 'Unprocessable Entity',
+      status: 422,
+      detail: 'La compra ya no está disponible.',
+    });
+
+    expect(mensajeErrorPago(error)).toBe('La compra ya no está disponible.');
   });
 });

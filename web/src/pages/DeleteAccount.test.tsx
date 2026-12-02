@@ -129,3 +129,18 @@ it('una sesión revocada lleva al login sin anunciar que se eliminó la cuenta',
   expect(localStorage.getItem('refreshToken')).toBeNull();
   expect(screen.queryByText(/Tu cuenta fue eliminada/)).toBeNull();
 });
+
+it('marca aria-invalid en la contraseña cuando falla la baja y limpia el error al corregir', async () => {
+  profilePage();
+  await openConfirmation();
+  fetcher.mockResolvedValueOnce(problem(401, 'CONTRASENA_INCORRECTA', 'La contraseña actual no coincide.'));
+  submit();
+
+  const passwordInput = screen.getByLabelText('Contraseña actual') as HTMLInputElement;
+  expect((await screen.findByRole('alert')).textContent).toBe('La contraseña actual no coincide.');
+  expect(passwordInput.getAttribute('aria-invalid')).toBe('true');
+
+  fireEvent.change(passwordInput, { target: { value: 'NuevaClave!' } });
+  expect(passwordInput.getAttribute('aria-invalid')).toBe('false');
+  expect(screen.queryByRole('alert')).toBeNull();
+});

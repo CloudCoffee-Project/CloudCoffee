@@ -16,7 +16,7 @@ describe('pantalla pago/retorno', () => {
     mockUseLocalSearchParams.mockReturnValue({} as Record<string, string>);
   });
 
-  it('redirige con estado exitoso cuando status=approved', async () => {
+  it('reenvía solo compraId y pagoId a resultado-pago (estado real lo consulta backend)', async () => {
     mockUseLocalSearchParams.mockReturnValue({
       status: 'approved',
       external_reference: 'compra-ret-1',
@@ -30,82 +30,52 @@ describe('pantalla pago/retorno', () => {
     expect(routerMock.replace).toHaveBeenCalledTimes(1);
     const llamada = routerMock.replace.mock.calls[0][0];
     expect(llamada.pathname).toBe('/resultado-pago');
-    expect(llamada.params.estado).toBe('exitoso');
     expect(llamada.params.compraId).toBe('compra-ret-1');
-    expect(llamada.params.paymentId).toBe('pay-ret-1');
+    expect(llamada.params.pagoId).toBe('pay-ret-1');
+    expect(llamada.params.estado).toBeUndefined();
   });
 
-  it('redirige con estado pendiente cuando status=pending', async () => {
+  it('acepta compraId/resultado del retorno backend y no reenvía el resultado visual', async () => {
     mockUseLocalSearchParams.mockReturnValue({
-      status: 'pending',
-      external_reference: 'compra-ret-2',
-      payment_id: 'pay-ret-2',
+      compraId: 'compra-ret-2',
+      resultado: 'exito',
     } as Record<string, string>);
 
     await act(async () => {
       create(<RetornoPagoScreen />);
     });
 
-    expect(routerMock.replace).toHaveBeenCalledTimes(1);
     const llamada = routerMock.replace.mock.calls[0][0];
     expect(llamada.pathname).toBe('/resultado-pago');
-    expect(llamada.params.estado).toBe('pendiente');
     expect(llamada.params.compraId).toBe('compra-ret-2');
-    expect(llamada.params.paymentId).toBe('pay-ret-2');
+    expect(llamada.params.estado).toBeUndefined();
   });
 
-  it('redirige con estado rechazado cuando status=rejected', async () => {
+  it('usa collection_id como fallback de pagoId', async () => {
     mockUseLocalSearchParams.mockReturnValue({
-      status: 'rejected',
       external_reference: 'compra-ret-3',
-      payment_id: 'pay-ret-3',
+      collection_id: 'col-3',
     } as Record<string, string>);
 
     await act(async () => {
       create(<RetornoPagoScreen />);
     });
 
-    expect(routerMock.replace).toHaveBeenCalledTimes(1);
     const llamada = routerMock.replace.mock.calls[0][0];
-    expect(llamada.pathname).toBe('/resultado-pago');
-    expect(llamada.params.estado).toBe('rechazado');
     expect(llamada.params.compraId).toBe('compra-ret-3');
-    expect(llamada.params.paymentId).toBe('pay-ret-3');
+    expect(llamada.params.pagoId).toBe('col-3');
   });
 
-  it('usa collection_status y normaliza in_process a pendiente', async () => {
-    mockUseLocalSearchParams.mockReturnValue({
-      collection_status: 'in_process',
-      external_reference: 'compra-ret-4',
-      payment_id: 'pay-ret-4',
-    } as Record<string, string>);
+  it('redirige a resultado-pago aunque falten params', async () => {
+    mockUseLocalSearchParams.mockReturnValue({} as Record<string, string>);
 
     await act(async () => {
       create(<RetornoPagoScreen />);
     });
 
-    expect(routerMock.replace).toHaveBeenCalledTimes(1);
-    const llamada = routerMock.replace.mock.calls[0][0];
-    expect(llamada.pathname).toBe('/resultado-pago');
-    expect(llamada.params.estado).toBe('pendiente');
-    expect(llamada.params.compraId).toBe('compra-ret-4');
-    expect(llamada.params.paymentId).toBe('pay-ret-4');
-  });
-
-  it('redirige con estado desconocido cuando el status no es reconocido', async () => {
-    mockUseLocalSearchParams.mockReturnValue({
-      status: 'unknown',
-      external_reference: 'compra-ret-5',
-      payment_id: 'pay-ret-5',
-    } as Record<string, string>);
-
-    await act(async () => {
-      create(<RetornoPagoScreen />);
+    expect(routerMock.replace).toHaveBeenCalledWith({
+      pathname: '/resultado-pago',
+      params: {},
     });
-
-    expect(routerMock.replace).toHaveBeenCalledTimes(1);
-    const llamada = routerMock.replace.mock.calls[0][0];
-    expect(llamada.pathname).toBe('/resultado-pago');
-    expect(llamada.params.estado).toBe('desconocido');
   });
 });

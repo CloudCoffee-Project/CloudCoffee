@@ -290,6 +290,27 @@ export function suscribirRoladoDeToken(alNuevoToken: (token: string) => void): (
   return () => suscripcion.remove();
 }
 
+// Resuelve la pantalla interna que debe abrirse al tocar una notificación
+// (INT4-141). Prioriza los ids del payload sobre data.url para no depender de
+// que el emisor mande una URL correcta:
+//   - productoId → detalle del producto (p. ej. aviso de reposición).
+//   - ordenId    → seguimiento en vivo de esa orden.
+// Si no hay ids, se usa data.url como respaldo (compra/pago sin orden puntual).
+// Los ids se codifican para que un valor manipulado no pueda cambiar de ruta.
+export function rutaDeNotificacion(data: Record<string, unknown> | undefined): string | null {
+  const productoId = idDePayload(data?.productoId);
+  if (productoId) {
+    return `/(cliente)/producto/${encodeURIComponent(productoId)}`;
+  }
+
+  const ordenId = idDePayload(data?.ordenId);
+  if (ordenId) {
+    return `/(cliente)/seguimientos?ordenId=${encodeURIComponent(ordenId)}`;
+  }
+
+  return urlDeNotificacion(data);
+}
+
 // Extrae la URL interna navegable desde data.url de una notificación push.
 // Devuelve null cuando el valor no es una ruta interna segura (evita abrir
 // enlaces externos o flujos de auth desde la bandeja de notificaciones).
@@ -305,6 +326,15 @@ export function urlDeNotificacion(data: Record<string, unknown> | undefined): st
     return null;
   }
   return url;
+}
+
+// Devuelve el id de texto no vacío del payload, o null si falta o no es texto.
+function idDePayload(valor: unknown): string | null {
+  if (typeof valor !== 'string') {
+    return null;
+  }
+  const id = valor.trim();
+  return id.length > 0 ? id : null;
 }
 
 interface PermisoNotificacionesComparable {

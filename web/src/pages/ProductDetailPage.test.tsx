@@ -157,6 +157,27 @@ describe('detalle de producto en web (INT2-102)', () => {
     expect(JSON.parse(localStorage.getItem(CART_STORAGE_KEY) ?? '[]')[0].quantity).toBe(5);
   });
 
+  it('permite vaciar el campo cantidad, restaura en blur y avisa al superar el stock', async () => {
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Cafetería Central' });
+
+    const qtyInput = screen.getByLabelText('Cantidad para Cafetería Central') as HTMLInputElement;
+
+    fireEvent.change(qtyInput, { target: { value: '' } });
+    expect(qtyInput.value).toBe('');
+
+    fireEvent.blur(qtyInput);
+    expect(qtyInput.value).toBe('1');
+
+    fireEvent.change(qtyInput, { target: { value: '20' } });
+    expect(qtyInput.value).toBe('5');
+    expect(screen.getByText('Máximo disponible en Cafetería Central: 5.')).toBeTruthy();
+
+    fireEvent.change(qtyInput, { target: { value: '2' } });
+    expect(qtyInput.value).toBe('2');
+    expect(screen.queryByText('Máximo disponible en Cafetería Central: 5.')).toBeNull();
+  });
+
   it('muestra el 404 de un producto inexistente o inactivo sin consultar sus ofertas', async () => {
     vi.mocked(request).mockImplementation((path: string) => {
       if (path === `/v1/catalog/productos/${productId}`) {

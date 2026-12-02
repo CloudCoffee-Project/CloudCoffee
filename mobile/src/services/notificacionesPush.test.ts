@@ -10,6 +10,7 @@ import {
   eliminarTokenEnBackend,
   registrarPush,
   registrarTokenEnBackend,
+  rutaDeNotificacion,
   suscribirRoladoDeToken,
   urlDeNotificacion,
 } from './notificacionesPush';
@@ -86,6 +87,58 @@ describe('urlDeNotificacion', () => {
 
   it('nunca navega a flujos de autenticación desde una notificación', () => {
     expect(urlDeNotificacion({ url: '/(auth)/login' })).toBeNull();
+  });
+});
+
+describe('rutaDeNotificacion (INT4-141)', () => {
+  it('abre el detalle del producto cuando el payload trae productoId', () => {
+    expect(rutaDeNotificacion({ productoId: 'producto-1' })).toBe('/(cliente)/producto/producto-1');
+  });
+
+  it('abre el seguimiento en vivo cuando el payload trae ordenId', () => {
+    expect(rutaDeNotificacion({ ordenId: 'orden-1' })).toBe(
+      '/(cliente)/seguimientos?ordenId=orden-1'
+    );
+  });
+
+  it('prioriza productoId y ordenId sobre data.url', () => {
+    expect(
+      rutaDeNotificacion({
+        productoId: 'producto-1',
+        ordenId: 'orden-1',
+        url: '/(cliente)/mis-compras',
+      })
+    ).toBe('/(cliente)/producto/producto-1');
+
+    expect(rutaDeNotificacion({ ordenId: 'orden-1', url: '/(cliente)/orden/orden-1' })).toBe(
+      '/(cliente)/seguimientos?ordenId=orden-1'
+    );
+  });
+
+  it('usa data.url como respaldo cuando no hay ids de producto ni orden', () => {
+    expect(rutaDeNotificacion({ compraId: 'compra-1', url: '/(cliente)/mis-compras' })).toBe(
+      '/(cliente)/mis-compras'
+    );
+  });
+
+  it('ignora ids vacíos o que no son texto y cae en data.url', () => {
+    expect(
+      rutaDeNotificacion({ productoId: '  ', ordenId: 42, url: '/(cliente)/mis-compras' })
+    ).toBe('/(cliente)/mis-compras');
+  });
+
+  it('codifica los ids para que no puedan cambiar de ruta', () => {
+    expect(rutaDeNotificacion({ productoId: 'a/b?c' })).toBe('/(cliente)/producto/a%2Fb%3Fc');
+    expect(rutaDeNotificacion({ ordenId: 'a&b=c' })).toBe(
+      '/(cliente)/seguimientos?ordenId=a%26b%3Dc'
+    );
+  });
+
+  it('devuelve null sin ids ni una url interna segura', () => {
+    expect(rutaDeNotificacion(undefined)).toBeNull();
+    expect(rutaDeNotificacion({})).toBeNull();
+    expect(rutaDeNotificacion({ url: 'https://sitio-externo.cl' })).toBeNull();
+    expect(rutaDeNotificacion({ url: '/(auth)/login' })).toBeNull();
   });
 });
 

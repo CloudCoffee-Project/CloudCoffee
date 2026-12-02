@@ -3,6 +3,7 @@ import { httpClient } from './httpClient';
 import { CAMPUS_ENDPOINT } from './catalog';
 import {
   INVENTARIO_ENDPOINT,
+  INVENTARIO_TAMANO_PAGINA,
   inventarioEndpoint,
   listarInventarioCafeteria,
   mapearInventarioItem,
@@ -83,14 +84,35 @@ describe('listarInventarioCafeteria', () => {
     jest.restoreAllMocks();
   });
 
-  it('llama a la ruta de personal y devuelve todas las ofertas, agotadas incluidas', async () => {
-    const getSpy = jest.spyOn(httpClient, 'get').mockResolvedValue({ data: inventarioDto });
+  it('llama a la ruta de personal y devuelve todas las ofertas de la página, agotadas incluidas', async () => {
+    const getSpy = jest.spyOn(httpClient, 'get').mockResolvedValue({
+      data: { content: inventarioDto, last: true },
+    });
 
     const resultado = await listarInventarioCafeteria(cafeteriaId);
 
-    expect(getSpy).toHaveBeenCalledWith(inventarioEndpoint(cafeteriaId));
+    expect(getSpy).toHaveBeenCalledWith(inventarioEndpoint(cafeteriaId), {
+      params: { page: 0, size: INVENTARIO_TAMANO_PAGINA },
+    });
     expect(resultado).toHaveLength(3);
     expect(resultado.map((item) => item.ofertaId)).toEqual(['of-1', 'of-2', 'of-3']);
+  });
+
+  it('recorre las páginas siguientes cuando el inventario no cabe en una', async () => {
+    const getSpy = jest
+      .spyOn(httpClient, 'get')
+      .mockResolvedValueOnce({ data: { content: [inventarioDto[0]], last: false } })
+      .mockResolvedValueOnce({ data: { content: [inventarioDto[1]], last: true } });
+
+    const resultado = await listarInventarioCafeteria(cafeteriaId);
+
+    expect(getSpy).toHaveBeenNthCalledWith(1, inventarioEndpoint(cafeteriaId), {
+      params: { page: 0, size: INVENTARIO_TAMANO_PAGINA },
+    });
+    expect(getSpy).toHaveBeenNthCalledWith(2, inventarioEndpoint(cafeteriaId), {
+      params: { page: 1, size: INVENTARIO_TAMANO_PAGINA },
+    });
+    expect(resultado.map((item) => item.ofertaId)).toEqual(['of-1', 'of-2']);
   });
 
   it('propaga el error del gateway', async () => {

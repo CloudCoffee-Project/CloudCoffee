@@ -19,6 +19,7 @@ import {
   validateCafeteriaName,
 } from '../../services/cafeteriaAdmin';
 import { ApiRequestError } from '../../services/httpClient';
+import { collectUnmappedErrorMessages, extractFieldErrors } from '../../utils/formValidation';
 import { ErrorState } from '../common/ErrorState';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 
@@ -36,6 +37,9 @@ const OPERATIONAL_STATUS_OPTIONS = Object.entries(OPERATIONAL_STATUS_LABELS) as 
   [CafeteriaOperationalStatus, string]
 >;
 
+type CreateCafeteriaFieldErrors = Partial<Record<'campusId' | 'nombre', string>>;
+type EditCafeteriaFieldErrors = Partial<Record<'nombre', string>>;
+
 export function SuperAdminCafeteriasSection() {
   const [campusFilter, setCampusFilter] = useState<string>('');
   const [activoFilter, setActivoFilter] = useState<'all' | 'true' | 'false'>('all');
@@ -46,6 +50,7 @@ export function SuperAdminCafeteriasSection() {
   // Estado formulario creación
   const [createCampusId, setCreateCampusId] = useState<string>('');
   const [createNombre, setCreateNombre] = useState<string>('');
+  const [createFieldErrors, setCreateFieldErrors] = useState<CreateCafeteriaFieldErrors>({});
   const [createIdempotencyKey, setCreateIdempotencyKey] = useState<string>(() =>
     createAdminIdempotencyKey(),
   );
@@ -53,6 +58,7 @@ export function SuperAdminCafeteriasSection() {
   // Estado edición en línea
   const [editingCafeteria, setEditingCafeteria] = useState<CafeteriaAdminItem | null>(null);
   const [editNombre, setEditNombre] = useState<string>('');
+  const [editFieldErrors, setEditFieldErrors] = useState<EditCafeteriaFieldErrors>({});
 
   // Estado confirmación de baja lógica
   const [confirmingDeactivation, setConfirmingDeactivation] = useState<CafeteriaAdminItem | null>(
@@ -124,14 +130,18 @@ export function SuperAdminCafeteriasSection() {
     setFormError('');
     setFeedbackMessage('');
 
+    const errors: CreateCafeteriaFieldErrors = {};
     if (!createCampusId.trim()) {
-      setFormError('Debes seleccionar un campus activo para la cafetería.');
-      return;
+      errors.campusId = 'Debes seleccionar un campus activo para la cafetería.';
     }
 
     const nameError = validateCafeteriaName(createNombre);
     if (nameError) {
-      setFormError(nameError);
+      errors.nombre = nameError;
+    }
+
+    setCreateFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
       return;
     }
 
@@ -142,6 +152,7 @@ export function SuperAdminCafeteriasSection() {
         createIdempotencyKey,
       );
       setCreateNombre('');
+      setCreateFieldErrors({});
       setCreateIdempotencyKey(createAdminIdempotencyKey());
       setFeedbackMessage(
         `Cafetería "${created.nombre}" creada correctamente (estado inicial: ${formatOperationalStatus(created.estadoOperativo)}).`,
@@ -154,7 +165,17 @@ export function SuperAdminCafeteriasSection() {
       ) {
         setCreateIdempotencyKey(createAdminIdempotencyKey());
       }
-      setFormError(formatCafeteriaAdminError(error));
+      const mapped = extractFieldErrors(error, { campusId: 'campusId', nombre: 'nombre' });
+      if (error instanceof ApiRequestError && error.code === 'NOMBRE_DUPLICADO' && !mapped.nombre) {
+        mapped.nombre = formatCafeteriaAdminError(error);
+      }
+      setCreateFieldErrors(mapped);
+      const unmapped = collectUnmappedErrorMessages(error, ['campusId', 'nombre']);
+      if (Object.keys(mapped).length === 0) {
+        setFormError(formatCafeteriaAdminError(error));
+      } else if (unmapped.length > 0) {
+        setFormError(unmapped.join(' '));
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -163,6 +184,7 @@ export function SuperAdminCafeteriasSection() {
   function startEdit(cafeteria: CafeteriaAdminItem) {
     setEditingCafeteria(cafeteria);
     setEditNombre(cafeteria.nombre);
+    setEditFieldErrors({});
     setConfirmingDeactivation(null);
     setFormError('');
     setFeedbackMessage('');
@@ -177,9 +199,10 @@ export function SuperAdminCafeteriasSection() {
 
     const nameError = validateCafeteriaName(editNombre);
     if (nameError) {
-      setFormError(nameError);
+      setEditFieldErrors({ nombre: nameError });
       return;
     }
+    setEditFieldErrors({});
 
     setIsSubmitting(true);
     try {
@@ -189,10 +212,21 @@ export function SuperAdminCafeteriasSection() {
       });
       setEditingCafeteria(null);
       setEditNombre('');
+      setEditFieldErrors({});
       setFeedbackMessage(`Cafetería "${updated.nombre}" actualizada a la versión ${updated.version}.`);
       refreshFromServer();
     } catch (error: unknown) {
-      setFormError(formatCafeteriaAdminError(error));
+      const mapped = extractFieldErrors(error, { nombre: 'nombre' });
+      if (error instanceof ApiRequestError && error.code === 'NOMBRE_DUPLICADO' && !mapped.nombre) {
+        mapped.nombre = formatCafeteriaAdminError(error);
+      }
+      setEditFieldErrors(mapped);
+      const unmapped = collectUnmappedErrorMessages(error, ['nombre']);
+      if (Object.keys(mapped).length === 0) {
+        setFormError(formatCafeteriaAdminError(error));
+      } else if (unmapped.length > 0) {
+        setFormError(unmapped.join(' '));
+      }
       if (error instanceof ApiRequestError && error.code === 'VERSION_CONFLICTO') {
         setEditingCafeteria(null);
         refreshFromServer();
@@ -285,32 +319,58 @@ export function SuperAdminCafeteriasSection() {
           que su administrador de cafetería habilite la apertura.
         </p>
         <form className="admin-form-grid" onSubmit={(e) => void handleCreateSubmit(e)} noValidate>
-          <label>
-            Campus de la cafetería
-            <select
-              value={createCampusId}
-              disabled={isSubmitting || activeCampuses.length === 0}
-              onChange={(event) => setCreateCampusId(event.target.value)}
-            >
-              <option value="">Selecciona un campus</option>
-              {activeCampuses.map((campus) => (
-                <option key={campus.campusId} value={campus.campusId}>
-                  {campus.nombre}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Nombre de la cafetería
-            <input
-              type="text"
-              maxLength={150}
-              placeholder="Ej. Cafetería Biblioteca"
-              value={createNombre}
-              disabled={isSubmitting}
-              onChange={(event) => setCreateNombre(event.target.value)}
-            />
-          </label>
+          <div className="admin-form-field">
+            <label>
+              Campus de la cafetería
+              <select
+                value={createCampusId}
+                disabled={isSubmitting || activeCampuses.length === 0}
+                aria-invalid={Boolean(createFieldErrors.campusId)}
+                aria-describedby={createFieldErrors.campusId ? 'create-cafeteria-campus-error' : undefined}
+                onChange={(event) => {
+                  setCreateCampusId(event.target.value);
+                  setCreateFieldErrors((current) => ({ ...current, campusId: undefined }));
+                  setFormError('');
+                }}
+              >
+                <option value="">Selecciona un campus</option>
+                {activeCampuses.map((campus) => (
+                  <option key={campus.campusId} value={campus.campusId}>
+                    {campus.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {createFieldErrors.campusId && (
+              <span id="create-cafeteria-campus-error" role="alert" className="admin-field-error">
+                {createFieldErrors.campusId}
+              </span>
+            )}
+          </div>
+          <div className="admin-form-field">
+            <label>
+              Nombre de la cafetería
+              <input
+                type="text"
+                maxLength={150}
+                placeholder="Ej. Cafetería Biblioteca"
+                value={createNombre}
+                disabled={isSubmitting}
+                aria-invalid={Boolean(createFieldErrors.nombre)}
+                aria-describedby={createFieldErrors.nombre ? 'create-cafeteria-nombre-error' : undefined}
+                onChange={(event) => {
+                  setCreateNombre(event.target.value);
+                  setCreateFieldErrors((current) => ({ ...current, nombre: undefined }));
+                  setFormError('');
+                }}
+              />
+            </label>
+            {createFieldErrors.nombre && (
+              <span id="create-cafeteria-nombre-error" role="alert" className="admin-field-error">
+                {createFieldErrors.nombre}
+              </span>
+            )}
+          </div>
           <div className="admin-form-actions">
             <button type="submit" className="btn-primary" disabled={isSubmitting}>
               {isSubmitting ? 'Guardando…' : 'Crear cafetería'}
@@ -323,16 +383,29 @@ export function SuperAdminCafeteriasSection() {
         <section className="admin-panel-notice" aria-labelledby="edit-cafeteria-heading">
           <h2 id="edit-cafeteria-heading">Editar cafetería: {editingCafeteria.nombre}</h2>
           <form className="admin-form-grid" onSubmit={(e) => void handleEditSubmit(e)} noValidate>
-            <label>
-              Nuevo nombre para la cafetería
-              <input
-                type="text"
-                maxLength={150}
-                value={editNombre}
-                disabled={isSubmitting}
-                onChange={(event) => setEditNombre(event.target.value)}
-              />
-            </label>
+            <div className="admin-form-field">
+              <label>
+                Nuevo nombre para la cafetería
+                <input
+                  type="text"
+                  maxLength={150}
+                  value={editNombre}
+                  disabled={isSubmitting}
+                  aria-invalid={Boolean(editFieldErrors.nombre)}
+                  aria-describedby={editFieldErrors.nombre ? 'edit-cafeteria-nombre-error' : undefined}
+                  onChange={(event) => {
+                    setEditNombre(event.target.value);
+                    setEditFieldErrors((current) => ({ ...current, nombre: undefined }));
+                    setFormError('');
+                  }}
+                />
+              </label>
+              {editFieldErrors.nombre && (
+                <span id="edit-cafeteria-nombre-error" role="alert" className="admin-field-error">
+                  {editFieldErrors.nombre}
+                </span>
+              )}
+            </div>
             <div className="admin-form-actions">
               <button type="submit" className="btn-primary" disabled={isSubmitting}>
                 {isSubmitting ? 'Actualizando…' : 'Guardar cambios'}
@@ -341,7 +414,10 @@ export function SuperAdminCafeteriasSection() {
                 type="button"
                 className="admin-btn-secondary"
                 disabled={isSubmitting}
-                onClick={() => setEditingCafeteria(null)}
+                onClick={() => {
+                  setEditingCafeteria(null);
+                  setEditFieldErrors({});
+                }}
               >
                 Cancelar edición
               </button>

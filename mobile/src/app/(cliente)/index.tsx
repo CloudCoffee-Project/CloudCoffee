@@ -416,7 +416,7 @@ export default function CatalogoProductosScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.pantalla} edges={['top']}>
+    <SafeAreaView style={styles.pantalla} edges={['top', 'bottom']}>
       {/* Sede activa */}
       <View style={styles.topBar}>
         <View style={styles.campusBox}>

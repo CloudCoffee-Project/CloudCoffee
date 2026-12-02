@@ -52,7 +52,7 @@ function etiquetaDeEstadoCompra(estado: EstadoCompra): string {
     case 'revision_requerida':
       return '🟡 Requiere revisión';
     case 'pendiente_pago':
-      return '⏳ Pendiente de pago';
+      return '⏳ Confirmando pago';
     case 'pagado':
       return '🟢 Pagado';
     case 'cancelado':
@@ -308,6 +308,11 @@ export default function MisComprasScreen() {
                         <Text style={styles.ordenCodigo} numberOfLines={1}>
                           #{orden.codigoOrden}
                         </Text>
+                        {orden.cafeteriaNombre ? (
+                          <Text style={styles.ordenCafeteria} numberOfLines={1}>
+                            📍 {orden.cafeteriaNombre}
+                          </Text>
+                        ) : null}
                       </View>
                       <View style={styles.ordenBotones}>
                         <Presionable
@@ -638,10 +643,10 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   compraId: {
-    color: '#0052CC',
-    fontSize: 21,
-    fontWeight: '900',
-    letterSpacing: -0.4,
+    color: '#6B7280',
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.2,
   },
   pill: {
     paddingHorizontal: 10,
@@ -698,6 +703,11 @@ const styles = StyleSheet.create({
     color: '#1D2433',
     fontSize: 14,
     fontWeight: '800',
+  },
+  ordenCafeteria: {
+    color: '#6B7280',
+    fontSize: 11,
+    marginTop: 2,
   },
   ordenMonto: {
     color: '#6B7280',

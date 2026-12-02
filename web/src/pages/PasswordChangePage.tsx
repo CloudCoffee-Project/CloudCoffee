@@ -25,7 +25,11 @@ export function PasswordChangePage() {
 
   function changeField(field: keyof PasswordFields, value: string) {
     setFields((current) => ({ ...current, [field]: value }));
-    setFieldErrors({});
+    setFieldErrors((current) => ({
+      ...current,
+      [field]: undefined,
+      ...(field === 'passwordNueva' ? { confirmation: undefined } : {}),
+    }));
     setError('');
   }
 

@@ -95,7 +95,7 @@ export default function DetalleProductoScreen() {
   const [seguimientoPendiente, setSeguimientoPendiente] = useState<string | null>(null);
   const [errorSeguimiento, setErrorSeguimiento] = useState<string | null>(null);
 
-  const { agregar: agregarItem, quitar, cantidadDe } = useCarrito();
+  const { agregar: agregarItem, quitar, cantidadDe, unidades } = useCarrito();
 
   // Confirmación de que el producto entró al carrito. Vive en la pantalla y no
   // en CarritoContext a propósito: el carrito global guarda lo que se compró,
@@ -555,6 +555,12 @@ export default function DetalleProductoScreen() {
     mostrarAviso(`Agregado al carrito · ${cantidad} × ${producto.nombre}`);
   };
 
+  // Atajo al carrito desde el detalle: apenas hay algo agregado aparece en la
+  // barra superior, así no hay que volver al menú para revisar la compra.
+  const irAlCarrito = (): void => {
+    router.push('/(cliente)/carrito');
+  };
+
   // Sin stock restante el botón se apaga en vez de truncar en silencio: antes,
   // pedir una unidad más de las que quedaban entraba menos de lo pedido y el
   // aviso decía una cantidad que no era la que se agregó.
@@ -562,14 +568,27 @@ export default function DetalleProductoScreen() {
   const botonAgregarDisabled = !activa || sinStockRestante;
 
   return (
-    <SafeAreaView style={styles.pantalla} edges={['top']}>
-      <Presionable
-        style={styles.botonVolver}
-        onPress={() => router.back()}
-        testID="producto-detalle-volver"
-      >
-        <Text style={styles.botonVolverTexto}>← Volver al menú</Text>
-      </Presionable>
+    <SafeAreaView style={styles.pantalla} edges={['top', 'bottom']}>
+      <View style={styles.barraSuperior}>
+        <Presionable
+          style={styles.botonVolver}
+          onPress={() => router.back()}
+          testID="producto-detalle-volver"
+        >
+          <Text style={styles.botonVolverTexto}>← Volver al menú</Text>
+        </Presionable>
+
+        {unidades > 0 ? (
+          <Presionable
+            style={styles.botonCarrito}
+            onPress={irAlCarrito}
+            testID="producto-detalle-ir-carrito"
+            accessibilityLabel={`Ver carrito, ${unidades} ${unidades === 1 ? 'producto' : 'productos'}`}
+          >
+            <Text style={styles.botonCarritoTexto}>🛒 Ver carrito ({unidades})</Text>
+          </Presionable>
+        ) : null}
+      </View>
 
       <View style={styles.cuerpo}>{contenido}</View>
 
@@ -617,15 +636,35 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FAF7F2',
   },
-  botonVolver: {
-    alignSelf: 'flex-start',
+  barraSuperior: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 6,
+  },
+  botonVolver: {
+    flexShrink: 1,
+    paddingVertical: 6,
   },
   botonVolverTexto: {
     color: '#0052CC',
     fontSize: 14,
     fontWeight: '700',
+  },
+  botonCarrito: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    marginLeft: 8,
+  },
+  botonCarritoTexto: {
+    color: '#0052CC',
+    fontSize: 12,
+    fontWeight: '800',
   },
   cuerpo: {
     flex: 1,

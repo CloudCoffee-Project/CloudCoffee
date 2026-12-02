@@ -65,15 +65,11 @@ export function esEstadoOrdenNoRetirado(estado: EstadoOrden): boolean {
 // 'revision_requerida' o 'pendiente_pago' (ver backend/order-service/model/EstadoCompra).
 export type EstadoCompra = 'revision_requerida' | 'pendiente_pago' | 'pagado' | 'cancelado';
 
-// Estados en los que el cliente todavía puede actuar sobre su compra (INT4-37):
-// una compra confirmada ('pagado') o ya cancelada no se toca. Confirmar
-// reintenta las reservas solo desde 'revision_requerida'; cancelar se permite
-// mientras la compra siga en revisión o pendiente de pago.
+// Estados en los que el cliente todavía puede actuar sobre su compra:
+// confirmar solo en 'revision_requerida'; cancelar solo en 'revision_requerida'.
+// 'pendiente_pago' significa pago en confirmación/proceso: no se ofrece cancelar.
 export const ESTADOS_COMPRA_CONFIRMABLES: readonly EstadoCompra[] = ['revision_requerida'];
-export const ESTADOS_COMPRA_CANCELABLES: readonly EstadoCompra[] = [
-  'revision_requerida',
-  'pendiente_pago',
-];
+export const ESTADOS_COMPRA_CANCELABLES: readonly EstadoCompra[] = ['revision_requerida'];
 
 export function puedeConfirmarCompra(estado: EstadoCompra): boolean {
   return ESTADOS_COMPRA_CONFIRMABLES.includes(estado);
@@ -83,19 +79,19 @@ export function puedeCancelarCompra(estado: EstadoCompra): boolean {
   return ESTADOS_COMPRA_CANCELABLES.includes(estado);
 }
 
-// --- INT4-128: pago simulado de Order y retiro -------------------------------
+// --- Pago (Checkout Pro / sandbox) -------------------------------------------
 //
-// EstadoPago es el enum del contrato (backend/docs/compra-pago-retiro.openapi.json
-// y order-service/model/EstadoPago). El pago ya no se decide en la app ni en un
-// redirect de Mercado Pago: Order devuelve este estado y la app solo lo lee.
-// La BD (order-db, CHECK de `pagos.estado`) también permite REQUIERE_CONCILIACION:
-// se incluye para no tratar ese pago real como un valor desconocido.
-export type EstadoPago = 'pendiente' | 'aprobado' | 'rechazado' | 'requiere_conciliacion';
+// EstadoPago refleja el contrato de Payment 2.0.0 expuesto por Order.
+// La app nunca decide el estado: lo consulta al backend.
+export type EstadoPago =
+  'pendiente' | 'aprobado' | 'rechazado' | 'cancelado' | 'vencido' | 'requiere_conciliacion';
 
 export const ESTADOS_PAGO: readonly EstadoPago[] = [
   'pendiente',
   'aprobado',
   'rechazado',
+  'cancelado',
+  'vencido',
   'requiere_conciliacion',
 ];
 
@@ -103,34 +99,23 @@ export function esEstadoPago(valor: unknown): valor is EstadoPago {
   return typeof valor === 'string' && (ESTADOS_PAGO as readonly string[]).includes(valor);
 }
 
-// Escenarios del pago simulado de Order (contrato INT2-50): cada uno produce
-// siempre el mismo EstadoPago. NO son una elección del cliente: el checkout usa
-// un escenario fijo por configuración y Order decide el estado real. Se mantienen
-// los tres para el contrato del servicio y sus tests deterministas.
-export type EscenarioPago = 'aprobar' | 'rechazar' | 'pendiente';
-
-export const ESCENARIOS_PAGO: readonly EscenarioPago[] = ['aprobar', 'rechazar', 'pendiente'];
-
-export function esEscenarioPago(valor: unknown): valor is EscenarioPago {
-  return typeof valor === 'string' && (ESCENARIOS_PAGO as readonly string[]).includes(valor);
-}
-
-// Motivos que el backend puede devolver en un Pago (enum del contrato).
+// Motivos que el backend puede devolver en un Pago.
 export type MotivoPago =
-  | 'aprobacion_simulada'
-  | 'rechazo_simulado'
-  | 'escenario_pendiente'
   | 'procesando_stock'
   | 'reserva_vencida'
   | 'compra_cancelada'
-  // Valores del CHECK de `pagos.motivo` en order-db (proveedor y conciliación).
   | 'esperando_proveedor'
   | 'proveedor_confirmado'
   | 'proveedor_rechazado'
   | 'proveedor_cancelado'
-  | 'conciliacion_requerida';
+  | 'conciliacion_requerida'
+  // Compatibilidad con pagos simulados históricos ya persistidos.
+  | 'aprobacion_simulada'
+  | 'rechazo_simulado'
+  | 'escenario_pendiente'
+  | string;
 
-/** Pago embebido en una Compra (GET /v1/compras/{compraId}) y en el pago simulado. */
+/** Pago devuelto por Order (GET/POST /v1/compras/{compraId}/pago). */
 export interface Pago {
   pagoId: string;
   compraId: string;
@@ -143,6 +128,12 @@ export interface Pago {
   creadoAt: string;
   actualizadoAt: string;
   version: number;
+  // Campos de Checkout Pro sandbox (presentes en pagos reales).
+  paymentId?: string;
+  preferenciaId?: string | null;
+  initPoint?: string | null;
+  entorno?: 'sandbox' | string;
+  expiraAt?: string;
 }
 
 // Estados en los que el cliente todavía puede actuar sobre UNA orden puntual de
@@ -151,10 +142,7 @@ export interface Pago {
 // cuanto el pago entró ('pagado' en adelante) la cafetería ya la está
 // preparando y cancelar ya no corresponde al cliente.
 export const ESTADOS_ORDEN_CONFIRMABLES: readonly EstadoOrden[] = ['revision_requerida'];
-export const ESTADOS_ORDEN_CANCELABLES: readonly EstadoOrden[] = [
-  'revision_requerida',
-  'pendiente_pago',
-];
+export const ESTADOS_ORDEN_CANCELABLES: readonly EstadoOrden[] = ['revision_requerida'];
 
 export function puedeConfirmarOrden(estado: EstadoOrden): boolean {
   return ESTADOS_ORDEN_CONFIRMABLES.includes(estado);

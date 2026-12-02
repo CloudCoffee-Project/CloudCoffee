@@ -5,6 +5,7 @@ import { DeleteAccountSection } from '../components/DeleteAccountSection';
 import { useAuth } from '../hooks/useAuth';
 import { ApiRequestError } from '../services/httpClient';
 import { getProfile, updateProfile, type Profile, type ProfileChanges } from '../services/profile';
+import { PHONE_FORMAT_MESSAGE, PHONE_REGEX } from '../utils/formValidation';
 import './ProfilePage.css';
 
 type ProfileFields = Required<ProfileChanges>;
@@ -22,8 +23,8 @@ function validateProfile(fields: ProfileFields): FieldErrors {
   const errors: FieldErrors = {};
   if (fields.nombre.length > 100) errors.nombre = 'El nombre no puede superar los 100 caracteres.';
   if (fields.apellido.length > 100) errors.apellido = 'El apellido no puede superar los 100 caracteres.';
-  if (fields.telefono && !/^[0-9+ ()-]{6,20}$/.test(fields.telefono)) {
-    errors.telefono = 'Usa entre 6 y 20 caracteres: números, +, espacios, paréntesis o guiones.';
+  if (fields.telefono && !PHONE_REGEX.test(fields.telefono)) {
+    errors.telefono = PHONE_FORMAT_MESSAGE;
   }
   return errors;
 }
@@ -130,6 +131,11 @@ export function ProfilePage() {
     }
   }
 
+  const fullName = [profile?.nombre, profile?.apellido]
+    .map((value) => value?.trim())
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <section className="profile-page" aria-labelledby="profile-title">
       <span className="eyebrow">⚙ Cuenta</span><h1 id="profile-title">Mi Perfil</h1>
@@ -138,7 +144,7 @@ export function ProfilePage() {
         <Link to="/perfil/cambiar-contrasena">Cambiar contraseña</Link>
       </p>
 
-      <div className="profile-columns"><aside className="profile-identity"><span className="profile-avatar" aria-hidden="true">☕</span><h2>{profile ? `${profile.nombre} ${profile.apellido}` : 'Tu cuenta'}</h2><span className="eyebrow">{profile?.rol.replaceAll('_', ' ') ?? 'CloudCoffee'}</span><p>Tu pausa favorita, en tu campus.</p><img src="/brand/mascota-cafe.png" alt="" /></aside><div className="profile-editor">{isLoading ? (
+      <div className="profile-columns"><aside className="profile-identity"><span className="profile-avatar" aria-hidden="true">☕</span><h2>{fullName || 'Tu cuenta'}</h2><span className="eyebrow">{profile?.rol.replaceAll('_', ' ') ?? 'CloudCoffee'}</span><p>Tu pausa favorita, en tu campus.</p><img src="/brand/mascota-cafe.png" alt="" /></aside><div className="profile-editor">{isLoading ? (
         <div role="status">
           <LoadingSpinner />
           <p>Cargando tu perfil…</p>

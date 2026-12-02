@@ -24,14 +24,13 @@ import MisComprasScreen from '../app/(cliente)/mis-compras';
 import QrRetiroScreen from '../app/(cliente)/qr-retiro';
 import ResultadoPagoScreen from '../app/(cliente)/resultado-pago';
 import SeguimientosScreen from '../app/(cliente)/seguimientos';
-import { ESCENARIO_PAGO_CLIENTE } from '../config/pagoSimulado';
 import { CarritoProvider, useCarrito } from '../context/CarritoContext';
 import { useOrdenEstado } from '../hooks/useOrdenEstado';
 import { obtenerPerfil } from '../services/auth';
 import { listarCompras, obtenerCompra } from '../services/compras';
 import { ApiError, getAccessToken } from '../services/httpClient';
 import { obtenerOrden, obtenerQrRetiro } from '../services/ordenes';
-import { consultarPago, crearCompra, simularPago } from '../services/pagos';
+import { consultarPago, crearCompra, iniciarPago } from '../services/pagos';
 import {
   desmontar,
   escribir,
@@ -81,8 +80,12 @@ jest.mock('../context/AuthContext', () => ({
 jest.mock('../services/pagos', () => ({
   crearCompra: jest.fn(),
   consultarPago: jest.fn(),
-  simularPago: jest.fn(),
-  abrirCheckoutMercadoPago: jest.fn(),
+  iniciarPago: jest.fn(),
+  abrirCheckoutMercadoPago: jest.fn(async () => ({ tipo: 'cerrado_sin_confirmar' })),
+  mensajeErrorPago: jest.fn((e: any) => e?.message ?? 'error'),
+  esPagoPendiente: jest.fn(
+    (p: any) => p?.estado === 'pendiente' || p?.estado === 'requiere_conciliacion'
+  ),
   parsearRetornoPago: jest.fn(),
   generarIdempotencyKey: jest.requireActual('../services/pagos').generarIdempotencyKey,
   // Valor real del contrato (NO 'revisión requerida', que era de un mock viejo).
@@ -119,7 +122,7 @@ jest.mock('../services/httpClient', () => {
 
 const mockCrearCompra = crearCompra as unknown as jest.Mock;
 const mockConsultarPago = consultarPago as unknown as jest.Mock;
-const mockSimularPago = simularPago as unknown as jest.Mock;
+const mockIniciarPago = iniciarPago as unknown as jest.Mock;
 const mockObtenerCompra = obtenerCompra as unknown as jest.Mock;
 const mockListarCompras = listarCompras as unknown as jest.Mock;
 const mockObtenerOrden = obtenerOrden as unknown as jest.Mock;
@@ -270,7 +273,7 @@ async function confirmarEnCheckout(
   estado: EstadoPago,
   pagoId: string
 ): Promise<{ tree: ReactTestRenderer; params: ParamsResultado }> {
-  mockSimularPago.mockResolvedValue(pago(estado, pagoId));
+  mockIniciarPago.mockResolvedValue(pago(estado, pagoId));
 
   const tree = montarCheckout();
   await agregar(tree);
@@ -328,7 +331,7 @@ beforeEach(() => {
   });
   mockConsultarPago.mockReset();
   mockConsultarPago.mockRejectedValue(new ApiError('PAGO_NO_ENCONTRADO', 404));
-  mockSimularPago.mockReset();
+  mockIniciarPago.mockReset();
 
   mockObtenerCompra.mockReset();
   mockListarCompras.mockReset();
@@ -353,11 +356,7 @@ describe('INT4-129: recorrido de compra sin pantallas huérfanas', () => {
   it('aprobado: checkout → resultado → QR de retiro, con el carrito vaciado', async () => {
     const { tree: checkout, params } = await confirmarEnCheckout('aprobado', 'pago-aprobado');
     expect(leerCarrito(checkout).items).toEqual([]);
-    expect(mockSimularPago).toHaveBeenCalledWith(
-      COMPRA_ID,
-      ESCENARIO_PAGO_CLIENTE,
-      expect.any(String)
-    );
+    expect(mockIniciarPago).toHaveBeenCalledWith(COMPRA_ID, expect.any(String));
 
     configurarConsulta('aprobado', 'pago-aprobado', 'listo_para_retiro');
     const resultado = await renderizarResultado(params);

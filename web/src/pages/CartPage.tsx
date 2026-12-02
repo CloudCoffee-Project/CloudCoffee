@@ -37,11 +37,14 @@ function groupItemsByCafeteria(items: CartItem[]): Map<string, CartItem[]> {
 
 export function CartPage() {
   const [items, setItems] = useState<CartItem[]>(() => readCartItems());
+  const [draftQuantities, setDraftQuantities] = useState<Record<string, string>>({});
+  const [stockNotice, setStockNotice] = useState('');
   const [storageError, setStorageError] = useState('');
 
   useEffect(() => {
     const refreshItems = () => {
       setItems(readCartItems());
+      setDraftQuantities({});
       setStorageError('');
     };
     window.addEventListener(CART_UPDATED_EVENT, refreshItems);
@@ -63,6 +66,8 @@ export function CartPage() {
       if (previousUserIdRef.current && previousUserIdRef.current !== nextUserId) {
         clearCartItems();
         setItems([]);
+        setDraftQuantities({});
+        setStockNotice('');
       }
       previousUserIdRef.current = nextUserId;
       setSessionUserId(nextUserId);
@@ -96,11 +101,21 @@ export function CartPage() {
     });
   }, [sessionUserId, cartCafeteriaIdsKey]);
 
+  function clearDraftQuantity(offerId: string) {
+    setDraftQuantities((current) => {
+      if (!(offerId in current)) return current;
+      const next = { ...current };
+      delete next[offerId];
+      return next;
+    });
+  }
+
   function changeQuantity(offerId: string, quantity: number) {
     try {
       const updatedItem = updateCartItemQuantity(offerId, quantity);
       if (updatedItem) {
         setItems(readCartItems());
+        clearDraftQuantity(offerId);
         setStorageError('');
       }
     } catch {
@@ -112,6 +127,8 @@ export function CartPage() {
     try {
       removeCartItem(offerId);
       setItems(readCartItems());
+      clearDraftQuantity(offerId);
+      setStockNotice('');
       setStorageError('');
     } catch {
       setStorageError('No se pudo quitar el producto. Inténtalo nuevamente.');
@@ -134,6 +151,7 @@ export function CartPage() {
       </header>
 
       {storageError && <p className="cart-error" role="alert">{storageError}</p>}
+      {stockNotice && <p className="cart-notice" role="status">{stockNotice}</p>}
 
       {items.length === 0 ? (
         <div className="cart-empty" role="status">
@@ -175,7 +193,10 @@ export function CartPage() {
                               type="button"
                               aria-label={`Quitar una unidad de ${item.productName} de ${item.cafeteriaName}`}
                               disabled={item.quantity <= 1}
-                              onClick={() => changeQuantity(item.offerId, item.quantity - 1)}
+                              onClick={() => {
+                                setStockNotice('');
+                                changeQuantity(item.offerId, item.quantity - 1);
+                              }}
                             >
                               −
                             </button>
@@ -187,20 +208,41 @@ export function CartPage() {
                                 type="number"
                                 min={1}
                                 max={item.stock}
-                                value={item.quantity}
+                                value={draftQuantities[item.offerId] ?? String(item.quantity)}
                                 onChange={(event) => {
-                                  const value = Number(event.target.value);
-                                  if (Number.isFinite(value) && value >= 1) {
-                                    changeQuantity(item.offerId, value);
+                                  const raw = event.target.value;
+                                  if (raw === '') {
+                                    setDraftQuantities((current) => ({ ...current, [item.offerId]: '' }));
+                                    setStockNotice('');
+                                    return;
+                                  }
+                                  const value = Number(raw);
+                                  if (Number.isInteger(value) && value >= 1) {
+                                    clearDraftQuantity(item.offerId);
+                                    if (value > item.stock) {
+                                      changeQuantity(item.offerId, item.stock);
+                                      setStockNotice(
+                                        `Máximo disponible para ${item.productName} en ${item.cafeteriaName}: ${item.stock}.`,
+                                      );
+                                    } else {
+                                      changeQuantity(item.offerId, value);
+                                      setStockNotice('');
+                                    }
+                                  } else {
+                                    setDraftQuantities((current) => ({ ...current, [item.offerId]: raw }));
                                   }
                                 }}
+                                onBlur={() => clearDraftQuantity(item.offerId)}
                               />
                             </label>
                             <button
                               type="button"
                               aria-label={`Agregar una unidad de ${item.productName} de ${item.cafeteriaName}`}
                               disabled={item.quantity >= item.stock}
-                              onClick={() => changeQuantity(item.offerId, item.quantity + 1)}
+                              onClick={() => {
+                                setStockNotice('');
+                                changeQuantity(item.offerId, item.quantity + 1);
+                              }}
                             >
                               +
                             </button>

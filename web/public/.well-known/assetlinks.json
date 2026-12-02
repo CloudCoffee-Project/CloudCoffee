@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "cl.cloudcoffee.mobile",
+      "sha256_cert_fingerprints": [
+        "64:97:B3:75:09:00:83:9B:50:2A:40:B0:10:B4:00:F7:5F:60:CF:1E:3E:2B:EC:A0:06:FA:E4:04:1A:E0:D0:CC"
+      ]
+    }
+  }
+]

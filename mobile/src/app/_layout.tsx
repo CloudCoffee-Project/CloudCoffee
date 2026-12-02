@@ -65,8 +65,9 @@ function RootNavigator() {
       ? lecturaCampus.tieneCampus
       : null;
 
-  // Al tocar una notificación push, navega a la ruta interna que llegó en
-  // data.url (ver urlDeNotificacion: solo rutas internas, nunca (auth)).
+  // Al tocar una notificación push, navega a la pantalla resuelta desde el
+  // payload (productoId → detalle; ordenId → seguimiento en vivo; si no hay
+  // ids, data.url). Ver rutaDeNotificacion: solo rutas internas, nunca (auth).
   const abrirDesdePush = useCallback(
     (url: string) => {
       router.push(url as Href);

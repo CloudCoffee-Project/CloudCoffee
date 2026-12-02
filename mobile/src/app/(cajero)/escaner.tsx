@@ -8,13 +8,16 @@
 // (confirmacion-entrega.tsx, INT4-9), que muestra el detalle de ítems a
 // entregar y confirma contra POST /v1/orders/{id}/entregar.
 //
-// La cámara solo se monta mientras la pestaña está enfocada y no hay un
+// La cámara solo se monta mientras la pantalla está enfocada y no hay un
 // resultado pendiente: expo-camera permite un único preview activo a la vez
-// (docs: "unmount Camera components whenever a screen is unfocused").
+// (docs: "unmount Camera components whenever a screen is unfocused"). Con el
+// Stack del cajero la pantalla anterior sigue montada, así que este foco es
+// todavía más importante que con una barra de pestañas.
 
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BotonVolverCajero from '../../components/cajero/BotonVolverCajero';
 import { Presionable } from '../../components/Presionable';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
@@ -99,7 +102,7 @@ export default function EscanerQRScreen() {
     })();
   }, []);
 
-  // Al recuperar el foco de la pestaña vuelve a activar la cámara y limpia
+  // Al recuperar el foco de la pantalla vuelve a activar la cámara y limpia
   // cualquier estado anterior (QR inválido o vuelta desde la confirmación).
   useFocusEffect(
     useCallback(() => {
@@ -138,7 +141,12 @@ export default function EscanerQRScreen() {
   // --- 1. Los permisos de cámara todavía se están leyendo. ---
   if (!permission) {
     return (
-      <SafeAreaView style={styles.centrado} edges={['top']} testID="cajero-escaner-cargando">
+      <SafeAreaView
+        style={styles.centrado}
+        edges={['top', 'bottom']}
+        testID="cajero-escaner-cargando"
+      >
+        <BotonVolverCajero testID="cajero-escaner-volver" />
         <ActivityIndicator size="large" color="#0052CC" />
       </SafeAreaView>
     );
@@ -147,7 +155,12 @@ export default function EscanerQRScreen() {
   // --- 2. Sin permiso de cámara. ---
   if (!permission.granted) {
     return (
-      <SafeAreaView style={styles.contenedor} edges={['top']} testID="cajero-escaner-permiso">
+      <SafeAreaView
+        style={styles.contenedor}
+        edges={['top', 'bottom']}
+        testID="cajero-escaner-permiso"
+      >
+        <BotonVolverCajero testID="cajero-escaner-volver" />
         <View style={styles.header}>
           <Text style={styles.headerTitulo}>Escanear QR de Retiro</Text>
           <Text style={styles.headerSubtitulo}>Valida el retiro en el punto de entrega</Text>
@@ -179,17 +192,26 @@ export default function EscanerQRScreen() {
     );
   }
 
-  // --- 3. La pestaña no está enfocada: la cámara no debe estar activa. ---
+  // --- 3. La pantalla no está enfocada: la cámara no debe estar activa. ---
   if (!estaFocada) {
     return (
-      <SafeAreaView style={styles.contenedor} edges={['top']} testID="cajero-escaner-inactivo" />
+      <SafeAreaView
+        style={styles.contenedor}
+        edges={['top', 'bottom']}
+        testID="cajero-escaner-inactivo"
+      />
     );
   }
 
   // --- 4. QR procesado con error. ---
   if (resultado?.tipo === 'error') {
     return (
-      <SafeAreaView style={styles.contenedor} edges={['top']} testID="cajero-escaner-error">
+      <SafeAreaView
+        style={styles.contenedor}
+        edges={['top', 'bottom']}
+        testID="cajero-escaner-error"
+      >
+        <BotonVolverCajero testID="cajero-escaner-volver" />
         <View style={styles.header}>
           <Text style={styles.headerTitulo}>Escanear QR de Retiro</Text>
           <Text style={styles.headerSubtitulo}>Valida el retiro en el punto de entrega</Text>
@@ -227,6 +249,11 @@ export default function EscanerQRScreen() {
         testID="cajero-camara"
       />
       <View style={styles.overlaySuperior}>
+        <BotonVolverCajero
+          testID="cajero-escaner-volver"
+          sobreFondoOscuro
+          onPress={() => router.back()}
+        />
         <Text style={styles.overlayTitulo}>Escanear QR de Retiro</Text>
         <Text style={styles.overlaySubtitulo}>
           Pide al cliente el código QR de su pedido y apúntale la cámara.

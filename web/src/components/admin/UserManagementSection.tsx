@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { ApiRequestError } from '../../services/httpClient';
 import {
   ADMIN_USER_ROLE_LABELS,
   ADMIN_USER_STATE_LABELS,
@@ -18,6 +19,13 @@ import {
   updateAdminUser,
 } from '../../services/adminUsers';
 import { type CafeteriaAdminItem, listAdminCafeterias } from '../../services/cafeteriaAdmin';
+import {
+  collectUnmappedErrorMessages,
+  EMAIL_REGEX,
+  extractFieldErrors,
+  PHONE_FORMAT_MESSAGE,
+  PHONE_REGEX,
+} from '../../utils/formValidation';
 
 interface UserManagementSectionProps {
   panelRole: 'ADMIN_CAFETERIA' | 'SUPER_ADMIN';
@@ -46,7 +54,8 @@ interface EditDraft {
   telefono: string;
 }
 
-type FieldErrors = Partial<Record<keyof PersonnelDraft | keyof EditDraft, string>>;
+type CreateFieldErrors = Partial<Record<keyof PersonnelDraft, string>>;
+type EditFieldErrors = Partial<Record<keyof EditDraft, string>>;
 type DestructiveAction = 'deactivate' | 'delete';
 
 const EMPTY_PERSONNEL_DRAFT: PersonnelDraft = {
@@ -82,16 +91,18 @@ function validateName(value: string, label: string): string | null {
   return null;
 }
 
-function validatePersonnel(draft: PersonnelDraft): FieldErrors {
-  const errors: FieldErrors = {};
+function validatePersonnel(draft: PersonnelDraft): CreateFieldErrors {
+  const errors: CreateFieldErrors = {};
   if (!draft.email.trim()) errors.email = 'El correo es obligatorio.';
-  else if (!/^\S+@\S+\.\S+$/.test(draft.email.trim())) errors.email = 'Ingresa un correo válido.';
+  else if (!EMAIL_REGEX.test(draft.email.trim())) errors.email = 'Ingresa un correo válido.';
   const nombreError = validateName(draft.nombre, 'El nombre');
   const apellidoError = validateName(draft.apellido, 'El apellido');
   if (nombreError) errors.nombre = nombreError;
   if (apellidoError) errors.apellido = apellidoError;
-  if (draft.telefono.trim() && !/^\+?[0-9 ()-]{7,20}$/.test(draft.telefono.trim())) {
-    errors.telefono = 'Ingresa un teléfono válido.';
+  if (!draft.telefono.trim()) {
+    errors.telefono = 'El teléfono es obligatorio.';
+  } else if (!PHONE_REGEX.test(draft.telefono.trim())) {
+    errors.telefono = PHONE_FORMAT_MESSAGE;
   }
   if (!draft.cafeteriaId.trim()) errors.cafeteriaId = 'Selecciona una cafetería.';
   return errors;
@@ -117,9 +128,10 @@ export function UserManagementSection({
     cafeteriaId: cafeteriaId ?? '',
   });
   const [idempotencyKey, setIdempotencyKey] = useState(createPersonnelIdempotencyKey);
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [createFieldErrors, setCreateFieldErrors] = useState<CreateFieldErrors>({});
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft>({ nombre: '', apellido: '', telefono: '' });
+  const [editFieldErrors, setEditFieldErrors] = useState<EditFieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [pendingAction, setPendingAction] = useState<{
@@ -197,7 +209,7 @@ export function UserManagementSection({
   async function submitPersonnel(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const errors = validatePersonnel(personnelDraft);
-    setFieldErrors(errors);
+    setCreateFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       setFeedback({ type: 'error', message: 'Revisa los campos marcados antes de enviar.' });
       return;
@@ -213,11 +225,39 @@ export function UserManagementSection({
       });
       setPersonnelDraft({ ...EMPTY_PERSONNEL_DRAFT, cafeteriaId: cafeteriaId ?? '' });
       setIdempotencyKey(createPersonnelIdempotencyKey());
-      setFieldErrors({});
+      setCreateFieldErrors({});
       setShowCreateForm(false);
       reload();
     } catch (caught: unknown) {
-      setFeedback({ type: 'error', message: formatAdminUserError(caught) });
+      if (caught instanceof ApiRequestError && caught.code === 'EMAIL_YA_REGISTRADO') {
+        setCreateFieldErrors({ email: formatAdminUserError(caught) });
+        setFeedback(null);
+      } else if (caught instanceof ApiRequestError && caught.errors.length > 0) {
+        const mapped = extractFieldErrors(caught, {
+          email: 'email',
+          nombre: 'nombre',
+          apellido: 'apellido',
+          telefono: 'telefono',
+          rol: 'rol',
+          cafeteriaId: 'cafeteriaId',
+        });
+        setCreateFieldErrors(mapped);
+        const unmapped = collectUnmappedErrorMessages(caught, [
+          'email',
+          'nombre',
+          'apellido',
+          'telefono',
+          'rol',
+          'cafeteriaId',
+        ]);
+        setFeedback(
+          Object.keys(mapped).length > 0
+            ? (unmapped.length > 0 ? { type: 'error', message: unmapped.join(' ') } : null)
+            : { type: 'error', message: formatAdminUserError(caught) },
+        );
+      } else {
+        setFeedback({ type: 'error', message: formatAdminUserError(caught) });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -226,22 +266,22 @@ export function UserManagementSection({
   function beginEdit(user: AdminUser) {
     setEditingUser(user);
     setEditDraft({ nombre: user.nombre, apellido: user.apellido, telefono: user.telefono ?? '' });
-    setFieldErrors({});
+    setEditFieldErrors({});
     setFeedback(null);
   }
 
   async function submitEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editingUser) return;
-    const errors: FieldErrors = {};
+    const errors: EditFieldErrors = {};
     const nombreError = validateName(editDraft.nombre, 'El nombre');
     const apellidoError = validateName(editDraft.apellido, 'El apellido');
     if (nombreError) errors.nombre = nombreError;
     if (apellidoError) errors.apellido = apellidoError;
-    if (editDraft.telefono.trim() && !/^\+?[0-9 ()-]{7,20}$/.test(editDraft.telefono.trim())) {
-      errors.telefono = 'Ingresa un teléfono válido.';
+    if (editDraft.telefono.trim() && !PHONE_REGEX.test(editDraft.telefono.trim())) {
+      errors.telefono = PHONE_FORMAT_MESSAGE;
     }
-    setFieldErrors(errors);
+    setEditFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
     setSubmitting(true);
@@ -250,9 +290,25 @@ export function UserManagementSection({
       await updateAdminUser(editingUser.usuarioId, { ...editDraft, version: editingUser.version });
       setFeedback({ type: 'success', message: 'Los datos de la cuenta fueron actualizados.' });
       setEditingUser(null);
+      setEditFieldErrors({});
       reload();
     } catch (caught: unknown) {
-      setFeedback({ type: 'error', message: formatAdminUserError(caught) });
+      if (caught instanceof ApiRequestError && caught.errors.length > 0) {
+        const mapped = extractFieldErrors(caught, {
+          nombre: 'nombre',
+          apellido: 'apellido',
+          telefono: 'telefono',
+        });
+        setEditFieldErrors(mapped);
+        const unmapped = collectUnmappedErrorMessages(caught, ['nombre', 'apellido', 'telefono']);
+        setFeedback(
+          Object.keys(mapped).length > 0
+            ? (unmapped.length > 0 ? { type: 'error', message: unmapped.join(' ') } : null)
+            : { type: 'error', message: formatAdminUserError(caught) },
+        );
+      } else {
+        setFeedback({ type: 'error', message: formatAdminUserError(caught) });
+      }
       reload();
     } finally {
       setSubmitting(false);
@@ -366,7 +422,13 @@ export function UserManagementSection({
         <div
           ref={feedbackRef}
           className={feedback.type === 'success' ? 'admin-feedback-success' : 'admin-feedback-error'}
-          role={feedback.type === 'error' ? 'alert' : 'status'}
+          role={
+            feedback.type === 'error'
+              ? (Object.keys(createFieldErrors).length > 0 || Object.keys(editFieldErrors).length > 0
+                ? 'status'
+                : 'alert')
+              : 'status'
+          }
           tabIndex={feedback.type === 'error' ? -1 : undefined}
         >
           {feedback.message}
@@ -380,81 +442,150 @@ export function UserManagementSection({
             <p>No se asigna una contraseña permanente: la persona la definirá al activar su invitación.</p>
           </div>
           <div className="admin-form-grid">
-            <label>
-              Correo electrónico
-              <input
-                type="email"
-                autoComplete="email"
-                value={personnelDraft.email}
-                aria-invalid={Boolean(fieldErrors.email)}
-                onChange={(event) => setPersonnelDraft((current) => ({ ...current, email: event.target.value }))}
-              />
-              {fieldErrors.email ? <span className="admin-field-error">{fieldErrors.email}</span> : null}
-            </label>
-            <label>
-              Nombre
-              <input
-                value={personnelDraft.nombre}
-                autoComplete="given-name"
-                aria-invalid={Boolean(fieldErrors.nombre)}
-                onChange={(event) => setPersonnelDraft((current) => ({ ...current, nombre: event.target.value }))}
-              />
-              {fieldErrors.nombre ? <span className="admin-field-error">{fieldErrors.nombre}</span> : null}
-            </label>
-            <label>
-              Apellido
-              <input
-                value={personnelDraft.apellido}
-                autoComplete="family-name"
-                aria-invalid={Boolean(fieldErrors.apellido)}
-                onChange={(event) => setPersonnelDraft((current) => ({ ...current, apellido: event.target.value }))}
-              />
-              {fieldErrors.apellido ? <span className="admin-field-error">{fieldErrors.apellido}</span> : null}
-            </label>
-            <label>
-              Teléfono (opcional)
-              <input
-                type="tel"
-                value={personnelDraft.telefono}
-                autoComplete="tel"
-                aria-invalid={Boolean(fieldErrors.telefono)}
-                onChange={(event) => setPersonnelDraft((current) => ({ ...current, telefono: event.target.value }))}
-              />
-              {fieldErrors.telefono ? <span className="admin-field-error">{fieldErrors.telefono}</span> : null}
-            </label>
-            {isSuperAdmin ? (
+            <div className="admin-form-field">
               <label>
-                Rol
-                <select
-                  value={personnelDraft.rol}
-                  onChange={(event) => setPersonnelDraft((current) => ({
-                    ...current,
-                    rol: event.target.value as PersonnelDraft['rol'],
-                  }))}
-                >
-                  <option value="CAJERO">Cajero</option>
-                  <option value="ADMIN_CAFETERIA">Administrador de cafetería</option>
-                </select>
+                Correo electrónico
+                <input
+                  type="email"
+                  autoComplete="email"
+                  value={personnelDraft.email}
+                  aria-invalid={Boolean(createFieldErrors.email)}
+                  aria-describedby={createFieldErrors.email ? 'create-personnel-email-error' : undefined}
+                  onChange={(event) => {
+                    setPersonnelDraft((current) => ({ ...current, email: event.target.value }));
+                    setCreateFieldErrors((current) => ({ ...current, email: undefined }));
+                    setFeedback(null);
+                  }}
+                />
               </label>
+              {createFieldErrors.email ? (
+                <span id="create-personnel-email-error" role="alert" className="admin-field-error">
+                  {createFieldErrors.email}
+                </span>
+              ) : null}
+            </div>
+            <div className="admin-form-field">
+              <label>
+                Nombre
+                <input
+                  value={personnelDraft.nombre}
+                  autoComplete="given-name"
+                  aria-invalid={Boolean(createFieldErrors.nombre)}
+                  aria-describedby={createFieldErrors.nombre ? 'create-personnel-nombre-error' : undefined}
+                  onChange={(event) => {
+                    setPersonnelDraft((current) => ({ ...current, nombre: event.target.value }));
+                    setCreateFieldErrors((current) => ({ ...current, nombre: undefined }));
+                    setFeedback(null);
+                  }}
+                />
+              </label>
+              {createFieldErrors.nombre ? (
+                <span id="create-personnel-nombre-error" role="alert" className="admin-field-error">
+                  {createFieldErrors.nombre}
+                </span>
+              ) : null}
+            </div>
+            <div className="admin-form-field">
+              <label>
+                Apellido
+                <input
+                  value={personnelDraft.apellido}
+                  autoComplete="family-name"
+                  aria-invalid={Boolean(createFieldErrors.apellido)}
+                  aria-describedby={createFieldErrors.apellido ? 'create-personnel-apellido-error' : undefined}
+                  onChange={(event) => {
+                    setPersonnelDraft((current) => ({ ...current, apellido: event.target.value }));
+                    setCreateFieldErrors((current) => ({ ...current, apellido: undefined }));
+                    setFeedback(null);
+                  }}
+                />
+              </label>
+              {createFieldErrors.apellido ? (
+                <span id="create-personnel-apellido-error" role="alert" className="admin-field-error">
+                  {createFieldErrors.apellido}
+                </span>
+              ) : null}
+            </div>
+            <div className="admin-form-field">
+              <label>
+                Teléfono
+                <input
+                  type="tel"
+                  value={personnelDraft.telefono}
+                  autoComplete="tel"
+                  placeholder="+56 9 1234 5678"
+                  aria-invalid={Boolean(createFieldErrors.telefono)}
+                  aria-describedby={createFieldErrors.telefono ? 'create-personnel-telefono-error' : undefined}
+                  onChange={(event) => {
+                    setPersonnelDraft((current) => ({ ...current, telefono: event.target.value }));
+                    setCreateFieldErrors((current) => ({ ...current, telefono: undefined }));
+                    setFeedback(null);
+                  }}
+                />
+              </label>
+              {createFieldErrors.telefono ? (
+                <span id="create-personnel-telefono-error" role="alert" className="admin-field-error">
+                  {createFieldErrors.telefono}
+                </span>
+              ) : null}
+            </div>
+            {isSuperAdmin ? (
+              <div className="admin-form-field">
+                <label>
+                  Rol
+                  <select
+                    value={personnelDraft.rol}
+                    aria-invalid={Boolean(createFieldErrors.rol)}
+                    aria-describedby={createFieldErrors.rol ? 'create-personnel-rol-error' : undefined}
+                    onChange={(event) => {
+                      setPersonnelDraft((current) => ({
+                        ...current,
+                        rol: event.target.value as PersonnelDraft['rol'],
+                      }));
+                      setCreateFieldErrors((current) => ({ ...current, rol: undefined }));
+                      setFeedback(null);
+                    }}
+                  >
+                    <option value="CAJERO">Cajero</option>
+                    <option value="ADMIN_CAFETERIA">Administrador de cafetería</option>
+                  </select>
+                </label>
+                {createFieldErrors.rol ? (
+                  <span id="create-personnel-rol-error" role="alert" className="admin-field-error">
+                    {createFieldErrors.rol}
+                  </span>
+                ) : null}
+              </div>
             ) : null}
-            <label>
-              Cafetería
-              {isSuperAdmin ? (
-                <select
-                  value={personnelDraft.cafeteriaId}
-                  aria-invalid={Boolean(fieldErrors.cafeteriaId)}
-                  onChange={(event) => setPersonnelDraft((current) => ({ ...current, cafeteriaId: event.target.value }))}
-                >
-                  <option value="">Selecciona una cafetería</option>
-                  {cafeterias.map((item) => (
-                    <option key={item.cafeteriaId} value={item.cafeteriaId}>{item.nombre}</option>
-                  ))}
-                </select>
-              ) : (
-                <input value={cafeteriaId ?? ''} readOnly aria-readonly="true" />
-              )}
-              {fieldErrors.cafeteriaId ? <span className="admin-field-error">{fieldErrors.cafeteriaId}</span> : null}
-            </label>
+            <div className="admin-form-field">
+              <label>
+                Cafetería
+                {isSuperAdmin ? (
+                  <select
+                    value={personnelDraft.cafeteriaId}
+                    aria-invalid={Boolean(createFieldErrors.cafeteriaId)}
+                    aria-describedby={createFieldErrors.cafeteriaId ? 'create-personnel-cafeteria-error' : undefined}
+                    onChange={(event) => {
+                      setPersonnelDraft((current) => ({ ...current, cafeteriaId: event.target.value }));
+                      setCreateFieldErrors((current) => ({ ...current, cafeteriaId: undefined }));
+                      setFeedback(null);
+                    }}
+                  >
+                    <option value="">Selecciona una cafetería</option>
+                    {cafeterias.map((item) => (
+                      <option key={item.cafeteriaId} value={item.cafeteriaId}>{item.nombre}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input value={cafeteriaId ?? ''} readOnly aria-readonly="true" />
+                )}
+              </label>
+              {createFieldErrors.cafeteriaId ? (
+                <span id="create-personnel-cafeteria-error" role="alert" className="admin-field-error">
+                  {createFieldErrors.cafeteriaId}
+                </span>
+              ) : null}
+            </div>
           </div>
           <div className="admin-form-actions">
             <button type="submit" className="btn-primary" disabled={submitting}>
@@ -474,21 +605,67 @@ export function UserManagementSection({
             <p>El correo y el rol son datos de identidad y no se modifican desde este formulario.</p>
           </div>
           <div className="admin-form-grid">
-            <label>
-              Nombre
-              <input value={editDraft.nombre} aria-invalid={Boolean(fieldErrors.nombre)} onChange={(event) => setEditDraft((current) => ({ ...current, nombre: event.target.value }))} />
-              {fieldErrors.nombre ? <span className="admin-field-error">{fieldErrors.nombre}</span> : null}
-            </label>
-            <label>
-              Apellido
-              <input value={editDraft.apellido} aria-invalid={Boolean(fieldErrors.apellido)} onChange={(event) => setEditDraft((current) => ({ ...current, apellido: event.target.value }))} />
-              {fieldErrors.apellido ? <span className="admin-field-error">{fieldErrors.apellido}</span> : null}
-            </label>
-            <label>
-              Teléfono (opcional)
-              <input type="tel" value={editDraft.telefono} aria-invalid={Boolean(fieldErrors.telefono)} onChange={(event) => setEditDraft((current) => ({ ...current, telefono: event.target.value }))} />
-              {fieldErrors.telefono ? <span className="admin-field-error">{fieldErrors.telefono}</span> : null}
-            </label>
+            <div className="admin-form-field">
+              <label>
+                Nombre
+                <input
+                  value={editDraft.nombre}
+                  aria-invalid={Boolean(editFieldErrors.nombre)}
+                  aria-describedby={editFieldErrors.nombre ? 'edit-user-nombre-error' : undefined}
+                  onChange={(event) => {
+                    setEditDraft((current) => ({ ...current, nombre: event.target.value }));
+                    setEditFieldErrors((current) => ({ ...current, nombre: undefined }));
+                    setFeedback(null);
+                  }}
+                />
+              </label>
+              {editFieldErrors.nombre ? (
+                <span id="edit-user-nombre-error" role="alert" className="admin-field-error">
+                  {editFieldErrors.nombre}
+                </span>
+              ) : null}
+            </div>
+            <div className="admin-form-field">
+              <label>
+                Apellido
+                <input
+                  value={editDraft.apellido}
+                  aria-invalid={Boolean(editFieldErrors.apellido)}
+                  aria-describedby={editFieldErrors.apellido ? 'edit-user-apellido-error' : undefined}
+                  onChange={(event) => {
+                    setEditDraft((current) => ({ ...current, apellido: event.target.value }));
+                    setEditFieldErrors((current) => ({ ...current, apellido: undefined }));
+                    setFeedback(null);
+                  }}
+                />
+              </label>
+              {editFieldErrors.apellido ? (
+                <span id="edit-user-apellido-error" role="alert" className="admin-field-error">
+                  {editFieldErrors.apellido}
+                </span>
+              ) : null}
+            </div>
+            <div className="admin-form-field">
+              <label>
+                Teléfono (opcional)
+                <input
+                  type="tel"
+                  value={editDraft.telefono}
+                  aria-invalid={Boolean(editFieldErrors.telefono)}
+                  aria-describedby={editFieldErrors.telefono ? 'edit-user-telefono-error' : undefined}
+                  onChange={(event) => {
+                    setEditDraft((current) => ({ ...current, telefono: event.target.value }));
+                    setEditFieldErrors((current) => ({ ...current, telefono: undefined }));
+                    setFeedback(null);
+                  }}
+                />
+              </label>
+              {editFieldErrors.telefono ? (
+                <span id="edit-user-telefono-error" role="alert" className="admin-field-error">
+                  {editFieldErrors.telefono}
+                </span>
+              ) : null}
+            </div>
           </div>
           <div className="admin-form-actions">
             <button type="submit" className="btn-primary" disabled={submitting}>{submitting ? 'Guardando…' : 'Guardar cambios'}</button>

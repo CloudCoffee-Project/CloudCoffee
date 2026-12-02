@@ -173,6 +173,10 @@ function AdjustmentForm({ offer, cafeteriaId, saving, setSaving, onCancel, onDon
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (pending.current) return;
+    if (!quantity.trim()) {
+      setError('Ingresa la cantidad a sumar o restar.');
+      return;
+    }
     const delta = Number(quantity);
     if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 10000) {
       setError('Ingresa un entero distinto de cero entre -10000 y 10000.');
@@ -199,7 +203,13 @@ function AdjustmentForm({ offer, cafeteriaId, saving, setSaving, onCancel, onDon
       } else if (failure instanceof ApiRequestError && (failure.status === 409 || failure.status === 404)) {
         onDone(`${failure.detail} Revisa el inventario actualizado antes de volver a ajustar.`);
       } else {
-        setError(failure instanceof ApiRequestError ? failure.detail : 'No se pudo confirmar el ajuste. Puedes reintentar.');
+        setError(
+          failure instanceof ApiRequestError
+            ? (failure.errors.length > 0
+              ? failure.errors.map((item) => item.message).join(' ')
+              : failure.detail)
+            : 'No se pudo confirmar el ajuste. Puedes reintentar.',
+        );
       }
     } finally {
       pending.current = null;
@@ -210,14 +220,15 @@ function AdjustmentForm({ offer, cafeteriaId, saving, setSaving, onCancel, onDon
   return <form className="admin-form-grid" aria-label={`Ajustar stock de ${offer.productoNombre}`} noValidate onSubmit={submit}>
     <p><strong>{offer.productoNombre}</strong> · {offer.stock} disponibles · Versión {offer.version}</p>
     <label>Cantidad a sumar o restar<input type="number" min="-10000" max="10000" step="1"
-      disabled={saving} value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
-    <label>Motivo<select value={reason} onChange={e => setReason(e.target.value as AdjustmentReason)} disabled={saving}>
+      aria-invalid={Boolean(error)} aria-describedby={error ? 'inventory-adjust-error' : undefined}
+      disabled={saving} value={quantity} onChange={e => { setQuantity(e.target.value); setError(''); }} /></label>
+    <label>Motivo<select value={reason} onChange={e => { setReason(e.target.value as AdjustmentReason); setError(''); }} disabled={saving}>
       {Object.entries(adjustmentReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select></label>
     <div className="admin-form-actions">
       <button className="btn-primary" disabled={saving}>{saving ? 'Guardando…' : 'Guardar ajuste'}</button>
       <button type="button" className="admin-btn-secondary" disabled={saving} onClick={onCancel}>Cancelar</button>
     </div>
-    {error && <p className="admin-feedback-error" role="alert">{error}</p>}
+    {error && <p id="inventory-adjust-error" className="admin-feedback-error" role="alert">{error}</p>}
   </form>;
 }

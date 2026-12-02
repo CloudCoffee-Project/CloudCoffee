@@ -1,33 +1,17 @@
 // src/app/(cliente)/pago/retorno.tsx
 //
-// Esta pantalla existe para el "Camino B" del deep link cloudcoffee://pago/retorno:
-// cuando el usuario backgroundeó o cerró la app durante el pago y el sistema
-// operativo termina abriendo la app directamente vía el scheme, en vez de que
-// el redirect sea interceptado por WebBrowser.openAuthSessionAsync (Camino A,
-// manejado en checkout.tsx).
-//
-// Expo Router ignora las carpetas entre paréntesis al armar la ruta, así que
-// aunque este archivo vive dentro de (cliente), responde exactamente a la
-// ruta /pago/retorno.
+// Retorno de Checkout Pro (App Link / Universal Link / deep link).
+// El backend redirige a .../pago/retorno?compraId=...&resultado=...
+// Esta pantalla NO confía en el resultado visual: solo reenvía compraId a
+// resultado-pago, que consulta GET /v1/compras/{compraId}/pago.
 
 import { useEffect, useRef } from 'react';
-import { View, ActivityIndicator } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import type { EstadoPagoVisual } from '../../../services/pagos';
 
-function normalizarEstado(valor: string | string[] | undefined): EstadoPagoVisual {
-  const v = Array.isArray(valor) ? valor[0] : valor;
-  switch (v) {
-    case 'approved':
-      return 'exitoso';
-    case 'rejected':
-      return 'rechazado';
-    case 'pending':
-    case 'in_process':
-      return 'pendiente';
-    default:
-      return 'desconocido';
-  }
+function primerValor(valor: string | string[] | undefined): string | undefined {
+  if (Array.isArray(valor)) return valor[0];
+  return valor;
 }
 
 export default function RetornoPagoScreen() {
@@ -38,30 +22,26 @@ export default function RetornoPagoScreen() {
     if (yaNavego.current) return;
     yaNavego.current = true;
 
-    const estadoCrudo = (params.status ?? params.collection_status) as
-      string | string[] | undefined;
+    const compraId =
+      primerValor(params.compraId as string | string[] | undefined) ??
+      primerValor(params.external_reference as string | string[] | undefined) ??
+      '';
 
-    const compraId = (
-      Array.isArray(params.external_reference)
-        ? params.external_reference[0]
-        : params.external_reference
-    ) as string | undefined;
-
-    const paymentId = (
-      Array.isArray(params.payment_id) ? params.payment_id[0] : params.payment_id
-    ) as string | undefined;
+    const pagoId =
+      primerValor(params.pagoId as string | string[] | undefined) ??
+      primerValor(params.payment_id as string | string[] | undefined) ??
+      primerValor(params.collection_id as string | string[] | undefined) ??
+      '';
 
     router.replace({
       pathname: '/resultado-pago',
       params: {
-        estado: normalizarEstado(estadoCrudo),
-        compraId: compraId ?? '',
-        paymentId: paymentId ?? '',
+        ...(compraId ? { compraId } : {}),
+        ...(pagoId ? { pagoId } : {}),
       },
     });
   }, [params]);
 
-  // Mientras se procesa la redirección, mostramos un loader breve.
   return (
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
       <ActivityIndicator size="large" />

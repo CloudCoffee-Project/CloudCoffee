@@ -8,7 +8,9 @@
 //     persiste en el historial; al abrirla (primer plano, segundo plano o app
 //     cerrada) queda marcada como leída.
 //   - Al abrir una notificación (toca en la bandeja o mientras corre),
-//     invoca `abrirNotificacion` con la ruta interna que trae data.url.
+//     invoca `abrirNotificacion` con la ruta que resuelve
+//     rutaDeNotificacion: detalle del producto si trae productoId, seguimiento
+//     en vivo de la orden si trae ordenId y data.url como respaldo (INT4-141).
 //   - Se desuscribe y limpia todo al desmontar.
 
 import { useEffect, useState } from 'react';
@@ -18,8 +20,8 @@ import type { Notification, NotificationResponse } from 'expo-notifications';
 import {
   configurarManejadorNotificaciones,
   registrarPush,
+  rutaDeNotificacion,
   suscribirRoladoDeToken,
-  urlDeNotificacion,
 } from '../services/notificacionesPush';
 import type { EstadoPush } from '../services/notificacionesPush';
 import { agregarNotificacion, paraHistorial } from '../services/historialNotificaciones';
@@ -56,8 +58,9 @@ function registrarEnBandeja(notificacion: Notification, leida: boolean): void {
   void agregarNotificacion({ ...registro, leida });
 }
 
-// Abre la ruta interna cuando el usuario toca una notificación (acción
-// "default"); ignora respuestas de acciones custom y notificaciones sin URL.
+// Abre la pantalla interna cuando el usuario toca una notificación (acción
+// "default"); ignora respuestas de acciones custom y notificaciones sin destino.
+// El mismo camino cubre la app abierta y el arranque en frío (INT4-141).
 function procesarApertura(
   respuesta: NotificationResponse,
   abrir: ((url: string) => void) | undefined
@@ -69,7 +72,7 @@ function procesarApertura(
   }
 
   const data = (respuesta.notification.request.content.data ?? {}) as Record<string, unknown>;
-  const url = urlDeNotificacion(data);
+  const url = rutaDeNotificacion(data);
   if (url) {
     abrir(url);
   }
@@ -110,7 +113,7 @@ export function useNotificacionesPush(
       setUltimaNotificacion({
         titulo: content.title ?? undefined,
         cuerpo: content.body ?? undefined,
-        url: urlDeNotificacion((content.data ?? {}) as Record<string, unknown>),
+        url: rutaDeNotificacion((content.data ?? {}) as Record<string, unknown>),
       });
     });
 

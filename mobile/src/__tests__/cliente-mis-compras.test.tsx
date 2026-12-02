@@ -161,6 +161,7 @@ describe('pantalla de Mis Compras', () => {
     expect(textoDe(item1)).toContain('compra-c1');
     expect(textoDe(item1)).toContain('🟢 Pagado');
     expect(textoDe(item1)).toContain('$4.300');
+    expect(textoDe(item1)).toContain('Cafetería Central');
 
     const item2 = tree.root.findByProps({ testID: 'compra-item-compra-c2' });
     expect(textoDe(item2)).toContain('compra-c2');
@@ -323,9 +324,9 @@ describe('confirmar y cancelar desde Mis Compras (INT4-37)', () => {
       compra('pagada', { estado: 'pagado' }),
       // Cancelada: es historial, no se vuelve a tocar.
       compra('cancelada', { estado: 'cancelado' }),
-      // En revisión: se puede cancelar, no confirmar (INT4-36 la dejó en revisión).
+      // En revisión: se puede confirmar o cancelar.
       compra('revision', { estado: 'revision_requerida' }),
-      // Pendiente de pago: se puede cancelar, no confirmar.
+      // Pendiente de pago (confirmando pago): sin acciones de cliente.
       compra('pendiente', { estado: 'pendiente_pago' }),
     ]);
 
@@ -338,13 +339,15 @@ describe('confirmar y cancelar desde Mis Compras (INT4-37)', () => {
       0
     );
 
-    // En revisión se puede confirmar o cancelar; en pendiente de pago solo cancelar.
+    // En revisión se puede confirmar o cancelar; pendiente de pago no permite acciones.
     expect(tree.root.findByProps({ testID: 'compra-confirmar-compra-revision' })).toBeDefined();
     expect(tree.root.findByProps({ testID: 'compra-cancelar-compra-revision' })).toBeDefined();
     expect(tree.root.findAllByProps({ testID: 'compra-confirmar-compra-pendiente' })).toHaveLength(
       0
     );
-    expect(tree.root.findByProps({ testID: 'compra-cancelar-compra-pendiente' })).toBeDefined();
+    expect(tree.root.findAllByProps({ testID: 'compra-cancelar-compra-pendiente' })).toHaveLength(
+      0
+    );
 
     act(() => tree.unmount());
   });

@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record UpdatePerfilRequest(
-    @Size(max = 100, message = "El nombre no puede sueprar los 100 caracteres.")
+    @Size(max = 100, message = "El nombre no puede superar los 100 caracteres.")
     @Schema(description = "Nombre", example = "Ana")
     String nombre,
 
@@ -14,7 +14,7 @@ public record UpdatePerfilRequest(
     @Schema(description = "Apellido", example = "Ejemplo")
     String apellido,
 
-    @Pattern(regexp = "^[0-9+ ()-]{6,20}$", message = "El telefono no tiene un formato valido.")
+    @Pattern(regexp = "^[0-9+ ()-]{6,20}$", message = "El teléfono no tiene un formato válido.")
     @Schema(description = "Teléfono", example = "+56 9 1234 5678")
     String telefono
 ){

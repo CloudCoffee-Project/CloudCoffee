@@ -24,7 +24,7 @@ export const ESTADOS_ORDEN_VISUAL: Record<EstadoOrden, EstadoOrdenVisual> = {
     texto: '#92400E',
   },
   pendiente_pago: {
-    etiqueta: '⏳ Pendiente de pago',
+    etiqueta: '⏳ Confirmando pago',
     fondo: '#FEF3C7',
     texto: '#92400E',
   },

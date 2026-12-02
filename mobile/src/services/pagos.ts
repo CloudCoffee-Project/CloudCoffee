@@ -1,27 +1,26 @@
 // src/services/pagos.ts
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
+import type { AxiosError } from 'axios';
 
 import { generarIdempotencyKey } from './intencionPago';
-import { httpClient } from './httpClient';
-import type { EscenarioPago, Orden, Pago } from '../types/domain';
+import { httpClient, toApiError, type ApiProblem } from './httpClient';
+import { ESCENARIO_PAGO_SIMULADO, PAGO_SIMULADO } from '../config/pago';
+import type { Orden, Pago } from '../types/domain';
 
-// INT4-130: la clave ya no se genera suelta en cada llamada. La intención
-// persistida (services/intencionPago.ts) es la dueña de la clave para que un
-// reintento reutilice exactamente el mismo Idempotency-Key.
 export { generarIdempotencyKey };
 
-// Scheme del deep link: debe coincidir con "scheme" en app.json (cloudcoffee).
-const DEEP_LINK_RETORNO = 'cloudcoffee://pago/retorno';
+// PAYMENT_MOBILE_RETURN_URL en Kubero debe ser esta URL base HTTPS, sin query.
+// Payment-service agrega ?compraId=...&resultado=exito|pendiente|fallo.
+export const RETORNO_PAGO_MOVIL = 'https://cloudcoffee.inf.uct.cl/pago/retorno';
 
 export interface ItemCarrito {
   ofertaId: string;
   cantidad: number;
 }
 
-// Datos de entrega y facturación que recopila el checkout (INT4-35). El contrato
-// actual del backend solo acepta { items } al crear la compra; estos datos se
-// mantienen por compatibilidad pero no se envían al backend.
+// Datos de entrega recopilados por checkout. El contrato actual de POST /v1/compras
+// solo acepta { items }; se mantienen por compatibilidad de firma.
 export interface DatosEntregaCompra {
   nombre: string;
   correo: string;
@@ -30,15 +29,7 @@ export interface DatosEntregaCompra {
   metodoEntrega: 'retiro' | 'envio';
 }
 
-// Estado de la compra en la respuesta de POST /v1/compras (contrato order-service).
-//   - 'pendiente_pago': registrada y falta el pago (pago simulado; sin initPoint
-//     se confirma en Mis Compras).
-//   - 'revision_requerida': registrada pero necesita revisión antes de confirmarse
-//     (no está pagada ni rechazada, no se debe volver a cobrar).
 export type EstadoCompraCreada = 'pendiente_pago' | 'revision_requerida';
-
-// Constante del estado de revisión: ninguna pantalla inventa el string (ver la
-// política de estados de types/domain.ts); la pantalla compara contra esta.
 export const ESTADO_COMPRA_REVISION_REQUERIDA: EstadoCompraCreada = 'revision_requerida';
 
 export interface CompraCreada {
@@ -46,10 +37,6 @@ export interface CompraCreada {
   estado: EstadoCompraCreada;
   initPoint?: string;
   montoTotal: number;
-  // El contrato actual de POST /v1/compras devuelve la Compra completa (con
-  // órdenes y pago null), no el DTO viejo con initPoint. Estos campos son
-  // opcionales para conservar el historial de pantallas/tests que usaban el
-  // DTO anterior sin initPoint.
   ordenes?: Orden[];
   pago?: Pago | null;
 }
@@ -61,8 +48,6 @@ export async function crearCompra(
 ): Promise<CompraCreada> {
   const response = await httpClient.post<CompraCreada>(
     '/v1/compras',
-    // El precio no viaja (lo recalcula el backend contra el catálogo). El contrato
-    // actual solo acepta { items }.
     { items },
     {
       headers: {
@@ -75,48 +60,40 @@ export async function crearCompra(
   return response.data;
 }
 
-// --- INT4-128: pago simulado de Order (sin proveedor externo) ----------------
-//
-// El checkout ya no abre un navegador de Mercado Pago: Order expone su propio
-// pago simulado con tres escenarios elegibles. El resultado es definitivo y lo
-// devuelve el backend; la app no decide el estado ni usa webhooks externos.
-// Las funciones de MP de abajo se conservan por historial (INT4-38/39/40) pero el
-// recorrido actual no las llama.
-const PAGOS_ENDPOINT = '/v1/compras';
+// --- Checkout Pro (pago real) ------------------------------------------------
 
-export type SimularPagoResponse = Pago;
+const PAGOS_ENDPOINT = '/v1/compras';
+export type CanalRetornoPago = 'web' | 'mobile';
 
 /**
- * POST /v1/compras/{compraId}/pago con { escenario }. Requiere Idempotency-Key
- * (UUID): repetir la misma clave y el mismo cuerpo reproduce la respuesta;
+ * POST /v1/compras/{compraId}/pago.
+ * Requiere Idempotency-Key UUID. Misma clave + mismo cuerpo reproduce respuesta;
  * otra clave con pago ya iniciado responde 409 PAGO_YA_INICIADO.
  *
- * INT4-130: el checkout pasa la clave de la intención persistida. El parámetro
- * sigue siendo opcional para conservar el contrato de las pantallas y tests
- * históricos que solo conocían compraId + escenario.
+ * Con EXPO_PUBLIC_PAYMENT_MODE=simulado se usa el contrato del pago simulado de
+ * Order ({ escenario }); en cualquier otro caso, Checkout Pro de Mercado Pago
+ * ({ canalRetorno: 'mobile' }).
  */
-export async function simularPago(
+export async function iniciarPago(
   compraId: string,
-  escenario: EscenarioPago,
   idempotencyKey: string = generarIdempotencyKey()
-): Promise<SimularPagoResponse> {
-  const response = await httpClient.post<SimularPagoResponse>(
-    `${PAGOS_ENDPOINT}/${compraId}/pago`,
-    { escenario },
-    {
-      headers: {
-        'Idempotency-Key': idempotencyKey,
-      },
-    }
-  );
+): Promise<Pago> {
+  const cuerpo = PAGO_SIMULADO
+    ? { escenario: ESCENARIO_PAGO_SIMULADO }
+    : { canalRetorno: 'mobile' as CanalRetornoPago };
+
+  const response = await httpClient.post<Pago>(`${PAGOS_ENDPOINT}/${compraId}/pago`, cuerpo, {
+    headers: {
+      'Idempotency-Key': idempotencyKey,
+    },
+  });
 
   return response.data;
 }
 
-/** GET /v1/compras/{compraId}/pago: estado real del pago, sin simulación local. */
-export async function consultarPago(compraId: string): Promise<SimularPagoResponse> {
-  const response = await httpClient.get<SimularPagoResponse>(`${PAGOS_ENDPOINT}/${compraId}/pago`);
-
+/** GET /v1/compras/{compraId}/pago: estado real del pago. */
+export async function consultarPago(compraId: string): Promise<Pago> {
+  const response = await httpClient.get<Pago>(`${PAGOS_ENDPOINT}/${compraId}/pago`);
   return response.data;
 }
 
@@ -124,45 +101,41 @@ export type ResultadoCheckout =
   { tipo: 'retorno_recibido'; url: string } | { tipo: 'cerrado_sin_confirmar' };
 
 export async function abrirCheckoutMercadoPago(initPoint: string): Promise<ResultadoCheckout> {
-  console.warn('[Pagos] Abriendo checkout embebido:', initPoint);
+  console.warn('[Pagos] Abriendo Checkout Pro:', initPoint);
 
-  const result = await WebBrowser.openAuthSessionAsync(initPoint, DEEP_LINK_RETORNO);
+  const result = await WebBrowser.openAuthSessionAsync(initPoint, RETORNO_PAGO_MOVIL, {
+    preferUniversalLinks: true,
+  });
 
   if (result.type === 'success' && 'url' in result) {
     return { tipo: 'retorno_recibido', url: result.url };
   }
 
-  // 'cancel' o 'dismiss': el usuario cerró el navegador antes de completar
   console.warn('[Pagos] Usuario cerró el navegador sin confirmar');
   return { tipo: 'cerrado_sin_confirmar' };
 }
 
-// --- INT4-39: parseo del deep link de retorno ---
+// --- Parseo del retorno (solo señal visual) ----------------------------------
 
 export type EstadoPagoVisual = 'exitoso' | 'rechazado' | 'pendiente' | 'desconocido';
 
 export interface RetornoPagoParseado {
   estado: EstadoPagoVisual;
   paymentId?: string;
-  compraId?: string; // viene en external_reference, si backend lo configuró así
+  compraId?: string;
   preferenceId?: string;
   merchantOrderId?: string;
 }
 
-/**
- * Normaliza los distintos nombres que Mercado Pago usa para el estado
- * (status en algunos casos, collection_status en otros) a un valor único.
- *
- * IMPORTANTE: este estado es solo informativo/visual. La confirmación real
- * del pago llega por el webhook al backend, nunca por este redirect.
- * Ver nota del manual técnico, sección payment-service.
- */
-function normalizarEstado(valor: string | null | undefined): EstadoPagoVisual {
+function normalizarResultado(valor: string | null | undefined): EstadoPagoVisual {
   switch (valor) {
+    case 'exito':
     case 'approved':
       return 'exitoso';
+    case 'fallo':
     case 'rejected':
       return 'rechazado';
+    case 'pendiente':
     case 'pending':
     case 'in_process':
       return 'pendiente';
@@ -172,25 +145,65 @@ function normalizarEstado(valor: string | null | undefined): EstadoPagoVisual {
 }
 
 /**
- * Parsea la URL de retorno recibida directamente desde
- * WebBrowser.openAuthSessionAsync (Camino A). Usa expo-linking porque esta
- * URL nunca pasa por el router de Expo: la intercepta la sesión de auth
- * antes de llegar al sistema operativo.
+ * Parsea la URL de retorno. La confirmación real del pago siempre se consulta
+ * al backend; este estado es solo una señal visual.
  */
 export function parsearRetornoPago(url: string): RetornoPagoParseado {
   const { queryParams } = Linking.parse(url);
 
-  const estadoCrudo =
+  const resultadoCrudo =
+    (queryParams?.resultado as string | undefined) ??
     (queryParams?.status as string | undefined) ??
     (queryParams?.collection_status as string | undefined);
 
   return {
-    estado: normalizarEstado(estadoCrudo),
+    estado: normalizarResultado(resultadoCrudo),
     paymentId:
       (queryParams?.payment_id as string | undefined) ??
       (queryParams?.collection_id as string | undefined),
-    compraId: queryParams?.external_reference as string | undefined,
+    compraId:
+      (queryParams?.compraId as string | undefined) ??
+      (queryParams?.external_reference as string | undefined),
     preferenceId: queryParams?.preference_id as string | undefined,
     merchantOrderId: queryParams?.merchant_order_id as string | undefined,
   };
+}
+
+// Errores de pago legibles para UI. El backend suele mandar detail en español.
+const MENSAJES_ERROR_PAGO: Record<string, string> = {
+  PAGO_EN_CONCILIACION:
+    'El pago todavía se está conciliando. Vuelve a intentarlo en unos segundos; no se cobró de nuevo.',
+  PROVEEDOR_NO_DISPONIBLE:
+    'El proveedor de pagos no está disponible en este momento. Inténtalo de nuevo más tarde.',
+  PAGO_YA_INICIADO: 'Esta compra ya tiene un pago iniciado. Consultaremos su estado real.',
+  IDEMPOTENCY_CONFLICT:
+    'La misma solicitud se envió con datos distintos. No se realizó ningún cobro; vuelve a intentarlo.',
+  IDEMPOTENCY_KEY_INVALIDA: 'No pudimos iniciar el pago de forma segura. Vuelve a intentarlo.',
+  REVISION_REQUERIDA:
+    'Tu compra necesita revisión antes de poder pagarse. La verás en Mis compras cuando esté lista.',
+  RESERVA_VENCIDA: 'El plazo de esta compra terminó. Crea una compra nueva para continuar.',
+  SOLICITUD_INVALIDA: 'No pudimos enviar la solicitud de pago. Vuelve a intentarlo.',
+  ESTADO_INVALIDO: 'La compra ya no está disponible para iniciar un pago.',
+};
+
+export function mensajeErrorPago(error: unknown): string {
+  const apiError = toApiError(error as AxiosError<ApiProblem>);
+  const code = apiError.problem?.code;
+  if (code && MENSAJES_ERROR_PAGO[code]) {
+    return MENSAJES_ERROR_PAGO[code];
+  }
+  const detail = apiError.problem?.detail?.trim();
+  // Spring responde 400 "Failed to read request" cuando el cuerpo no calza con
+  // el contrato del pago. Suele ocurrir si la app y el backend usan modos
+  // distintos (Mercado Pago vs. simulado); el texto crudo no le dice nada al
+  // usuario.
+  if (apiError.status === 400 && detail && /failed to read request/i.test(detail)) {
+    return 'No pudimos iniciar el pago: la app y el servidor no usan el mismo modo de pago. Revisa la configuración e inténtalo de nuevo.';
+  }
+  if (detail) return detail;
+  return apiError.message || 'No pudimos procesar el pago. Inténtalo de nuevo.';
+}
+
+export function esPagoPendiente(pago: Pago | null | undefined): boolean {
+  return pago?.estado === 'pendiente' || pago?.estado === 'requiere_conciliacion';
 }
