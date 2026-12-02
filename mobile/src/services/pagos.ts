@@ -5,6 +5,7 @@ import type { AxiosError } from 'axios';
 
 import { generarIdempotencyKey } from './intencionPago';
 import { httpClient, toApiError, type ApiProblem } from './httpClient';
+import { ESCENARIO_PAGO_SIMULADO, PAGO_SIMULADO } from '../config/pago';
 import type { Orden, Pago } from '../types/domain';
 
 export { generarIdempotencyKey };
@@ -65,23 +66,27 @@ const PAGOS_ENDPOINT = '/v1/compras';
 export type CanalRetornoPago = 'web' | 'mobile';
 
 /**
- * POST /v1/compras/{compraId}/pago con { canalRetorno: 'mobile' }.
+ * POST /v1/compras/{compraId}/pago.
  * Requiere Idempotency-Key UUID. Misma clave + mismo cuerpo reproduce respuesta;
  * otra clave con pago ya iniciado responde 409 PAGO_YA_INICIADO.
+ *
+ * Con EXPO_PUBLIC_PAYMENT_MODE=simulado se usa el contrato del pago simulado de
+ * Order ({ escenario }); en cualquier otro caso, Checkout Pro de Mercado Pago
+ * ({ canalRetorno: 'mobile' }).
  */
 export async function iniciarPago(
   compraId: string,
   idempotencyKey: string = generarIdempotencyKey()
 ): Promise<Pago> {
-  const response = await httpClient.post<Pago>(
-    `${PAGOS_ENDPOINT}/${compraId}/pago`,
-    { canalRetorno: 'mobile' as CanalRetornoPago },
-    {
-      headers: {
-        'Idempotency-Key': idempotencyKey,
-      },
-    }
-  );
+  const cuerpo = PAGO_SIMULADO
+    ? { escenario: ESCENARIO_PAGO_SIMULADO }
+    : { canalRetorno: 'mobile' as CanalRetornoPago };
+
+  const response = await httpClient.post<Pago>(`${PAGOS_ENDPOINT}/${compraId}/pago`, cuerpo, {
+    headers: {
+      'Idempotency-Key': idempotencyKey,
+    },
+  });
 
   return response.data;
 }
@@ -188,6 +193,13 @@ export function mensajeErrorPago(error: unknown): string {
     return MENSAJES_ERROR_PAGO[code];
   }
   const detail = apiError.problem?.detail?.trim();
+  // Spring responde 400 "Failed to read request" cuando el cuerpo no calza con
+  // el contrato del pago. Suele ocurrir si la app y el backend usan modos
+  // distintos (Mercado Pago vs. simulado); el texto crudo no le dice nada al
+  // usuario.
+  if (apiError.status === 400 && detail && /failed to read request/i.test(detail)) {
+    return 'No pudimos iniciar el pago: la app y el servidor no usan el mismo modo de pago. Revisa la configuración e inténtalo de nuevo.';
+  }
   if (detail) return detail;
   return apiError.message || 'No pudimos procesar el pago. Inténtalo de nuevo.';
 }

@@ -101,7 +101,9 @@ export default function DetalleOrdenScreen() {
 
             <View style={styles.card}>
               <Text style={styles.orderLabel}>N° DE PEDIDO</Text>
-              <Text style={styles.orderId}>#{ordenId}</Text>
+              <Text style={styles.orderId} numberOfLines={1} ellipsizeMode="middle">
+                #{ordenId}
+              </Text>
               <View style={styles.divider} />
               <View style={styles.detailRow}>
                 <Text style={styles.detailLabel}>Documento</Text>
@@ -234,10 +236,10 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   orderId: {
-    color: '#0052CC',
-    fontSize: 26,
-    fontWeight: '900',
-    letterSpacing: -0.5,
+    color: '#1D2433',
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   divider: {
     height: 1,

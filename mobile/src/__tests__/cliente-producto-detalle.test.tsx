@@ -774,6 +774,24 @@ describe('aviso de producto agregado (INT4-32)', () => {
       jest.useRealTimers();
     }
   });
+
+  it('ofrece un atajo al carrito con las unidades agregadas', async () => {
+    const tree = await renderDetalle();
+
+    // Sin nada en el carrito no hay atajo: no se ofrece ir a una pantalla vacía.
+    expect(() => tree.root.findByProps({ testID: 'producto-detalle-ir-carrito' })).toThrow();
+
+    await agregar(tree);
+
+    const atajo = tree.root.findByProps({ testID: 'producto-detalle-ir-carrito' });
+    expect(textoDe(atajo)).toContain('Ver carrito (1)');
+
+    await act(async () => {
+      atajo.props.onPress();
+    });
+
+    expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/carrito');
+  });
 });
 
 // Orden de las cafeterías por precio (INT4-31). El servicio entrega las ofertas

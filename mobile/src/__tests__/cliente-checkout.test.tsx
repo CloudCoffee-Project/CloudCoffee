@@ -67,6 +67,13 @@ jest.mock(
   () => jest.requireActual('../test-utils').asyncStorageMock
 );
 
+// Estos tests cubren el checkout por defecto (Checkout Pro). El modo simulado
+// tiene su propia prueba de contrato en pagos-simulado.test.ts.
+jest.mock('../config/pago', () => ({
+  PAGO_SIMULADO: false,
+  ESCENARIO_PAGO_SIMULADO: 'aprobar',
+}));
+
 // Los servicios de pago se mockean: la pantalla orquesta llamadas, no las
 // implementa. Los defaults permiten el camino feliz y cada test los afina.
 jest.mock('../services/pagos', () => {
