@@ -155,4 +155,17 @@ describe('servicio de pagos - parsearRetornoPago', () => {
     expect(resultado.estado).toBe('exitoso');
     expect(resultado.paymentId).toBe('col_777');
   });
+
+  it('lee retorno HTTPS de Checkout Pro con resultado y compraId', () => {
+    mockedLinking.parse.mockReturnValue({
+      queryParams: { resultado: 'exito', compraId: 'cmp-123' },
+    } as any);
+
+    const resultado = parsearRetornoPago(
+      'https://cloudcoffee.inf.uct.cl/pago/retorno?compraId=cmp-123&resultado=exito'
+    );
+
+    expect(resultado.estado).toBe('exitoso');
+    expect(resultado.compraId).toBe('cmp-123');
+  });
 });

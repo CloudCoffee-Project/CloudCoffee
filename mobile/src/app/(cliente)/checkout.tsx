@@ -1,63 +1,21 @@
 // src/app/(cliente)/checkout.tsx
 //
-// Pantalla de checkout (finalización de pedido, INT4-35): recopila los datos de
-// la transacción y envía la orden al backend con POST /v1/compras. Es UNA sola
-// pantalla, en línea con el mockup (paso "Pago & Revisión"), que además dice si
-// la compra llegó al backend o no.
+// Pantalla de checkout (finalización de pedido): recopila datos y envía
+// POST /v1/compras. Luego inicia Checkout Pro real con
+// POST /v1/compras/{compraId}/pago { canalRetorno: 'mobile' }.
 //
-// Estructura (según la especificación):
-//   - Resumen del pedido: líneas del carrito agrupadas por punto de retiro,
-//     desglose de precios (Subtotal / Despacho / Impuestos) y total a pagar.
-//   - Datos de entrega y facturación: campos validados (nombre completo, correo y
-//     teléfono). No hay dirección porque CloudCoffee solo retira en cafetería, así
-//     que el método de entrega se informa en vez de elegirse y el despacho es $0.
-//   - Método de pago (INT4-128): PAGO SIMULADO de Order. El cliente NO elige si
-//     se aprueba, se rechaza o queda pendiente: Order decide el estado real.
-//     El `escenario` que exige el contrato se fija en config/pagoSimulado.ts y
-//     no se muestra ni se puede cambiar en la pantalla. No hay Mercado Pago,
-//     initPoint, navegador de pago ni webhooks externos.
-//   - Botón principal "Confirmar y Pagar $X": al pulsarlo entra en estado de
-//     carga (spinner + deshabilitado) para evitar dobles envíos o dobles cobros.
+// Flujo:
+//   - Valida formulario localmente antes de llamar al backend.
+//   - Crea compra (o reutiliza compraId de intención guardada).
+//   - Consulta GET /v1/compras/{compraId}/pago primero: si ya existe pago, navega
+//     a resultado-pago con estado real (sin cobrar de nuevo).
+//   - Si no existe pago, inicia Checkout Pro y abre initPoint en navegador.
+//   - El retorno del navegador/App Link es solo señal visual; el estado real se
+//     confirma siempre con GET /v1/compras/{compraId}/pago.
+//   - El carrito se vacía solo cuando el pago real queda aprobado.
 //
-// Lógica y envío:
-//   El botón valida primero los datos de entrega; si algo falta, muestra el
-//   error debajo del campo sin llamar al backend. Con el formulario válido
-//   dispara POST /v1/compras con { items } y luego POST
-//   /v1/compras/{compraId}/pago con el escenario configurado.
-//
-// INT4-130/131: la clave Idempotency-Key y el escenario se guardan en
-// AsyncStorage (services/intencionPago.ts). Al reabrir o reintentar se consulta
-// primero GET /v1/compras/{compraId}/pago; si el pago ya existe se va directo al
-// resultado con ese compraId, y si no existe se reutiliza la MISMA clave junto
-// con el escenario configurado. Así un reintento nunca crea un segundo pago
-// (409 PAGO_YA_INICIADO) ni revive una elección antigua del usuario.
-//
-// Estados de pago (los devuelve Order, no los inventa la app):
-//   - aprobado: la compra se concretó → se vacía el carrito y resultado-pago
-//     consulta el estado real y lleva al QR de retiro con el compraId.
-//   - rechazado: NO se vacía el carrito → resultado-pago ofrece volver a
-//     intentar sin perder los productos.
-//   - pendiente: queda una orden en vivo; resultado-pago lleva al seguimiento.
-//   - 200/201 con estado "revisión requerida" (INT4-36): la compra quedó
-//     registrada pero necesita revisión antes de confirmarse → la misma
-//     pantalla muestra "Tu compra está en revisión" con el número de orden.
-//     No está confirmada ni fallida: no se abre Mercado Pago, no se vuelve a
-//     cobrar y no se ofrece reintentar el pago.
-//   - 401/403: se muestra "Se requiere autenticación válida..." y el aviso
-//     "Nada se cobró y tu carrito sigue listo", con "Volver a intentar" y
-//     "Volver al carrito".
-//   - 400/500: mensaje contextual del backend (rechazo, fondos insuficientes,
-//     etc.) en la misma vista de fallo, con el carrito intacto.
-//
-// El backend todavía no expone POST /v1/compras (el gateway no rutea /v1/compras
-// y order-service es un stub sin controller ni tablas): hoy el usuario ve la
-// vista de fallo (401 del gateway). Cuando el backend implemente su lado, esta
-// pantalla funciona sin cambios. Ver docs/contratos-backend.md, fila 6.
-//
-// A2 (INT4-127): al abrir se consulta GET /v1/auth/users/me y se precargan el
-// nombre completo, el correo y el teléfono de la cuenta. Los tres campos siguen
-// siendo editables, "Usar mis datos" restaura la precarga y un fallo del perfil
-// deja el formulario vacío sin bloquear la compra.
+// Idempotencia: la intención (idempotencyKey + compraId) se persiste en
+// AsyncStorage para reintentos/reaperturas sin duplicar pagos.
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -66,19 +24,18 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AxiosError } from 'axios';
 
-import { ESCENARIO_PAGO_CLIENTE } from '../../config/pagoSimulado';
 import { useCarrito } from '../../context/CarritoContext';
 import { obtenerPerfil } from '../../services/auth';
 import { ApiProblem, getAccessToken, toApiError } from '../../services/httpClient';
-// ItemCarrito de pagos es el payload de POST /v1/compras (solo ofertaId y
-// cantidad) y no la línea del carrito de types/domain, que trae además el nombre
-// y el precio. Se importa con alias para que no se confundan los dos.
 import {
+  abrirCheckoutMercadoPago,
   consultarPago,
   crearCompra,
   ESTADO_COMPRA_REVISION_REQUERIDA,
+  esPagoPendiente,
   generarIdempotencyKey,
-  simularPago,
+  iniciarPago,
+  mensajeErrorPago,
   type DatosEntregaCompra,
   type ItemCarrito as ItemCarritoPago,
 } from '../../services/pagos';
@@ -177,9 +134,7 @@ export default function CheckoutScreen() {
   );
   const [mensajeError, setMensajeError] = useState<string | undefined>(params.mensaje);
   const [procesando, setProcesando] = useState(false);
-  // INT4-130/131: intención persistida (clave + escenario + compraId). Se
-  // restaura al montar para reutilizar la clave; el escenario siempre se toma
-  // de la configuración del despliegue, nunca de una elección en la UI.
+  // Intención persistida (idempotencyKey + compraId) para reintentos seguros.
   const [intencion, setIntencion] = useState<IntencionPago | null>(null);
 
   // Datos de entrega y facturación (formulario validado al confirmar).
@@ -199,12 +154,7 @@ export default function CheckoutScreen() {
   const [cargandoPerfil, setCargandoPerfil] = useState(true);
   const [errorPerfil, setErrorPerfil] = useState(false);
 
-  // INT4-130: al reabrir el checkout se retoma la intención guardada. Si ya
-  // existe la compra se consulta PRIMERO el pago (GET .../pago) y se navega al
-  // resultado para mostrar siempre el estado real: con pago pendiente se
-  // conserva la intención, con pago terminal se libera para permitir una compra
-  // nueva, y con 404 se conservan compraId y clave para reintentar sin crear
-  // un segundo pago.
+  // Al reabrir, si hay compra con pago existente, consultar estado real y navegar.
   useEffect(() => {
     let activo = true;
 
@@ -233,15 +183,10 @@ export default function CheckoutScreen() {
           params: { compraId: compraReanudada, pagoId: pago.pagoId },
         });
 
-        if (pago.estado === 'pendiente') {
-          // Pendiente: se conserva la intención para reanudar el seguimiento.
+        if (esPagoPendiente(pago)) {
           return;
         }
 
-        // Aprobado o rechazado: el flujo terminó, pero el estado real ya se
-        // está mostrando en resultado-pago. Se cierra la intención porque el
-        // contrato pide una compra nueva para reintentar (un rechazo no se
-        // recobra con otra clave sobre la misma compra).
         await limpiarIntencionPago();
         if (activo) {
           setIntencion(null);
@@ -249,7 +194,6 @@ export default function CheckoutScreen() {
       } catch (thrown) {
         const apiError = toApiError(thrown as AxiosError<ApiProblem>);
         if (apiError.status === 404) {
-          // Pago no iniciado todavía: se conserva la intención para reintentar.
           return;
         }
         console.warn('[Checkout] No se pudo consultar el pago previo:', apiError.message);
@@ -312,8 +256,6 @@ export default function CheckoutScreen() {
   }, [perfilOriginal]);
 
   const confirmar = useCallback(async (): Promise<void> => {
-    // 1) Validación local antes de tocar el backend: no se envía un pedido sin
-    //    los datos de entrega completos.
     const erroresForm = validarFormulario(formulario);
     setErrores(erroresForm);
     if (Object.values(erroresForm).some(Boolean)) {
@@ -323,9 +265,6 @@ export default function CheckoutScreen() {
     setProcesando(true);
 
     try {
-      // 2) Sin sesión no hay token que mandar. No se intenta la llamada: el
-      //    httpClient solo inyecta el Authorization cuando hay token, y un 401
-      //    sin sesión que se pueda refrescar produce un error que no dice nada.
       const accessToken = getAccessToken();
       if (!accessToken) {
         setMensajeError(TEXTO_AUTH);
@@ -333,9 +272,6 @@ export default function CheckoutScreen() {
         return;
       }
 
-      // 3) El payload es solo ofertaId y cantidad (el precio no viaja: lo
-      //    recalcula el backend contra el catálogo) más los datos de entrega y
-      //    facturación recopilados por esta pantalla.
       const payload: ItemCarritoPago[] = items.map((linea) => ({
         ofertaId: linea.ofertaId,
         cantidad: linea.cantidad,
@@ -348,33 +284,19 @@ export default function CheckoutScreen() {
         metodoEntrega: METODO_ENTREGA,
       };
 
-      // 3) INT4-130/131: recuperar (o crear) la intención. El mismo UUID viaja
-      //    en el pago aunque se reintente: cambiarlo daría 409 PAGO_YA_INICIADO.
-      //    Si quedó una intención de una versión anterior con otro escenario, se
-      //    normaliza al configurado: el estado final lo decide Order de todas
-      //    formas y el pago previo ya se consultó arriba.
-      let intencionActual = intencion ?? {
+      let intencionActual: IntencionPago = intencion ?? {
         idempotencyKey: generarIdempotencyKey(),
-        escenario: ESCENARIO_PAGO_CLIENTE,
       };
-      if (intencionActual.escenario !== ESCENARIO_PAGO_CLIENTE) {
-        intencionActual = { ...intencionActual, escenario: ESCENARIO_PAGO_CLIENTE };
-      }
 
       let compraIdResuelto = compraIdParam ?? intencionActual.compraId;
 
       if (!compraIdResuelto) {
         const compra = await crearCompra(payload, accessToken, datosEntrega);
 
-        // INT4-36: el backend puede responder que la compra quedó registrada
-        // pero en revisión. No está confirmada ni es un fallo: la misma
-        // pantalla muestra la vista de revisión. Se chequea ANTES del pago.
         if (compra.estado === ESTADO_COMPRA_REVISION_REQUERIDA) {
           vaciar();
           setCompraId(compra.compraId);
           setMontoTotal(compra.montoTotal);
-          // No se puede pagar una compra en revisión: se cierra la intención
-          // para no reutilizar su clave en una compra distinta.
           await limpiarIntencionPago();
           setIntencion(null);
           setVista('revision_requerida');
@@ -390,66 +312,70 @@ export default function CheckoutScreen() {
       setCompraId(compraIdResuelto);
       setIntencion(intencionActual);
 
-      // 4) Consultar PRIMERO el pago existente. Si Order ya tiene pago no se
-      //    simula otra vez: resultado-pago consultará y mostrará el estado real.
+      // Consultar pago existente antes de iniciar uno nuevo.
+      let pago = null as Awaited<ReturnType<typeof consultarPago>> | null;
       try {
-        const pagoExistente = await consultarPago(compraIdResuelto);
-        if (pagoExistente.estado !== 'pendiente') {
-          await limpiarIntencionPago();
-          setIntencion(null);
-        }
-        router.replace({
-          pathname: '/resultado-pago',
-          params: { compraId: compraIdResuelto, pagoId: pagoExistente.pagoId },
-        });
-        return;
+        pago = await consultarPago(compraIdResuelto);
       } catch (thrown) {
         const apiError = toApiError(thrown as AxiosError<ApiProblem>);
         if (apiError.status !== 404) {
-          // Sin conexión o error del gateway: se intenta con la MISMA clave;
-          // la idempotencia del backend evita duplicar el pago.
           console.warn('[Checkout] No se pudo consultar el pago previo:', apiError.message);
         }
       }
 
-      // 5) Pago simulado de Order con la clave de la intención. El backend
-      //    decide el estado final; no hay navegador, initPoint ni webhook.
-      const pago = await simularPago(
-        compraIdResuelto,
-        intencionActual.escenario,
-        intencionActual.idempotencyKey
-      );
+      if (!pago) {
+        try {
+          pago = await iniciarPago(compraIdResuelto, intencionActual.idempotencyKey);
+        } catch (thrown) {
+          const apiError = toApiError(thrown as AxiosError<ApiProblem>);
+          if (apiError.status === 409 && apiError.problem?.code === 'PAGO_YA_INICIADO') {
+            pago = await consultarPago(compraIdResuelto);
+          } else {
+            throw thrown;
+          }
+        }
+      }
+
+      // Abrir Checkout Pro solo si hay initPoint y el pago sigue pendiente.
+      if (pago.initPoint && esPagoPendiente(pago)) {
+        await abrirCheckoutMercadoPago(pago.initPoint);
+        // El retorno es solo señal visual: consultar estado real.
+        // Poll corto: el webhook puede tardar unos segundos tras pagar en MP.
+        for (let intento = 0; intento < 4; intento += 1) {
+          try {
+            pago = await consultarPago(compraIdResuelto);
+            if (!esPagoPendiente(pago)) break;
+          } catch (thrown) {
+            console.warn(
+              '[Checkout] No se pudo consultar pago tras retorno:',
+              toApiError(thrown as AxiosError<ApiProblem>).message
+            );
+            break;
+          }
+          if (intento < 3) {
+            await new Promise((r) => setTimeout(r, 2000));
+          }
+        }
+      }
 
       if (pago.estado === 'aprobado') {
         vaciar();
       }
 
-      // Pendiente: se conserva la intención para que reabrir consulte el pago.
-      // Aprobado/rechazado son terminales: se cierra (el contrato exige una
-      // compra nueva para volver a intentar un pago rechazado).
-      if (pago.estado !== 'pendiente') {
+      if (!esPagoPendiente(pago)) {
         await limpiarIntencionPago();
         setIntencion(null);
       }
 
-      // replace y no push: volver atrás desde el resultado no debe devolver al
-      // checkout, que volvería a ofrecer pagar una orden ya creada. El CompraId
-      // viaja siempre: resultado-pago consulta el estado real con él y decide
-      // el destino (QR, orden en vivo o carrito).
       router.replace({
         pathname: '/resultado-pago',
         params: { compraId: compraIdResuelto, pagoId: pago.pagoId },
       });
     } catch (thrown) {
       const apiError = toApiError(thrown as AxiosError<ApiProblem>);
-      console.error('[Checkout] No se pudo crear la compra:', apiError.message);
-
-      // 6) 401/403 → mensaje de autenticación de la especificación; cualquier
-      //    otro error (400/500, red) → mensaje contextual del backend. Nada se
-      //    registró y el carrito queda intacto: la misma pantalla pasa a la
-      //    vista de fallo.
+      console.error('[Checkout] No se pudo procesar el pago:', apiError.message);
       const esAuth = apiError.status === 401 || apiError.status === 403;
-      setMensajeError(esAuth ? TEXTO_AUTH : apiError.message);
+      setMensajeError(esAuth ? TEXTO_AUTH : mensajeErrorPago(thrown));
       setVista('fallo');
     } finally {
       setProcesando(false);
@@ -858,20 +784,18 @@ export default function CheckoutScreen() {
           )}
         </View>
 
-        {/* INT4-128/131: pago de Order, sin navegador ni pasarela externa.
-            El resultado no se elige acá: lo decide Order. */}
         <View style={styles.pagoSeccion} testID="checkout-pago-seccion">
           <Text style={styles.seccionTitulo}>Método de Pago</Text>
           <View style={styles.metodoPago} testID="checkout-metodo-pago">
             <Text style={styles.metodoPagoIcono}>💳</Text>
             <View style={styles.metodoPagoInfo}>
-              <Text style={styles.metodoPagoNombre}>Confirmación de pago</Text>
+              <Text style={styles.metodoPagoNombre}>Mercado Pago (Checkout Pro)</Text>
               <Text style={styles.metodoPagoDetalle}>
-                Confirmamos el resultado de tu compra antes de habilitar el retiro.
+                Te llevaremos a Mercado Pago para completar el pago. Al volver, confirmaremos el
+                estado real con el backend antes de habilitar el retiro.
               </Text>
             </View>
           </View>
-          {/* INT4-130: aviso cuando se retoma una intención guardada. */}
           {!!intencion?.compraId && (
             <View style={styles.avisoReanudacion} testID="checkout-intencion-recuperada">
               <Text style={styles.avisoReanudacionTexto}>
@@ -898,8 +822,8 @@ export default function CheckoutScreen() {
         </Presionable>
 
         <Text style={styles.nota} testID="checkout-nota">
-          Al confirmar se validan tus datos, se crea la compra y se confirma el pago. La pantalla
-          siguiente consulta el estado real antes de mostrarte el retiro o el seguimiento.
+          Al confirmar se validan tus datos y se crea la compra. Luego abrirás Mercado Pago y, al
+          volver, consultaremos el estado real antes de mostrarte el retiro o el seguimiento.
         </Text>
       </ScrollView>
     );

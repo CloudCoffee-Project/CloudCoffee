@@ -22,7 +22,7 @@ import CheckoutScreen from '../app/(cliente)/checkout';
 import { CarritoProvider, useCarrito } from '../context/CarritoContext';
 import { obtenerPerfil } from '../services/auth';
 import { ApiError } from '../services/httpClient';
-import { consultarPago, crearCompra, simularPago } from '../services/pagos';
+import { consultarPago, crearCompra, iniciarPago } from '../services/pagos';
 import { desmontar, escribir, limpiarRouter, pulsar, routerMock, texto } from '../test-utils';
 import type { NuevoItemCarrito, Pago, PerfilUsuario } from '../types/domain';
 
@@ -50,8 +50,12 @@ jest.mock('../context/AuthContext', () => ({
 jest.mock('../services/pagos', () => ({
   crearCompra: jest.fn(),
   consultarPago: jest.fn(),
-  simularPago: jest.fn(),
-  abrirCheckoutMercadoPago: jest.fn(),
+  iniciarPago: jest.fn(),
+  abrirCheckoutMercadoPago: jest.fn(async () => ({ tipo: 'cerrado_sin_confirmar' })),
+  mensajeErrorPago: jest.fn((e: any) => e?.message ?? 'error'),
+  esPagoPendiente: jest.fn(
+    (p: any) => p?.estado === 'pendiente' || p?.estado === 'requiere_conciliacion'
+  ),
   parsearRetornoPago: jest.fn(),
   generarIdempotencyKey: jest.requireActual('../services/pagos').generarIdempotencyKey,
   ESTADO_COMPRA_REVISION_REQUERIDA: 'revision_requerida',
@@ -68,7 +72,7 @@ jest.mock('../services/httpClient', () => {
 
 const mockCrearCompra = crearCompra as unknown as jest.Mock;
 const mockConsultarPago = consultarPago as unknown as jest.Mock;
-const mockSimularPago = simularPago as unknown as jest.Mock;
+const mockIniciarPago = iniciarPago as unknown as jest.Mock;
 const mockObtenerPerfil = obtenerPerfil as unknown as jest.Mock;
 const mockUseLocalSearchParams = useLocalSearchParams as unknown as jest.Mock;
 const mockGetItem = AsyncStorage.getItem as unknown as jest.Mock;
@@ -195,8 +199,8 @@ beforeEach(() => {
   });
   mockConsultarPago.mockReset();
   mockConsultarPago.mockRejectedValue(new ApiError('PAGO_NO_ENCONTRADO', 404));
-  mockSimularPago.mockReset();
-  mockSimularPago.mockResolvedValue(PAGO_APROBADO);
+  mockIniciarPago.mockReset();
+  mockIniciarPago.mockResolvedValue(PAGO_APROBADO);
   mockGetItem.mockReset();
   mockGetItem.mockResolvedValue(null);
 });
@@ -328,7 +332,7 @@ describe('INT4-146: fallo o demora del perfil', () => {
     await pulsar(tree, 'checkout-confirmar');
 
     expect(mockCrearCompra).toHaveBeenCalledWith(...payloadEsperado());
-    expect(mockSimularPago).toHaveBeenCalledWith('cmp-1', expect.any(String), expect.any(String));
+    expect(mockIniciarPago).toHaveBeenCalledWith('cmp-1', expect.any(String));
     expect(routerMock.replace).toHaveBeenCalledWith({
       pathname: '/resultado-pago',
       params: { compraId: 'cmp-1', pagoId: 'pago-1' },

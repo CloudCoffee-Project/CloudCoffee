@@ -9,7 +9,8 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "cl.cloudcoffee.mobile"
+      "bundleIdentifier": "cl.cloudcoffee.mobile",
+      "associatedDomains": ["applinks:cloudcoffee.inf.uct.cl"]
     },
     "android": {
       "package": "cl.cloudcoffee.mobile",
@@ -19,7 +20,21 @@
         "backgroundImage": "./assets/images/icon.png",
         "monochromeImage": "./assets/images/icon.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "cloudcoffee.inf.uct.cl",
+              "pathPrefix": "/pago/retorno"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "output": "static",
