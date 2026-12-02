@@ -356,7 +356,7 @@ describe('INT4-129: recorrido de compra sin pantallas huérfanas', () => {
   it('aprobado: checkout → resultado → QR de retiro, con el carrito vaciado', async () => {
     const { tree: checkout, params } = await confirmarEnCheckout('aprobado', 'pago-aprobado');
     expect(leerCarrito(checkout).items).toEqual([]);
-    expect(mockIniciarPago).toHaveBeenCalledWith(COMPRA_ID, 'mobile', expect.any(String));
+    expect(mockIniciarPago).toHaveBeenCalledWith(COMPRA_ID, expect.any(String));
 
     configurarConsulta('aprobado', 'pago-aprobado', 'listo_para_retiro');
     const resultado = await renderizarResultado(params);
