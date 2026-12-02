@@ -96,7 +96,9 @@ function instruccionDelEstado(estado: EstadoOrden | null, cafeteria: string | nu
     case 'pendiente_pago':
       return 'Tu pago está en proceso. Apenas se confirme, la cafetería recibirá el pedido.';
     case 'pagado':
-      return `La cafetería${lugar} está preparando tu pedido. Te avisaremos cuando esté listo.`;
+      return cafeteria
+        ? `${cafeteria} está preparando tu pedido. Te avisaremos cuando esté listo.`
+        : 'La cafetería está preparando tu pedido. Te avisaremos cuando esté listo.';
     case 'listo_para_retiro':
       return `Tu pedido te espera${lugar}. Abre tu código de retiro y muéstralo en la barra.`;
     case 'no_retirado_pendiente_revision':
