@@ -1,10 +1,9 @@
 // src/app/(cliente)/resultado-pago.tsx
 //
-// INT4-128 / INT4-130: puente entre el pago simulado de Order y el recorrido de
-// retiro. La pantalla NO confía en el estado que venga por params (eso era del
-// flujo de Mercado Pago): al ganar foco consulta PRIMERO
-// GET /v1/compras/{compraId}/pago y después GET /v1/compras/{compraId} para las
-// órdenes. Decide con el pago real del backend:
+// Puente entre Checkout Pro y el recorrido de retiro.
+// NO confía en params de retorno: consulta PRIMERO
+// GET /v1/compras/{compraId}/pago y después GET /v1/compras/{compraId}.
+// Decide con el estado real del backend:
 //   - aprobado  → /(cliente)/qr-retiro con el compraId (el QR lo habilita Order).
 //   - pendiente → /(cliente)/seguimientos (orden en vivo con GET + WebSocket).
 //   - rechazado → esta misma vista ofrece volver al carrito, que NO se vació.
@@ -74,7 +73,7 @@ function textoUnico(valor: string | string[] | undefined): string | undefined {
 // crudos y olvide uno de los valores reales del CHECK de `pagos.estado`.
 function resultadoDeEstadoPago(estado: EstadoPago): Resultado {
   if (estado === 'aprobado') return 'aprobado';
-  if (estado === 'rechazado') return 'rechazado';
+  if (estado === 'rechazado' || estado === 'cancelado' || estado === 'vencido') return 'rechazado';
   return 'pendiente';
 }
 

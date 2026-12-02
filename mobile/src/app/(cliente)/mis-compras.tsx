@@ -52,7 +52,7 @@ function etiquetaDeEstadoCompra(estado: EstadoCompra): string {
     case 'revision_requerida':
       return '🟡 Requiere revisión';
     case 'pendiente_pago':
-      return '⏳ Pendiente de pago';
+      return '⏳ Confirmando pago';
     case 'pagado':
       return '🟢 Pagado';
     case 'cancelado':

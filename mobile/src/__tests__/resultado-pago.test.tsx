@@ -50,7 +50,7 @@ function orden(sobre: Partial<Orden> = {}): Orden {
   };
 }
 
-function pagoSimulado(estado: EstadoPago): Pago {
+function pagoMock(estado: EstadoPago): Pago {
   const motivo: MotivoPago =
     estado === 'aprobado'
       ? 'aprobacion_simulada'
@@ -79,7 +79,7 @@ function compraConPago(estadoPago: EstadoPago, sobre: Partial<Compra> = {}): Com
     montoTotal: 1800,
     estado: 'pendiente_pago',
     ordenes: [orden()],
-    pago: pagoSimulado(estadoPago),
+    pago: pagoMock(estadoPago),
     ...sobre,
   };
 }
@@ -118,7 +118,7 @@ beforeEach(() => {
 describe('pantalla resultado-pago (estado real de Order)', () => {
   it('con pago aprobado navega al QR con el compraId', async () => {
     mockObtenerCompra.mockResolvedValue(compraConPago('aprobado'));
-    mockConsultarPago.mockResolvedValue(pagoSimulado('aprobado'));
+    mockConsultarPago.mockResolvedValue(pagoMock('aprobado'));
 
     const tree = await renderizarResultado();
 
@@ -138,7 +138,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
 
   it('con pago pendiente navega a la orden en vivo con compraId y ordenId', async () => {
     mockObtenerCompra.mockResolvedValue(compraConPago('pendiente'));
-    mockConsultarPago.mockResolvedValue(pagoSimulado('pendiente'));
+    mockConsultarPago.mockResolvedValue(pagoMock('pendiente'));
 
     const tree = await renderizarResultado();
 
@@ -152,7 +152,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
   });
 
   it('con pago en conciliación sigue la orden en vivo aunque la compra diga pagado', async () => {
-    mockConsultarPago.mockResolvedValue(pagoSimulado('requiere_conciliacion'));
+    mockConsultarPago.mockResolvedValue(pagoMock('requiere_conciliacion'));
     mockObtenerCompra.mockResolvedValue(
       compraConPago('requiere_conciliacion', { estado: 'pagado' })
     );
@@ -172,7 +172,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
 
   it('con pago rechazado ofrece volver al carrito sin vaciarlo', async () => {
     mockObtenerCompra.mockResolvedValue(compraConPago('rechazado'));
-    mockConsultarPago.mockResolvedValue(pagoSimulado('rechazado'));
+    mockConsultarPago.mockResolvedValue(pagoMock('rechazado'));
 
     const tree = await renderizarResultado();
 
@@ -189,7 +189,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
 
   it('no confía en el parámetro estado del flujo histórico', async () => {
     mockObtenerCompra.mockResolvedValue(compraConPago('rechazado'));
-    mockConsultarPago.mockResolvedValue(pagoSimulado('rechazado'));
+    mockConsultarPago.mockResolvedValue(pagoMock('rechazado'));
     mockUseLocalSearchParams.mockReturnValue({
       estado: 'exitoso',
       compraId: 'compra-123',
@@ -239,7 +239,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
   });
 
   it('INT4-130: el estado del endpoint /pago manda aunque la compra diga otra cosa', async () => {
-    mockConsultarPago.mockResolvedValue(pagoSimulado('pendiente'));
+    mockConsultarPago.mockResolvedValue(pagoMock('pendiente'));
     mockObtenerCompra.mockResolvedValue(compraConPago('aprobado'));
 
     const tree = await renderizarResultado();
@@ -263,7 +263,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
       paymentId: 'pay-fabricado',
       compraId: 'compra-123',
     });
-    mockConsultarPago.mockResolvedValue(pagoSimulado('rechazado'));
+    mockConsultarPago.mockResolvedValue(pagoMock('rechazado'));
     mockObtenerCompra.mockResolvedValue(compraConPago('rechazado'));
 
     const tree = await renderizarResultado();
@@ -305,7 +305,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
   it('INT4-132: un 409 de /pago muestra el detail del problem+json y permite reintentar', async () => {
     mockConsultarPago
       .mockRejectedValueOnce(new ApiError('La compra ya tiene un pago en curso.', 409))
-      .mockResolvedValueOnce(pagoSimulado('aprobado'));
+      .mockResolvedValueOnce(pagoMock('aprobado'));
     mockObtenerCompra.mockResolvedValue(compraConPago('aprobado'));
 
     const tree = await renderizarResultado();
@@ -332,7 +332,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
 // llegar a él (ni un carrito vacío al que volver tras un rechazo).
 describe('INT4-129: salidas de resultado-pago sin pantallas huérfanas', () => {
   it('aprobado: el botón de QR reenvía a qr-retiro con el compraId', async () => {
-    mockConsultarPago.mockResolvedValue(pagoSimulado('aprobado'));
+    mockConsultarPago.mockResolvedValue(pagoMock('aprobado'));
     mockObtenerCompra.mockResolvedValue(compraConPago('aprobado'));
 
     const tree = await renderizarResultado();
@@ -349,7 +349,7 @@ describe('INT4-129: salidas de resultado-pago sin pantallas huérfanas', () => {
   });
 
   it('pendiente: el botón en vivo reenvía a seguimientos con el compraId', async () => {
-    mockConsultarPago.mockResolvedValue(pagoSimulado('pendiente'));
+    mockConsultarPago.mockResolvedValue(pagoMock('pendiente'));
     mockObtenerCompra.mockResolvedValue(compraConPago('pendiente'));
 
     const tree = await renderizarResultado();
@@ -366,7 +366,7 @@ describe('INT4-129: salidas de resultado-pago sin pantallas huérfanas', () => {
   });
 
   it('rechazado: además del carrito, ofrece Mis compras y el catálogo', async () => {
-    mockConsultarPago.mockResolvedValue(pagoSimulado('rechazado'));
+    mockConsultarPago.mockResolvedValue(pagoMock('rechazado'));
     mockObtenerCompra.mockResolvedValue(compraConPago('rechazado'));
 
     const tree = await renderizarResultado();
