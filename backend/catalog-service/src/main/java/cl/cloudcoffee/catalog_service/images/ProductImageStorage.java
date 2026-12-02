@@ -2,12 +2,16 @@ package cl.cloudcoffee.catalog_service.images;
 
 import cl.cloudcoffee.errors.BusinessException;
 import java.awt.image.BufferedImage;
-import java.io.*;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.URI;
-import java.nio.file.*;
-import java.util.*;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.ImageInputStream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -17,11 +21,39 @@ import org.springframework.web.server.ResponseStatusException;
 /** Archivos de imagen inmutables, independientes del nombre recibido del navegador. */
 @Component
 public class ProductImageStorage {
-    private final Path directory;
-    public ProductImageStorage(@Value("${catalog.images.directory:./data/product-images}") String directory) {
-        this.directory = Path.of(directory).toAbsolutePath().normalize();
+
+    private final ImageBlobBackend backend;
+
+    public ProductImageStorage(String directory) {
+        this.backend = new FilesystemImageBlobBackend(directory);
     }
+
+    ProductImageStorage(ImageBlobBackend backend) {
+        this.backend = backend;
+    }
+
+    @Autowired
+    public ProductImageStorage(
+            @Value("${catalog.images.storage-type:filesystem}") String storageType,
+            @Value("${catalog.images.directory:./data/product-images}") String directory,
+            @Value("${catalog.images.s3.endpoint:}") String s3Endpoint,
+            @Value("${catalog.images.s3.bucket:}") String s3Bucket,
+            @Value("${catalog.images.s3.region:us-east-1}") String s3Region,
+            @Value("${catalog.images.s3.access-key:}") String s3AccessKey,
+            @Value("${catalog.images.s3.secret-key:}") String s3SecretKey,
+            @Value("${catalog.images.s3.prefix:}") String s3Prefix,
+            @Value("${catalog.images.s3.path-style:true}") boolean s3PathStyle) {
+        String normalizedType = storageType == null ? "filesystem" : storageType.trim().toLowerCase(Locale.ROOT);
+        this.backend = switch (normalizedType) {
+            case "filesystem", "local" -> new FilesystemImageBlobBackend(directory);
+            case "s3", "minio" -> new S3ImageBlobBackend(
+                    s3Endpoint, s3Bucket, s3Region, s3AccessKey, s3SecretKey, s3Prefix, s3PathStyle);
+            default -> throw new IllegalStateException("Tipo de storage de imágenes no soportado: " + storageType);
+        };
+    }
+
     public record Stored(String key) {}
+
     public Stored store(MultipartFile file) {
         if (file.isEmpty() || file.getSize() > 5 * 1024 * 1024) throw invalid("La imagen debe tener entre 1 byte y 5 MB.");
         if (!Set.of("image/jpeg", "image/png").contains(Objects.toString(file.getContentType(), ""))) throw invalid("Solo se admite JPEG o PNG.");
@@ -32,19 +64,14 @@ public class ProductImageStorage {
             ImageIO.write(image, "png", output);
             byte[] bytes = output.toByteArray();
             if (bytes.length > 8 * 1024 * 1024) throw invalid("La imagen procesada es demasiado grande.");
-            Files.createDirectories(directory);
             String key = UUID.randomUUID() + ".png";
-            Path temporary = Files.createTempFile(directory, "upload-", ".tmp");
-            try {
-                Files.write(temporary, bytes);
-                try { Files.move(temporary, directory.resolve(key), StandardCopyOption.ATOMIC_MOVE); }
-                catch (AtomicMoveNotSupportedException unsupported) { Files.move(temporary, directory.resolve(key)); }
-            } finally { Files.deleteIfExists(temporary); }
+            backend.put(key, bytes);
             return new Stored(key);
         } catch (IOException error) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "No se pudo guardar la imagen.", error);
         }
     }
+
     private static BufferedImage decode(MultipartFile file) {
         try (var source = file.getInputStream(); ImageInputStream input = ImageIO.createImageInputStream(source)) {
             if (input == null) throw invalid("La imagen no es válida.");
@@ -63,16 +90,16 @@ public class ProductImageStorage {
             } finally { reader.dispose(); }
         } catch (IOException error) { throw invalid("La imagen está dañada o incompleta."); }
     }
+
     public byte[] read(String key) {
         if (!key.matches("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\\.png")) throw missing();
-        try { return Files.readAllBytes(directory.resolve(key)); }
-        catch (NoSuchFileException absent) { throw missing(); }
-        catch (IOException error) { throw new IllegalStateException("No se pudo leer la imagen", error); }
+        return backend.get(key).orElseThrow(ProductImageStorage::missing);
     }
+
     public void discard(String key) {
-        try { Files.deleteIfExists(directory.resolve(key)); }
-        catch (IOException error) { /* Un huérfano se conserva; nunca se elimina una imagen ajena. */ }
+        backend.deleteQuietly(key);
     }
+
     private static BusinessException missing() { return new BusinessException(HttpStatus.NOT_FOUND, URI.create("/problems/image-not-found"), "Imagen no encontrada", "La imagen solicitada no existe.", "IMAGE_NOT_FOUND"); }
     static BusinessException invalid(String detail) { return new BusinessException(HttpStatus.BAD_REQUEST, URI.create("/problems/image-invalid"), "Imagen inválida", detail, "IMAGE_INVALID"); }
 }

@@ -7,12 +7,26 @@ navegador. Docker Compose monta el volumen `catalog_product_images` en
 directorio junto con la base de catálogo. Recrear contenedores conserva los
 archivos; eliminar el volumen elimina las imágenes.
 
-En Kubero, monta un volumen persistente con permisos de escritura para el
-usuario del contenedor `catalog-service` y configura `CATALOG_IMAGE_STORAGE_PATH`
-con la ruta de montaje. La imagen del backend prepara el directorio
-`/var/lib/cloudcoffee/product-images` para este propósito. Cuando el catálogo
-esté desplegado, las fotos se pueden cargar con una cuenta `SUPER_ADMIN`
-desde la sección de catálogo del panel de administración web.
+En Kubero, puedes usar un volumen persistente (`CATALOG_IMAGE_STORAGE_TYPE=filesystem`,
+montando en `/var/lib/cloudcoffee/product-images` y configurando
+`CATALOG_IMAGE_STORAGE_PATH`), o bien **Object Storage compatible con S3 / MinIO**
+(recomendado si no hay volumen persistente o hay múltiples réplicas) configurando en
+`catalog-service`:
+
+```sh
+CATALOG_IMAGE_STORAGE_TYPE=s3
+CATALOG_IMAGE_S3_ENDPOINT=https://<tu-endpoint-s3-o-minio>
+CATALOG_IMAGE_S3_BUCKET=cloudcoffee-product-images
+CATALOG_IMAGE_S3_REGION=us-east-1
+CATALOG_IMAGE_S3_ACCESS_KEY=<access-key>
+CATALOG_IMAGE_S3_SECRET_KEY=<secret-key>
+CATALOG_IMAGE_S3_PREFIX=product-images/
+CATALOG_IMAGE_S3_PATH_STYLE=true
+```
+
+Cuando el catálogo esté desplegado, las fotos se pueden cargar con una cuenta `SUPER_ADMIN`
+desde la sección de catálogo del panel de administración web (`/superadmin/catalogo`)
+o ejecutando `python3 scripts/load-dev-product-images.py --base-url https://api-cloudcoffee.inf.uct.cl`.
 
 En `/superadmin/catalogo`, el SUPER_ADMIN selecciona un producto existente y
 sube JPEG/PNG de hasta 5 MB. El servidor verifica el formato real y limita la
