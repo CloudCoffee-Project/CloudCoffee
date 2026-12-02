@@ -111,10 +111,19 @@ it('sin asignación no consulta datos ni ofrece acciones', () => {
 
 it('valida cantidad y stock comprometido y busca productos en el servidor', async () => {
   setup('CAJERO');
-  await openForm();
+  const qtyInput = await openForm();
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar ajuste' }));
+  expect(screen.getByRole('alert').textContent).toBe('Ingresa la cantidad a sumar o restar.');
+  expect(qtyInput.getAttribute('aria-invalid')).toBe('true');
+
+  fireEvent.change(qtyInput, { target: { value: '1' } });
+  expect(qtyInput.getAttribute('aria-invalid')).toBe('false');
+  expect(screen.queryByRole('alert')).toBeNull();
+
   for (const quantity of ['0', '0.5', '10001']) {
     save(quantity);
     expect(screen.getByRole('alert').textContent).toMatch(/entero distinto de cero/);
+    expect(qtyInput.getAttribute('aria-invalid')).toBe('true');
   }
   save('-7');
   expect(screen.getByRole('alert').textContent).toMatch(/reservadas están comprometidas/);

@@ -91,6 +91,17 @@
   font: inherit;
 }
 
+.verification-form input[aria-invalid='true'] {
+  border-color: #991b1b;
+  background: #fff7f7;
+}
+
+.verification-field-error {
+  color: #991b1b;
+  font-size: 0.88rem;
+  margin: -0.25rem 0 0.25rem;
+}
+
 .verification-form input:focus-visible,
 .verification-form button:focus-visible,
 .verification-action:focus-visible {

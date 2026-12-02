@@ -250,4 +250,19 @@ describe('cambio de contraseña desde perfil web (INT2-95)', () => {
     await act(async () => { resolve(new Response(null, { status: 200 })); });
     expect(localStorage.getItem('refreshToken')).toBe('refresh-anterior');
   });
+
+  it('limpia únicamente el error del campo corregido sin borrar errores de otros campos', () => {
+    renderApp();
+    submit('', '123', '456');
+
+    expect(input('Contraseña actual').getAttribute('aria-invalid')).toBe('true');
+    expect(input('Nueva contraseña').getAttribute('aria-invalid')).toBe('true');
+    expect(input('Confirmar nueva contraseña').getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(input('Contraseña actual'), { target: { value: 'Actual123!' } });
+
+    expect(input('Contraseña actual').getAttribute('aria-invalid')).toBe('false');
+    expect(input('Nueva contraseña').getAttribute('aria-invalid')).toBe('true');
+    expect(input('Confirmar nueva contraseña').getAttribute('aria-invalid')).toBe('true');
+  });
 });

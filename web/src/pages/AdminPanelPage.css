@@ -582,6 +582,8 @@
   opacity: 0.78;
 }
 
+.admin-panel [aria-invalid='true'],
+.admin-panel-notice [aria-invalid='true'],
 .admin-users-section [aria-invalid='true'] {
   border-color: #b42318;
   box-shadow: 0 0 0 1px #b42318;

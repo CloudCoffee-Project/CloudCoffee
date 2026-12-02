@@ -33,8 +33,8 @@ function submitReset(password = 'NuevaPassword123!', confirmation = password) {
   fireEvent.submit(screen.getByRole('button', { name: 'Restablecer contraseña' }).closest('form')!);
 }
 
-function problem(status: number, detail: string, type = '/problems/error') {
-  return new Response(JSON.stringify({ status, title: 'Error', detail, type }), {
+function problem(status: number, detail: string, type = '/problems/error', errors: object[] = []) {
+  return new Response(JSON.stringify({ status, title: 'Error', detail, type, errors }), {
     status,
     headers: { 'Content-Type': 'application/problem+json' },
   });
@@ -213,5 +213,41 @@ describe('recuperación y reset web (INT2-68)', () => {
     submitReset();
     await screen.findByText(/Tu contraseña fue actualizada/);
     expectRequest(1, '/v1/auth/password/reset', { token: 'segundo', nuevaPassword: 'NuevaPassword123!' });
+  });
+
+  it('marca campos con aria-invalid, mapea error.errors y limpia errores al escribir en recuperación y reset', async () => {
+    fetcher.mockResolvedValueOnce(
+      problem(400, 'Datos inválidos', '/problems/validation', [
+        { field: 'email', message: 'El correo no es válido según el servidor.' },
+      ]),
+    );
+    renderApp('/recuperar-contrasena');
+    const recoveryEmail = screen.getByLabelText('Correo electrónico') as HTMLInputElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar enlace de recuperación' }));
+    expect(recoveryEmail.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('El correo es obligatorio.')).toBeTruthy();
+
+    fireEvent.change(recoveryEmail, { target: { value: 'valido@example.com' } });
+    expect(recoveryEmail.getAttribute('aria-invalid')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar enlace de recuperación' }));
+    expect(await screen.findByText('El correo no es válido según el servidor.')).toBeTruthy();
+    expect(recoveryEmail.getAttribute('aria-invalid')).toBe('true');
+
+    cleanup();
+    fetcher.mockResolvedValueOnce(
+      problem(400, 'Datos inválidos', '/problems/validation', [
+        { field: 'nuevaPassword', message: 'La contraseña debe tener al menos 8 caracteres.' },
+      ]),
+    );
+    renderApp('/restablecer-contrasena?token=valido');
+    const resetPassword = screen.getByLabelText('Nueva contraseña') as HTMLInputElement;
+    submitReset('corta', 'corta');
+    expect(resetPassword.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.change(resetPassword, { target: { value: 'NuevaPassword123!' } });
+    expect(resetPassword.getAttribute('aria-invalid')).toBe('false');
+    fireEvent.change(screen.getByLabelText('Confirmar contraseña'), { target: { value: 'NuevaPassword123!' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Restablecer contraseña' }));
+    expect(await screen.findByText('La contraseña debe tener al menos 8 caracteres.')).toBeTruthy();
+    expect(resetPassword.getAttribute('aria-invalid')).toBe('true');
   });
 });
