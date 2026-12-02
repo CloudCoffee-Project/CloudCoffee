@@ -193,6 +193,13 @@ export function mensajeErrorPago(error: unknown): string {
     return MENSAJES_ERROR_PAGO[code];
   }
   const detail = apiError.problem?.detail?.trim();
+  // Spring responde 400 "Failed to read request" cuando el cuerpo no calza con
+  // el contrato del pago. Suele ocurrir si la app y el backend usan modos
+  // distintos (Mercado Pago vs. simulado); el texto crudo no le dice nada al
+  // usuario.
+  if (apiError.status === 400 && detail && /failed to read request/i.test(detail)) {
+    return 'No pudimos iniciar el pago: la app y el servidor no usan el mismo modo de pago. Revisa la configuración e inténtalo de nuevo.';
+  }
   if (detail) return detail;
   return apiError.message || 'No pudimos procesar el pago. Inténtalo de nuevo.';
 }
