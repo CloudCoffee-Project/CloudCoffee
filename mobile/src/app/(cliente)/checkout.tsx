@@ -1,8 +1,9 @@
 // src/app/(cliente)/checkout.tsx
 //
 // Pantalla de checkout (finalización de pedido): recopila datos y envía
-// POST /v1/compras. Luego inicia Checkout Pro real con
-// POST /v1/compras/{compraId}/pago { canalRetorno: 'mobile' }.
+// POST /v1/compras. Luego inicia el pago con
+// POST /v1/compras/{compraId}/pago { canalRetorno: 'mobile' } (Checkout Pro) o
+// { escenario } cuando EXPO_PUBLIC_PAYMENT_MODE=simulado.
 //
 // Flujo:
 //   - Valida formulario localmente antes de llamar al backend.
@@ -25,6 +26,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AxiosError } from 'axios';
 
 import { useCarrito } from '../../context/CarritoContext';
+import { PAGO_SIMULADO } from '../../config/pago';
 import { obtenerPerfil } from '../../services/auth';
 import { ApiProblem, getAccessToken, toApiError } from '../../services/httpClient';
 import {
@@ -789,10 +791,13 @@ export default function CheckoutScreen() {
           <View style={styles.metodoPago} testID="checkout-metodo-pago">
             <Text style={styles.metodoPagoIcono}>💳</Text>
             <View style={styles.metodoPagoInfo}>
-              <Text style={styles.metodoPagoNombre}>Mercado Pago (Checkout Pro)</Text>
+              <Text style={styles.metodoPagoNombre}>
+                {PAGO_SIMULADO ? 'Pago de prueba (simulado)' : 'Mercado Pago (Checkout Pro)'}
+              </Text>
               <Text style={styles.metodoPagoDetalle}>
-                Te llevaremos a Mercado Pago para completar el pago. Al volver, confirmaremos el
-                estado real con el backend antes de habilitar el retiro.
+                {PAGO_SIMULADO
+                  ? 'El backend de desarrollo aprobará el pago al confirmar. No se te cobrará nada ni saldrás de la app.'
+                  : 'Te llevaremos a Mercado Pago para completar el pago. Al volver, confirmaremos el estado real con el backend antes de habilitar el retiro.'}
               </Text>
             </View>
           </View>
@@ -822,8 +827,9 @@ export default function CheckoutScreen() {
         </Presionable>
 
         <Text style={styles.nota} testID="checkout-nota">
-          Al confirmar se validan tus datos y se crea la compra. Luego abrirás Mercado Pago y, al
-          volver, consultaremos el estado real antes de mostrarte el retiro o el seguimiento.
+          {PAGO_SIMULADO
+            ? 'Al confirmar se validan tus datos y se crea la compra. El pago de prueba se aprueba en el backend y podrás seguir el retiro o el seguimiento.'
+            : 'Al confirmar se validan tus datos y se crea la compra. Luego abrirás Mercado Pago y, al volver, consultaremos el estado real antes de mostrarte el retiro o el seguimiento.'}
         </Text>
       </ScrollView>
     );

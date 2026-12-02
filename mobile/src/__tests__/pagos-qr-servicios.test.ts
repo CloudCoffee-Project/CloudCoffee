@@ -9,6 +9,12 @@ jest.mock(
   () => jest.requireActual('../test-utils').asyncStorageMock
 );
 
+// El contrato por defecto es Checkout Pro; el modo simulado se prueba aparte.
+jest.mock('../config/pago', () => ({
+  PAGO_SIMULADO: false,
+  ESCENARIO_PAGO_SIMULADO: 'aprobar',
+}));
+
 jest.mock('../services/httpClient', () => ({
   httpClient: {
     get: jest.fn(),
