@@ -161,6 +161,7 @@ describe('pantalla de Mis Compras', () => {
     expect(textoDe(item1)).toContain('compra-c1');
     expect(textoDe(item1)).toContain('🟢 Pagado');
     expect(textoDe(item1)).toContain('$4.300');
+    expect(textoDe(item1)).toContain('Cafetería Central');
 
     const item2 = tree.root.findByProps({ testID: 'compra-item-compra-c2' });
     expect(textoDe(item2)).toContain('compra-c2');

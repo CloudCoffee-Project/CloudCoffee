@@ -126,6 +126,37 @@ describe('pantalla de seguimiento en vivo', () => {
     desmontar(tree);
   });
 
+  it('muestra la cafetería de retiro para que el cliente sepa dónde ir', async () => {
+    const tree = await renderizarSeguimiento();
+
+    expect(texto(tree, 'seguimiento-cafeteria')).toContain('RETIRAS EN');
+    expect(texto(tree, 'seguimiento-cafeteria')).toContain('Cafetería Central');
+
+    desmontar(tree);
+  });
+
+  it('explica qué hacer ahora según el estado real de la orden', async () => {
+    mockUseOrdenEstado.mockReturnValue('listo_para_retiro');
+
+    const tree = await renderizarSeguimiento();
+
+    expect(texto(tree, 'seguimiento-instruccion')).toContain('Cafetería Central');
+    expect(texto(tree, 'seguimiento-instruccion')).toContain('código de retiro');
+
+    desmontar(tree);
+  });
+
+  it('no promete un QR pendiente cuando el pedido ya terminó', async () => {
+    mockObtenerOrden.mockResolvedValue(orden({ estado: 'entregado' }));
+
+    const tree = await renderizarSeguimiento();
+
+    expect(tree.root.findAllByProps({ testID: 'seguimiento-sin-qr' })).toHaveLength(0);
+    expect(texto(tree, 'seguimiento-instruccion')).toContain('Pedido entregado');
+
+    desmontar(tree);
+  });
+
   it('vuelve a consultar la orden cada vez que gana foco', async () => {
     const tree = await renderizarSeguimiento();
 

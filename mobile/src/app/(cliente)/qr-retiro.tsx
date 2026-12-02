@@ -203,9 +203,11 @@ export default function QrRetiroScreen() {
 
             <View style={styles.card}>
               <View style={styles.ticketTop}>
-                <View>
+                <View style={styles.orderInfo}>
                   <Text style={styles.orderLabel}>N° DE PEDIDO</Text>
-                  <Text style={styles.orderId}>#{orden.codigoOrden || orden.ordenId}</Text>
+                  <Text style={styles.orderId} numberOfLines={1}>
+                    #{orden.codigoOrden || orden.ordenId}
+                  </Text>
                 </View>
                 <View style={[styles.statusPill, { backgroundColor: visual.fondo }]}>
                   <Text style={[styles.statusPillText, { color: visual.texto }]}>
@@ -357,6 +359,10 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     paddingBottom: 14,
   },
+  orderInfo: {
+    flexShrink: 1,
+    marginRight: 12,
+  },
   orderLabel: {
     color: '#6B7280',
     fontSize: 11,
@@ -365,10 +371,10 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   orderId: {
-    color: '#0052CC',
-    fontSize: 26,
-    fontWeight: '900',
-    letterSpacing: -0.5,
+    color: '#1D2433',
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   statusPill: {
     paddingHorizontal: 10,
