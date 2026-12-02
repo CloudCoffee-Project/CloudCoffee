@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { ApiRequestError } from '../services/httpClient';
 import { resendVerification, verifyEmail } from '../services/verification';
+import { EMAIL_REGEX, extractFieldErrors } from '../utils/formValidation';
 import './VerificationPage.css';
 
 type VerificationState =
@@ -38,6 +39,9 @@ function resendErrorMessage(error: unknown): string {
     if (error.status === 429) {
       return 'Has solicitado varios correos. Espera unos minutos antes de volver a intentarlo.';
     }
+    if (error.errors.length > 0) {
+      return error.errors.map((item) => item.message).join(' ');
+    }
     return error.detail;
   }
   return 'No se pudo solicitar el reenvío. Inténtalo nuevamente.';
@@ -52,6 +56,7 @@ export function VerificationPage() {
     token ? { status: 'loading' } : { status: 'missing' },
   );
   const [email, setEmail] = useState(searchParams.get('email') ?? '');
+  const [emailError, setEmailError] = useState('');
   const [resend, setResend] = useState<ResendState>({ status: 'idle' });
 
   useEffect(() => {
@@ -82,12 +87,33 @@ export function VerificationPage() {
 
   async function handleResend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setEmailError('El correo es obligatorio.');
+      setResend({ status: 'idle' });
+      return;
+    }
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
+      setEmailError('Ingresa un correo electrónico válido.');
+      setResend({ status: 'idle' });
+      return;
+    }
+
+    setEmailError('');
     setResend({ status: 'loading' });
 
     try {
-      await resendVerification(email.trim());
+      await resendVerification(trimmedEmail);
       setResend({ status: 'success' });
     } catch (error) {
+      if (error instanceof ApiRequestError && error.errors.length > 0) {
+        const mapped = extractFieldErrors(error, { email: 'email' });
+        if (mapped.email) {
+          setEmailError(mapped.email);
+          setResend({ status: 'idle' });
+          return;
+        }
+      }
       setResend({ status: 'error', message: resendErrorMessage(error) });
     }
   }
@@ -110,12 +136,16 @@ export function VerificationPage() {
         <div className="verification-message verification-message--success" role="status">
           <h2>¡Correo verificado!</h2>
           <p>{verification.email} ya puede iniciar sesión.</p>
-          <Link className="btn-primary verification-action" to="/login">Iniciar sesión</Link>
+          <Link className="btn-primary verification-action" to="/login">
+            Iniciar sesión
+          </Link>
         </div>
       )}
 
       {verification.status === 'error' && (
-        <p className="verification-alert" role="alert">{verification.message}</p>
+        <p className="verification-alert" role="alert">
+          {verification.message}
+        </p>
       )}
 
       {verification.status !== 'success' && verification.status !== 'loading' && (
@@ -125,7 +155,7 @@ export function VerificationPage() {
               Abre el enlace que enviamos a tu correo o solicita que te enviemos uno nuevo.
             </p>
           )}
-          <form className="verification-form" onSubmit={handleResend}>
+          <form className="verification-form" onSubmit={handleResend} noValidate>
             <label htmlFor="verification-email">Correo electrónico</label>
             <input
               id="verification-email"
@@ -133,13 +163,21 @@ export function VerificationPage() {
               type="email"
               autoComplete="email"
               required
+              aria-invalid={Boolean(emailError)}
+              aria-describedby={emailError ? 'verification-email-error' : undefined}
               value={email}
               onChange={(event) => {
                 setEmail(event.target.value);
+                setEmailError('');
                 setResend({ status: 'idle' });
               }}
               placeholder="ejemplo@alu.uct.cl"
             />
+            {emailError && (
+              <p id="verification-email-error" className="verification-field-error" role="alert">
+                {emailError}
+              </p>
+            )}
             <button
               type="submit"
               className="btn-primary"
@@ -156,8 +194,8 @@ export function VerificationPage() {
           )}
           {resend.status === 'success' && (
             <p className="verification-feedback verification-feedback--success" role="status">
-              Si la cuenta existe y aún no está verificada, enviaremos un nuevo enlace a {email.trim()}.
-              Revisa también tu carpeta de correo no deseado.
+              Si la cuenta existe y aún no está verificada, enviaremos un nuevo enlace a{' '}
+              {email.trim()}. Revisa también tu carpeta de correo no deseado.
             </p>
           )}
           {resend.status === 'error' && (

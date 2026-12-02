@@ -184,6 +184,8 @@ describe('perfil propio en web (INT2-47)', () => {
     await screen.findByRole('form');
     expect(input('Nombre').value).toBe('');
     expect(input('Teléfono').value).toBe('');
+    expect(screen.getByRole('heading', { level: 2, name: 'Tu cuenta' })).toBeTruthy();
+    expect(screen.queryByText(/null/)).toBeNull();
     fireEvent.change(input('Nombre'), { target: { value: 'Beatriz' } });
     vi.mocked(request).mockResolvedValue({ ...profile, nombre: 'Beatriz' });
     submit();

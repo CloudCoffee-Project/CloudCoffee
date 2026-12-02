@@ -17,11 +17,13 @@ it('carga una foto para el producto elegido y actualiza la imagen actual', async
   expect(uploadProductImage).toHaveBeenCalledWith('cafe', file, expect.any(AbortSignal));
   expect(screen.getByAltText('Imagen actual de Café americano').getAttribute('src')).toContain('imagen.png');
 });
-it('rechaza formatos no admitidos antes de enviar', async () => {
+it('rechaza formatos no admitidos antes de enviar y limpia el error al elegir una imagen válida', async () => {
   render(<ProductImageManager />); await screen.findByLabelText('Fotografía');
   fireEvent.change(screen.getByLabelText('Fotografía'), { target: { files: [new File(['svg'], 'test.svg', { type: 'image/svg+xml' })] } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar imagen' }));
   await screen.findByRole('alert'); expect(uploadProductImage).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Fotografía'), { target: { files: [new File(['png'], 'ok.png', { type: 'image/png' })] } });
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 it('permite reintentar la carga fallida sin borrar el archivo elegido', async () => {
   vi.mocked(uploadProductImage).mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ ...product, imagenUrl: '/image.png' });

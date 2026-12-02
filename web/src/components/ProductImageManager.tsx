@@ -37,9 +37,9 @@ export function ProductImageManager() {
     {error && <p role="alert">{error}</p>}
     {!data ? error ? <button className="btn-primary" onClick={() => setRetry(v => v + 1)}>Reintentar imágenes</button> : <p role="status">Cargando productos…</p> : data.content.length === 0 ? <p>No hay productos en esta página.</p> : <>
       <form onSubmit={event => void submit(event)}>
-        <label>Producto<select aria-label="Producto para imagen" value={selected} disabled={busy} onChange={e => { setSelected(e.target.value); setMessage(''); }}>{data.content.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+        <label>Producto<select aria-label="Producto para imagen" value={selected} disabled={busy} onChange={e => { setSelected(e.target.value); setMessage(''); setError(''); }}>{data.content.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
         {product?.imagenUrl && <img className="image-manager-preview" src={productImageUrl(product.imagenUrl)} alt={`Imagen actual de ${product.nombre}`} />}
-        <label>Fotografía<input ref={input} type="file" accept="image/jpeg,image/png" disabled={busy} onChange={e => { setFile(e.target.files?.[0] ?? null); setMessage(''); }} /></label>
+        <label>Fotografía<input ref={input} type="file" accept="image/jpeg,image/png" disabled={busy} onChange={e => { setFile(e.target.files?.[0] ?? null); setMessage(''); setError(''); }} /></label>
         <button className="btn-primary" disabled={busy || !file || !selected}>{busy ? 'Guardando imagen…' : 'Guardar imagen'}</button>
       </form>
       {data.totalPages > 1 && <nav aria-label="Páginas de productos para imágenes"><button disabled={page === 0 || busy} onClick={() => setPage(p => p - 1)}>Anterior</button><button disabled={page + 1 >= data.totalPages || busy} onClick={() => setPage(p => p + 1)}>Siguiente</button></nav>}

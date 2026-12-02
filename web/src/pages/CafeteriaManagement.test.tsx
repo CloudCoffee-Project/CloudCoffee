@@ -171,16 +171,19 @@ describe('gestión de cafeterías y parámetros operativos desde web (INT2-131)'
     expect(screen.queryByRole('button', { name: 'Actualizar estado operativo' })).toBeNull();
 
     // Validación de nombre vacío
+    const createNombreInput = screen.getByLabelText('Nombre de la cafetería') as HTMLInputElement;
     fireEvent.click(screen.getByRole('button', { name: 'Crear cafetería' }));
     expect(await screen.findByText('El nombre de la cafetería es obligatorio.')).toBeTruthy();
+    expect(createNombreInput.getAttribute('aria-invalid')).toBe('true');
 
     // Crear nueva cafetería con selección de campus
     fireEvent.change(screen.getByLabelText('Campus de la cafetería'), {
       target: { value: campusB },
     });
-    fireEvent.change(screen.getByLabelText('Nombre de la cafetería'), {
+    fireEvent.change(createNombreInput, {
       target: { value: '  Kiosco Biblioteca  ' },
     });
+    expect(createNombreInput.getAttribute('aria-invalid')).toBe('false');
     fireEvent.click(screen.getByRole('button', { name: 'Crear cafetería' }));
 
     expect(await screen.findByRole('heading', { name: 'Kiosco Biblioteca' })).toBeTruthy();

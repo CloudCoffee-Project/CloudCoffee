@@ -81,4 +81,27 @@ describe('verificación de correo web', () => {
     expect(screen.getByLabelText('Correo electrónico')).toBeTruthy();
     expect(verifyEmail).not.toHaveBeenCalled();
   });
+
+  it('valida el formato del correo antes de reenviar y mapea errores de campo del servidor', async () => {
+    vi.mocked(resendVerification).mockRejectedValueOnce(
+      new ApiRequestError(400, 'Datos inválidos', 'La solicitud contiene datos inválidos.', null, null, [
+        { field: 'email', message: 'El correo debe ser válido según el servidor.' },
+      ]),
+    );
+    renderPage();
+
+    const emailInput = screen.getByLabelText('Correo electrónico') as HTMLInputElement;
+    fireEvent.change(emailInput, { target: { value: 'invalido' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reenviar correo de verificación' }));
+    expect(resendVerification).not.toHaveBeenCalled();
+    expect(emailInput.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Ingresa un correo electrónico válido.')).toBeTruthy();
+
+    fireEvent.change(emailInput, { target: { value: 'cliente@example.com' } });
+    expect(emailInput.getAttribute('aria-invalid')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Reenviar correo de verificación' }));
+
+    expect(await screen.findByText('El correo debe ser válido según el servidor.')).toBeTruthy();
+    expect(emailInput.getAttribute('aria-invalid')).toBe('true');
+  });
 });

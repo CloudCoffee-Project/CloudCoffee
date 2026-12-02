@@ -146,6 +146,7 @@ describe('gestión administrativa de usuarios (INT2-132)', () => {
     fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: 'nuevo@cloudcoffee.cl' } });
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Nuevo' } });
     fireEvent.change(screen.getByLabelText('Apellido'), { target: { value: 'Cajero' } });
+    fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '+56922222222' } });
     fireEvent.change(screen.getByLabelText('Cafetería'), { target: { value: cafeteriaId } });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar invitación' }));
     expect(await screen.findByText(/Invitación creada/)).toBeTruthy();
@@ -191,10 +192,60 @@ describe('gestión administrativa de usuarios (INT2-132)', () => {
     fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: 'duplicado@cloudcoffee.cl' } });
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
     fireEvent.change(screen.getByLabelText('Apellido'), { target: { value: 'Duplicada' } });
+    fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '+56933333333' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar invitación' }));
 
     expect((await screen.findByRole('alert')).textContent).toContain('Ya existe una cuenta');
+    expect((screen.getByLabelText('Correo electrónico') as HTMLInputElement).getAttribute('aria-invalid')).toBe('true');
     expect((screen.getByLabelText('Correo electrónico') as HTMLInputElement).value).toBe('duplicado@cloudcoffee.cl');
+  });
+
+  it('valida teléfono obligatorio y formato al invitar personal, y mapea errores 400 por campo', async () => {
+    localStorage.setItem('accessToken', createTestJwt('ADMIN_CAFETERIA', cafeteriaId));
+
+    vi.mocked(request).mockImplementation((path: string, options?: RequestInit) => {
+      if (path === '/v1/auth/users/me') {
+        return Promise.resolve({ id: currentUserId, email: 'admin@cloudcoffee.cl', nombre: 'Admin', apellido: 'Central', telefono: null, rol: 'ADMIN_CAFETERIA' });
+      }
+      if (path === `/v1/catalog/cafeterias/${cafeteriaId}/ofertas`) return Promise.resolve([]);
+      if (path.startsWith('/v1/auth/admin/usuarios?')) return Promise.resolve(pageOf([cashier()]));
+      if (path === '/v1/auth/admin/personal' && options?.method === 'POST') {
+        return Promise.reject(
+          new ApiRequestError(400, 'Datos inválidos', 'La solicitud contiene datos inválidos.', null, null, [
+            { field: 'telefono', message: 'El teléfono no tiene un formato válido.' },
+          ]),
+        );
+      }
+      return Promise.reject(new Error(`Ruta no esperada: ${path}`));
+    });
+
+    renderAt('/admin/personal');
+    await screen.findByRole('heading', { name: 'Cajeros de mi cafetería' });
+    fireEvent.click(screen.getByRole('button', { name: 'Invitar personal' }));
+
+    const emailInput = screen.getByLabelText('Correo electrónico') as HTMLInputElement;
+    const nombreInput = screen.getByLabelText('Nombre') as HTMLInputElement;
+    const apellidoInput = screen.getByLabelText('Apellido') as HTMLInputElement;
+    const phoneInput = screen.getByLabelText('Teléfono') as HTMLInputElement;
+
+    fireEvent.change(emailInput, { target: { value: 'cajero@cloudcoffee.cl' } });
+    fireEvent.change(nombreInput, { target: { value: 'Luis' } });
+    fireEvent.change(apellidoInput, { target: { value: 'Rojas' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar invitación' }));
+
+    expect(phoneInput.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('El teléfono es obligatorio.')).toBeTruthy();
+
+    fireEvent.change(phoneInput, { target: { value: 'letras' } });
+    expect(phoneInput.getAttribute('aria-invalid')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar invitación' }));
+    expect(screen.getByText('Usa entre 6 y 20 caracteres: números, +, espacios, paréntesis o guiones.')).toBeTruthy();
+    expect(vi.mocked(request).mock.calls.filter(([p]) => p === '/v1/auth/admin/personal')).toHaveLength(0);
+
+    fireEvent.change(phoneInput, { target: { value: '+56912345678' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar invitación' }));
+    expect(await screen.findByText('El teléfono no tiene un formato válido.')).toBeTruthy();
+    expect(phoneInput.getAttribute('aria-invalid')).toBe('true');
   });
 
   it('una cuenta CLIENTE no puede abrir la ruta de superadministración', async () => {

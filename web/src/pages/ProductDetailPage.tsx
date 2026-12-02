@@ -53,7 +53,9 @@ export function ProductDetailPage() {
   const [selectedCampusId, setSelectedCampusId] = useState<string>(initialCampusId);
   const [offersState, setOffersState] = useState<OffersLoadState>({ status: 'idle' });
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
   const [cartFeedback, setCartFeedback] = useState<string>('');
+  const [stockNotice, setStockNotice] = useState<string>('');
   const [productRetry, setProductRetry] = useState(0);
   const [offersRetry, setOffersRetry] = useState(0);
   const [sessionUserId, setSessionUserId] = useState<string | null>(
@@ -163,7 +165,9 @@ export function ProductDetailPage() {
       if (previousUserIdRef.current && previousUserIdRef.current !== nextUserId) {
         clearCartItems();
         setQuantities({});
+        setQuantityDrafts({});
         setCartFeedback('');
+        setStockNotice('');
       }
       previousUserIdRef.current = nextUserId;
       setSessionUserId(nextUserId);
@@ -219,6 +223,13 @@ export function ProductDetailPage() {
           }
         }
 
+        setQuantityDrafts((current) => {
+          if (!(event.payload.ofertaId in current)) return current;
+          const next = { ...current };
+          delete next[event.payload.ofertaId];
+          return next;
+        });
+
         setQuantities((current) => {
           const currentQty = current[event.payload.ofertaId];
           if (currentQty === undefined) return current;
@@ -238,13 +249,24 @@ export function ProductDetailPage() {
     });
   }, [sessionUserId, selectedCampusId, offerCafeteriaIdsKey]);
 
+  function clearQuantityDraft(offerId: string) {
+    setQuantityDrafts((prev) => {
+      if (!(offerId in prev)) return prev;
+      const next = { ...prev };
+      delete next[offerId];
+      return next;
+    });
+  }
+
   function handleCampusChange(campusId: string) {
     if (productState.status === 'success') {
       const campus = productState.campusList.find(campus => campus.id === campusId);
       if (campus) selectCampus(campus);
     }
     setSelectedCampusId(campusId);
+    setQuantityDrafts({});
     setCartFeedback('');
+    setStockNotice('');
     if (campusId) {
       setSearchParams({ campusId }, { replace: true });
     } else {
@@ -255,6 +277,8 @@ export function ProductDetailPage() {
   function handleAddToCart(offer: ProductOffer) {
     if (productState.status !== 'success') return;
     const qty = quantities[offer.id] ?? 1;
+    clearQuantityDraft(offer.id);
+    setStockNotice('');
     const added = addOfferToCart(productState.product, offer, qty);
     if (added) {
       setCartFeedback(
@@ -359,6 +383,12 @@ export function ProductDetailPage() {
               </p>
             )}
 
+            {stockNotice && (
+              <p className="product-detail-cart-feedback" role="status">
+                {stockNotice}
+              </p>
+            )}
+
             {productState.campusList.length === 0 ? (
               <p role="status">No hay campus disponibles para consultar ofertas.</p>
             ) : !selectedCampusId ? (
@@ -412,14 +442,34 @@ export function ProductDetailPage() {
                                     type="number"
                                     min={1}
                                     max={offer.stock}
-                                    value={selectedQty}
+                                    value={quantityDrafts[offer.id] ?? String(selectedQty)}
                                     onChange={(event) => {
-                                      const parsed = Number.parseInt(event.target.value, 10);
-                                      const clamped = Number.isNaN(parsed)
-                                        ? 1
-                                        : Math.max(1, Math.min(offer.stock, parsed));
-                                      setQuantities((prev) => ({ ...prev, [offer.id]: clamped }));
+                                      const raw = event.target.value;
+                                      if (raw === '') {
+                                        setQuantityDrafts((prev) => ({ ...prev, [offer.id]: '' }));
+                                        setStockNotice('');
+                                        return;
+                                      }
+                                      const parsed = Number(raw);
+                                      if (!Number.isInteger(parsed)) {
+                                        return;
+                                      }
+                                      if (parsed < 1) {
+                                        setQuantityDrafts((prev) => ({ ...prev, [offer.id]: raw }));
+                                        return;
+                                      }
+                                      clearQuantityDraft(offer.id);
+                                      if (parsed > offer.stock) {
+                                        setQuantities((prev) => ({ ...prev, [offer.id]: offer.stock }));
+                                        setStockNotice(
+                                          `Máximo disponible en ${offer.cafeteriaName}: ${offer.stock}.`,
+                                        );
+                                      } else {
+                                        setQuantities((prev) => ({ ...prev, [offer.id]: parsed }));
+                                        setStockNotice('');
+                                      }
                                     }}
+                                    onBlur={() => clearQuantityDraft(offer.id)}
                                   />
                                 </label>
                               )}
