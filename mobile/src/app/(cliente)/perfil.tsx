@@ -150,11 +150,11 @@ export default function PerfilScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* INT4-145: el perfil ya no es un tab, se abre desde el catálogo y
-            necesita su propio volver. Los accesos a las otras secciones viven
-            en la tarjeta para no depender de la barra inferior. */}
+        {/* INT4-145: el perfil ya no es un tab y necesita su propio volver. Las
+            secciones de consulta (Mis compras, Notificaciones y Seguimientos)
+            se alcanzan desde la barra inferior, así que no se repiten acá. */}
         <Presionable
           style={styles.botonVolver}
           onPress={() => router.back()}
@@ -302,13 +302,6 @@ export default function PerfilScreen() {
 
                 <View style={styles.actionsStack}>
                   <Presionable
-                    style={styles.btnMisCompras}
-                    onPress={() => router.push('/(cliente)/mis-compras')}
-                    testID="mis-compras"
-                  >
-                    <Text style={styles.btnMisComprasTexto}>🛍️ Mis compras</Text>
-                  </Presionable>
-                  <Presionable
                     style={styles.btnEditar}
                     onPress={abrirEdicion}
                     testID="editar-perfil"
@@ -321,20 +314,6 @@ export default function PerfilScreen() {
                     testID="cambiar-contrasena"
                   >
                     <Text style={styles.btnContrasenaTexto}>🔒 Cambiar Contraseña</Text>
-                  </Presionable>
-                  <Presionable
-                    style={styles.btnNotificaciones}
-                    onPress={() => router.push('/(cliente)/notificaciones')}
-                    testID="ver-notificaciones"
-                  >
-                    <Text style={styles.btnNotificacionesTexto}>🔔 Notificaciones</Text>
-                  </Presionable>
-                  <Presionable
-                    style={styles.btnSeguimientos}
-                    onPress={() => router.push('/(cliente)/mis-seguimientos')}
-                    testID="mis-seguimientos"
-                  >
-                    <Text style={styles.btnSeguimientosTexto}>⭐ Mis Seguimientos</Text>
                   </Presionable>
                 </View>
               </View>
@@ -511,19 +490,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-  btnMisCompras: {
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1.5,
-    borderColor: '#BFDBFE',
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  btnMisComprasTexto: {
-    color: '#0052CC',
-    fontSize: 13,
-    fontWeight: '700',
-  },
   btnEditar: {
     backgroundColor: '#EFF6FF',
     borderWidth: 1.5,
@@ -547,32 +513,6 @@ const styles = StyleSheet.create({
   },
   btnContrasenaTexto: {
     color: '#1E293B',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  btnNotificaciones: {
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1.5,
-    borderColor: '#BFDBFE',
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  btnNotificacionesTexto: {
-    color: '#0052CC',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  btnSeguimientos: {
-    backgroundColor: '#FFF8E1',
-    borderWidth: 1.5,
-    borderColor: '#F5DE7A',
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  btnSeguimientosTexto: {
-    color: '#8A6D00',
     fontSize: 13,
     fontWeight: '700',
   },

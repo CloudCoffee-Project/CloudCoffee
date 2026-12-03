@@ -326,6 +326,9 @@ export interface Orden {
   estado: EstadoOrden;
   montoTotal: number;
   items: OrdenItem[];
+  // Fechas del contrato (OrdenResponse). Opcionales para no romper mocks viejos.
+  creadoAt?: string;
+  actualizadoAt?: string;
 }
 
 // Envoltura paginada del contrato de órdenes (PaginaOrdenes de

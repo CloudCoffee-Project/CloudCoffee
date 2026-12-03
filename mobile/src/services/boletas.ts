@@ -12,28 +12,20 @@
 // En mobile la ruta vive bajo el prefijo de órdenes del gateway:
 //   - GET /v1/orders/{id}/boleta  (responseType arraybuffer → PDF binario)
 //
-// El gateway todavía no rutea /orders (mismo TODO que ordenes.ts): consumimos
-// el contrato real y, si el gateway responde con problem+json, la pantalla
-// muestra el error normalizado (ApiError).
-//
-// Flujo en tres pasos para mantener cada capa testeable:
-//   1. descargarBoleta()         → trae los bytes del PDF (httpClient inyecta
-//                                  el JWT del cliente via interceptor).
-//   2. guardarBoletaPdf()        → escribe el archivo en el dispositivo con
-//                                  expo-file-system (API nueva de SDK 57:
-//                                  File/Paths, reemplaza a writeAsStringAsync).
-//   3. compartirBoleta()         → abre el share sheet con expo-sharing para
-//                                  guardar o abrir el PDF en otra app.
+// Flujo:
+//   1. descargarBoleta()            → trae los bytes del PDF (httpClient inyecta
+//                                     el JWT del cliente via interceptor).
+//   2. guardarBoletaEnDispositivo() → pide una carpeta al usuario y guarda el PDF
+//                                     directamente en el dispositivo (SAF/Files).
 
-import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+import { Directory, File, Paths } from 'expo-file-system';
 import type { AxiosError } from 'axios';
 
 import { ApiError, httpClient, toApiError } from './httpClient';
 import type { ApiProblem } from './httpClient';
 import { ORDENES_ENDPOINT } from './ordenes';
 
-const BOLETA_MIME = 'application/pdf';
+export type ResultadoGuardadoBoleta = { estado: 'guardada'; uri: string } | { estado: 'cancelada' };
 
 /** Trae los bytes del PDF de la boleta de una orden pagada. */
 export async function descargarBoleta(ordenId: string): Promise<Uint8Array> {
@@ -66,36 +58,49 @@ function normalizarErrorDescarga(error: AxiosError<ApiProblem>): ApiError {
   return toApiError(error);
 }
 
+function nombreBoleta(ordenId: string): string {
+  return `boleta-${ordenId}.pdf`;
+}
+
+function esCancelacionPicker(error: unknown): boolean {
+  return error instanceof Error && /cancel/i.test(error.name + error.message);
+}
+
 /**
- * Guarda los bytes del PDF en el almacenamiento del dispositivo y devuelve la
- * uri del archivo creado (boleta-<ordenId>.pdf). Si ya existe una boleta para
- * la misma orden, la reemplaza para no acumular copias.
+ * Guarda la boleta directamente en el dispositivo. Abre el selector de carpeta
+ * del sistema para que el usuario elija dónde descargarla; si cancela, se
+ * devuelve `cancelada` sin tratarlo como error.
  */
+export async function guardarBoletaEnDispositivo(
+  ordenId: string,
+  bytes: Uint8Array
+): Promise<ResultadoGuardadoBoleta> {
+  let directorio: Directory;
+  try {
+    directorio = await Directory.pickDirectoryAsync();
+  } catch (error) {
+    if (esCancelacionPicker(error)) {
+      return { estado: 'cancelada' };
+    }
+    throw error;
+  }
+
+  const archivo = new File(directorio, nombreBoleta(ordenId));
+  if (archivo.exists) {
+    archivo.delete();
+  }
+  archivo.create({ intermediates: true, overwrite: true });
+  archivo.write(bytes);
+  return { estado: 'guardada', uri: archivo.uri };
+}
+
+// Compatibilidad para pruebas/código que aún importe la escritura local.
 export function guardarBoletaPdf(ordenId: string, bytes: Uint8Array): string {
-  const archivo = new File(Paths.document, `boleta-${ordenId}.pdf`);
+  const archivo = new File(Paths.document, nombreBoleta(ordenId));
   if (archivo.exists) {
     archivo.delete();
   }
   archivo.create();
   archivo.write(bytes);
   return archivo.uri;
-}
-
-/**
- * Abre el share sheet del sistema para guardar/abrir el PDF. Devuelve false si
- * el dispositivo no soporta compartir archivos (p. ej. web), para que la
- * pantalla avise que el archivo quedó guardado en la app de todos modos.
- */
-export async function compartirBoleta(uri: string): Promise<boolean> {
-  const disponible = await Sharing.isAvailableAsync();
-  if (!disponible) {
-    return false;
-  }
-
-  await Sharing.shareAsync(uri, {
-    mimeType: BOLETA_MIME,
-    dialogTitle: 'Boleta de tu orden',
-    UTI: 'com.adobe.pdf',
-  });
-  return true;
 }

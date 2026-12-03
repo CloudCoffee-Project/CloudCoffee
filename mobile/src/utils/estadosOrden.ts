@@ -60,6 +60,19 @@ export const ESTADOS_ORDEN_VISUAL: Record<EstadoOrden, EstadoOrdenVisual> = {
   },
 };
 
+// Presentación orientada al cliente. El cliente no necesita distinguir la
+// revisión interna de un no retirado: ambos se muestran como "No Retirado".
+export function visualEstadoOrdenCliente(estado: EstadoOrden): EstadoOrdenVisual {
+  if (estado === 'no_retirado_pendiente_revision') {
+    return ESTADOS_ORDEN_VISUAL.no_retirado_final;
+  }
+  return ESTADOS_ORDEN_VISUAL[estado];
+}
+
+export function etiquetaEstadoOrdenCliente(estado: EstadoOrden): string {
+  return visualEstadoOrdenCliente(estado).etiqueta;
+}
+
 // Presentación de un estado concreto. El parámetro es EstadoOrden, así que no
 // hay camino para pedir un estado que no exista en el contrato.
 export function visualEstadoOrden(estado: EstadoOrden): EstadoOrdenVisual {

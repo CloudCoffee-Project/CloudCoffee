@@ -31,6 +31,7 @@ import {
   leerCampusSeleccionado,
   listarCampus,
 } from '../../services/catalog';
+import { useCarrito } from '../../context/CarritoContext';
 import { ApiProblem, toApiError } from '../../services/httpClient';
 import { Esqueleto, EsqueletoPulso } from '../../components/Esqueleto';
 import { tokens } from '../../theme/tokens';
@@ -38,12 +39,19 @@ import type { Campus } from '../../types/domain';
 
 export default function CampusScreen() {
   const router = useRouter();
+  // El carrito no puede mezclar ofertas de campus distintos: el backend cotiza
+  // contra una sola sede y responde OFERTA_NO_DISPONIBLE si se envían varias.
+  // Por eso, al confirmar una sede distinta a la guardada, se vacía.
+  const { vaciar } = useCarrito();
   // null = aún no se resolvió el listado; la selección previa vive aparte para
   // no pisar lo que el cliente ya había elegido.
   const [campus, setCampus] = useState<Campus[] | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [seleccionId, setSeleccionId] = useState<string | null>(null);
   const [tieneSeleccionPrevia, setTieneSeleccionPrevia] = useState(false);
+  // Id de la sede guardada al abrir la pantalla. Sirve para distinguir "elegí la
+  // misma sede" de "cambié de sede": solo en el segundo caso se vacía el carrito.
+  const [campusPrevioId, setCampusPrevioId] = useState<string | null>(null);
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
@@ -54,6 +62,7 @@ export default function CampusScreen() {
       setCampus(lista);
       setErrorCarga(null);
       setTieneSeleccionPrevia(guardada !== null);
+      setCampusPrevioId(guardada?.id ?? null);
       // INT4-125: solo se conserva la sede que el cliente eligió antes y que
       // sigue en el catálogo. Si no hay elección previa (o la sede ya no
       // existe), no se inventa una: el cliente debe tocar una tarjeta.
@@ -85,6 +94,11 @@ export default function CampusScreen() {
       setGuardando(true);
       setErrorGuardado(null);
       await guardarCampusSeleccionado(elegido);
+      // Solo se vacía si de verdad cambió la sede: reseleccionar la misma no
+      // debe borrar el carrito. Si el guardado falla no se toca nada.
+      if (campusPrevioId !== null && campusPrevioId !== elegido.id) {
+        vaciar();
+      }
       router.replace('/(cliente)');
     } catch {
       setErrorGuardado('No se pudo guardar tu selección. Intenta nuevamente.');

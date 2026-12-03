@@ -1,16 +1,10 @@
 // src/services/boletas.test.ts
-import * as Sharing from 'expo-sharing';
 import { File } from 'expo-file-system';
 
 import { httpClient } from './httpClient';
 import { ORDENES_ENDPOINT } from './ordenes';
-import { compartirBoleta, descargarBoleta, guardarBoletaPdf } from './boletas';
+import { descargarBoleta, guardarBoletaEnDispositivo, guardarBoletaPdf } from './boletas';
 
-// expo-file-system (API nueva de SDK 57: File/Paths) depende de módulos
-// nativos; se mockea la superficie que usa el servicio para aislar el test.
-// File se expone como jest.fn que construye ArchivoFalso (permite usar
-// mockImplementationOnce para simular un archivo que ya existía). Las
-// variables usadas dentro del factory llevan prefijo "mock" (regla de Jest).
 const mockArchivosCreados: mockArchivoFalso[] = [];
 
 class mockArchivoFalso {
@@ -22,7 +16,6 @@ class mockArchivoFalso {
   constructor(...segmentos: (string | { uri: string })[]) {
     const partes = segmentos.map((s) => (typeof s === 'string' ? s : s.uri));
     this.uri = partes.join('/');
-    this.exists = false;
     mockArchivosCreados.push(this);
   }
 
@@ -40,18 +33,15 @@ class mockArchivoFalso {
   }
 }
 
+const mockPickDirectoryAsync = jest.fn();
+
 jest.mock('expo-file-system', () => ({
   File: jest.fn((...segmentos: (string | { uri: string })[]) => new mockArchivoFalso(...segmentos)),
+  Directory: {
+    pickDirectoryAsync: (...args: unknown[]) => mockPickDirectoryAsync(...args),
+  },
   Paths: { document: { uri: 'file:///documentos' }, cache: { uri: 'file:///cache' } },
 }));
-
-jest.mock('expo-sharing', () => ({
-  isAvailableAsync: jest.fn(async () => true),
-  shareAsync: jest.fn(async () => undefined),
-}));
-
-const shareAsyncMock = Sharing.shareAsync as unknown as jest.Mock;
-const isAvailableMock = Sharing.isAvailableAsync as unknown as jest.Mock;
 
 const bytesDePdf = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // "%PDF"
 
@@ -141,7 +131,7 @@ describe('guardarBoletaPdf', () => {
   it('reemplaza una boleta previa de la misma orden en vez de acumular copias', () => {
     const archivoPrevio = new mockArchivoFalso('file:///documentos', 'boleta-orden-1.pdf');
     archivoPrevio.create();
-    mockArchivosCreados.pop(); // el constructor ya lo registró; lo controlamos a mano
+    mockArchivosCreados.pop();
     (File as unknown as jest.Mock).mockImplementationOnce(() => archivoPrevio);
 
     guardarBoletaPdf('orden-1', bytesDePdf);
@@ -152,28 +142,36 @@ describe('guardarBoletaPdf', () => {
   });
 });
 
-describe('compartirBoleta', () => {
+describe('guardarBoletaEnDispositivo', () => {
+  beforeEach(() => {
+    mockArchivosCreados.length = 0;
+    mockPickDirectoryAsync.mockReset();
+  });
+
   afterEach(() => {
     jest.clearAllMocks();
     jest.restoreAllMocks();
   });
 
-  it('abre el share sheet con mimeType PDF y devuelve true', async () => {
-    isAvailableMock.mockResolvedValue(true);
+  it('guarda el PDF en la carpeta elegida por el usuario', async () => {
+    mockPickDirectoryAsync.mockResolvedValue({ uri: 'content://descargas' });
 
-    await expect(compartirBoleta('file:///documentos/boleta-orden-1.pdf')).resolves.toBe(true);
+    const resultado = await guardarBoletaEnDispositivo('orden-1', bytesDePdf);
 
-    expect(shareAsyncMock).toHaveBeenCalledWith('file:///documentos/boleta-orden-1.pdf', {
-      mimeType: 'application/pdf',
-      dialogTitle: 'Boleta de tu orden',
-      UTI: 'com.adobe.pdf',
+    expect(mockPickDirectoryAsync).toHaveBeenCalled();
+    expect(resultado).toEqual({
+      estado: 'guardada',
+      uri: 'content://descargas/boleta-orden-1.pdf',
     });
+    const archivo = mockArchivosCreados[0];
+    expect(archivo.escrito).toEqual(bytesDePdf);
   });
 
-  it('devuelve false y no abre el share sheet si el dispositivo no lo soporta', async () => {
-    isAvailableMock.mockResolvedValue(false);
+  it('devuelve cancelada si el usuario cierra el selector', async () => {
+    mockPickDirectoryAsync.mockRejectedValue(new Error('Picker cancelled'));
 
-    await expect(compartirBoleta('file:///documentos/boleta-orden-1.pdf')).resolves.toBe(false);
-    expect(shareAsyncMock).not.toHaveBeenCalled();
+    await expect(guardarBoletaEnDispositivo('orden-1', bytesDePdf)).resolves.toEqual({
+      estado: 'cancelada',
+    });
   });
 });

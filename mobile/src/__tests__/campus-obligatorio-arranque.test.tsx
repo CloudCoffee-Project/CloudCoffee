@@ -58,6 +58,7 @@ jest.mock('../context/AuthContext', () => ({
 
 jest.mock('../context/CarritoContext', () => ({
   CarritoProvider: ({ children }: { children: React.ReactNode }) => children,
+  useCarrito: () => ({ vaciar: jest.fn() }),
 }));
 
 jest.mock('../hooks/useNotificacionesPush', () => ({

@@ -12,12 +12,17 @@ import { act, create } from 'react-test-renderer';
 import type { ReactTestRenderer } from 'react-test-renderer';
 
 import MisComprasScreen from '../app/(cliente)/mis-compras';
+import { listarCampus } from '../services/catalog';
 import { cancelarCompra, confirmarCompra, listarCompras } from '../services/compras';
 import { cancelarOrden, confirmarOrden } from '../services/ordenes';
 import { useFocusEffect } from 'expo-router';
 import { ApiError } from '../services/httpClient';
 import { limpiarRouter, pulsar, routerMock, textoDe } from '../test-utils';
-import type { Compra, Orden } from '../types/domain';
+import type { Campus, Compra, Orden, Pago } from '../types/domain';
+
+jest.mock('../services/catalog', () => ({
+  listarCampus: jest.fn(),
+}));
 
 jest.mock('../services/compras', () => ({
   listarCompras: jest.fn(),
@@ -38,6 +43,7 @@ jest.mock(
 );
 
 const mockListar = listarCompras as unknown as jest.Mock;
+const mockListarCampus = listarCampus as unknown as jest.Mock;
 const mockConfirmarCompra = confirmarCompra as unknown as jest.Mock;
 const mockCancelarCompra = cancelarCompra as unknown as jest.Mock;
 const mockConfirmarOrden = confirmarOrden as unknown as jest.Mock;
@@ -67,6 +73,27 @@ function compra(id: string, sobre: Partial<Compra> = {}): Compra {
   };
 }
 
+function pagoDe(creadoAt = '2026-05-20T14:30:00.000Z'): Pago {
+  return {
+    pagoId: 'pago-1',
+    compraId: 'compra-1',
+    estado: 'aprobado',
+    motivo: 'proveedor_confirmado',
+    montoTotal: 4300,
+    moneda: 'CLP',
+    simulado: false,
+    proveedor: 'mercadopago',
+    creadoAt,
+    actualizadoAt: creadoAt,
+    version: 1,
+  };
+}
+
+// Orden que mantiene la compra en curso (aún no terminó su ciclo de retiro).
+function ordenVigente(id: string, sobre: Partial<Orden> = {}): Orden {
+  return orden(id, { estado: 'listo_para_retiro', ...sobre });
+}
+
 // Renderiza la pantalla y ejecuta el callback que el mock de useFocusEffect
 // capturó (equivale a que la pantalla gane foco y cargue el historial).
 async function renderizarMisCompras(): Promise<ReactTestRenderer> {
@@ -86,6 +113,8 @@ async function renderizarMisCompras(): Promise<ReactTestRenderer> {
 
 beforeEach(() => {
   mockListar.mockReset();
+  mockListarCampus.mockReset();
+  mockListarCampus.mockResolvedValue([]);
   mockConfirmarCompra.mockReset();
   mockCancelarCompra.mockReset();
   mockConfirmarOrden.mockReset();
@@ -149,23 +178,150 @@ describe('pantalla de Mis Compras', () => {
     act(() => tree.unmount());
   });
 
-  it('lista las compras con su N°, estado y monto total', async () => {
+  it('lista una compra vigente con fecha, monto total y estado por subcompra', async () => {
     mockListar.mockResolvedValue([
-      compra('c1'),
-      compra('c2', { estado: 'cancelado', ordenes: [orden('x', { codigoOrden: 'ORD-9' })] }),
+      compra('c1', {
+        estado: 'pagado',
+        pago: pagoDe(),
+        ordenes: [ordenVigente('a')],
+      }),
     ]);
 
     const tree = await renderizarMisCompras();
 
     const item1 = tree.root.findByProps({ testID: 'compra-item-compra-c1' });
-    expect(textoDe(item1)).toContain('compra-c1');
-    expect(textoDe(item1)).toContain('🟢 Pagado');
+    // La cabecera muestra el n° de pedido (chico) y la fecha de compra.
+    expect(textoDe(item1)).toContain('Pedido #compra-c1');
+    expect(textoDe(item1)).toContain('2026');
     expect(textoDe(item1)).toContain('$4.300');
     expect(textoDe(item1)).toContain('Cafetería Central');
+    // El estado de la compra no se repite en la cabecera: el dato real de
+    // retiro vive en cada subcompra.
+    expect(tree.root.findAllByProps({ testID: 'compra-estado-compra-c1' })).toHaveLength(0);
+    expect(textoDe(item1)).toContain('🟢 Listo para Retiro');
 
-    const item2 = tree.root.findByProps({ testID: 'compra-item-compra-c2' });
-    expect(textoDe(item2)).toContain('compra-c2');
-    expect(textoDe(item2)).toContain('⚪ Cancelado');
+    act(() => tree.unmount());
+  });
+
+  it('muestra «Campus · Cafetería» por cada orden, aunque la compra tenga sedes distintas', async () => {
+    const campus: Campus[] = [
+      {
+        id: 'campus-1',
+        nombre: 'Campus San Francisco',
+        direccion: 'Manuel Montt 056, Temuco',
+        cafeterias: [{ id: 'caf-1', nombre: 'Cafetería Central' }],
+      },
+      {
+        id: 'campus-2',
+        nombre: 'Campus San Juan Pablo II',
+        direccion: 'Peligde, Temuco',
+        cafeterias: [{ id: 'caf-2', nombre: 'Cafetería Norte' }],
+      },
+    ];
+    mockListarCampus.mockResolvedValue(campus);
+    mockListar.mockResolvedValue([
+      compra('c1', {
+        ordenes: [
+          ordenVigente('a', { cafeteriaId: 'caf-1', cafeteriaNombre: 'Cafetería Central' }),
+          ordenVigente('b', { cafeteriaId: 'caf-2', cafeteriaNombre: 'Cafetería Norte' }),
+        ],
+      }),
+    ]);
+
+    const tree = await renderizarMisCompras();
+
+    const item = tree.root.findByProps({ testID: 'compra-item-compra-c1' });
+    const texto = textoDe(item);
+    // Cada orden resuelve su propia sede: nunca una etiqueta única de compra.
+    expect(texto).toContain('Campus San Francisco · Cafetería Central');
+    expect(texto).toContain('Campus San Juan Pablo II · Cafetería Norte');
+
+    act(() => tree.unmount());
+  });
+
+  it('si el catálogo de campus falla, igual lista las compras con su cafetería', async () => {
+    mockListarCampus.mockRejectedValue(new ApiError('Catálogo no disponible', 503));
+    mockListar.mockResolvedValue([compra('c1', { ordenes: [ordenVigente('a')] })]);
+
+    const tree = await renderizarMisCompras();
+
+    const item = tree.root.findByProps({ testID: 'compra-item-compra-c1' });
+    expect(textoDe(item)).toContain('Cafetería Central');
+    expect(textoDe(item)).not.toContain('undefined');
+
+    act(() => tree.unmount());
+  });
+
+  it('separa las compras en En curso, Retirados, No retirados y Canceladas', async () => {
+    mockListar.mockResolvedValue([
+      compra('v', { estado: 'pagado', ordenes: [ordenVigente('v')] }),
+      compra('r', { estado: 'pagado', ordenes: [orden('r', { estado: 'entregado' })] }),
+      compra('n', {
+        estado: 'pagado',
+        ordenes: [orden('n', { estado: 'no_retirado_final' })],
+      }),
+      compra('c', {
+        estado: 'cancelado',
+        ordenes: [orden('c', { estado: 'cancelado' })],
+      }),
+      // Mixta: una subcompra retirada y otra no retirada. Va a No retirados,
+      // pero la tarjeta avisa que parte sí se retiró.
+      compra('parcial', {
+        estado: 'pagado',
+        ordenes: [
+          orden('p1', { estado: 'entregado' }),
+          orden('p2', { estado: 'no_retirado_final' }),
+        ],
+      }),
+      // Mixta: una subcompra retirada y otra cancelada. Va a Retirados, con
+      // aviso de la parte cancelada.
+      compra('mixta-cancelada', {
+        estado: 'pagado',
+        ordenes: [orden('mc1', { estado: 'entregado' }), orden('mc2', { estado: 'cancelado' })],
+      }),
+      // Todas las subcompras canceladas sin que la compra esté cancelada.
+      compra('todas-canceladas', {
+        estado: 'pagado',
+        ordenes: [orden('tc', { estado: 'cancelado' })],
+      }),
+    ]);
+
+    const tree = await renderizarMisCompras();
+
+    // En curso es la sección inicial.
+    expect(tree.root.findByProps({ testID: 'compra-item-compra-v' })).toBeDefined();
+    expect(tree.root.findAllByProps({ testID: 'compra-item-compra-r' })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: 'compra-item-compra-n' })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: 'compra-item-compra-c' })).toHaveLength(0);
+
+    await act(async () => {
+      tree.root.findByProps({ testID: 'compras-tab-retirados' }).props.onPress();
+    });
+    expect(tree.root.findByProps({ testID: 'compra-item-compra-r' })).toBeDefined();
+    expect(tree.root.findByProps({ testID: 'compra-item-compra-mixta-cancelada' })).toBeDefined();
+    expect(
+      textoDe(tree.root.findByProps({ testID: 'compra-mezcla-compra-mixta-cancelada' }))
+    ).toContain('Parcialmente cancelada');
+    expect(tree.root.findAllByProps({ testID: 'compra-item-compra-v' })).toHaveLength(0);
+
+    await act(async () => {
+      tree.root.findByProps({ testID: 'compras-tab-no_retirados' }).props.onPress();
+    });
+    expect(tree.root.findByProps({ testID: 'compra-item-compra-n' })).toBeDefined();
+    expect(tree.root.findByProps({ testID: 'compra-item-compra-parcial' })).toBeDefined();
+    expect(textoDe(tree.root.findByProps({ testID: 'compra-mezcla-compra-parcial' }))).toContain(
+      'Parcialmente retirada'
+    );
+    expect(tree.root.findAllByProps({ testID: 'compra-item-compra-mixta-cancelada' })).toHaveLength(
+      0
+    );
+
+    await act(async () => {
+      tree.root.findByProps({ testID: 'compras-tab-canceladas' }).props.onPress();
+    });
+    expect(tree.root.findByProps({ testID: 'compra-item-compra-c' })).toBeDefined();
+    expect(tree.root.findByProps({ testID: 'compra-item-compra-todas-canceladas' })).toBeDefined();
+    expect(tree.root.findAllByProps({ testID: 'compra-item-compra-v' })).toHaveLength(0);
 
     act(() => tree.unmount());
   });
@@ -173,7 +329,7 @@ describe('pantalla de Mis Compras', () => {
   it('muestra el error del listado con botón de reintentar', async () => {
     mockListar
       .mockRejectedValueOnce(new ApiError('Servicio no disponible', 503))
-      .mockResolvedValueOnce([compra('c1')]);
+      .mockResolvedValueOnce([compra('c1', { ordenes: [ordenVigente('a')] })]);
 
     const tree = await renderizarMisCompras();
 
@@ -190,7 +346,7 @@ describe('pantalla de Mis Compras', () => {
   });
 
   it('navega a la boleta en PDF de una orden de una compra pagada', async () => {
-    mockListar.mockResolvedValue([compra('c1')]);
+    mockListar.mockResolvedValue([compra('c1', { ordenes: [ordenVigente('c1')] })]);
 
     const tree = await renderizarMisCompras();
 
@@ -201,19 +357,19 @@ describe('pantalla de Mis Compras', () => {
 
     expect(routerMock.push).toHaveBeenCalledWith({
       pathname: '/(cliente)/orden/[id]',
-      params: { id: 'orden-c1', estado: 'entregado' },
+      params: { id: 'orden-c1', estado: 'listo_para_retiro', creadoAt: '' },
     });
 
     act(() => tree.unmount());
   });
 
-  it('abre la orden en vivo desde el historial con compraId y ordenId', async () => {
-    mockListar.mockResolvedValue([compra('c1')]);
+  it('abre el seguimiento desde el historial con compraId y ordenId', async () => {
+    mockListar.mockResolvedValue([compra('c1', { ordenes: [ordenVigente('c1')] })]);
 
     const tree = await renderizarMisCompras();
 
     const boton = tree.root.findByProps({ testID: 'seguir-orden-orden-c1' });
-    expect(textoDe(boton)).toContain('En vivo');
+    expect(textoDe(boton)).toContain('Seguimiento');
 
     await act(async () => {
       boton.props.onPress();
@@ -228,7 +384,12 @@ describe('pantalla de Mis Compras', () => {
   });
 
   it('no ofrece boleta para compras que aún no están pagadas', async () => {
-    mockListar.mockResolvedValue([compra('c1', { estado: 'pendiente_pago' })]);
+    mockListar.mockResolvedValue([
+      compra('c1', {
+        estado: 'pendiente_pago',
+        ordenes: [orden('a', { estado: 'pendiente_pago' })],
+      }),
+    ]);
 
     const tree = await renderizarMisCompras();
 
@@ -273,14 +434,20 @@ describe('confirmar y cancelar desde Mis Compras (INT4-37)', () => {
       'Confirmaste la compra'
     );
     const tarjeta = tree.root.findByProps({ testID: 'compra-item-compra-c1' });
-    expect(textoDe(tarjeta)).toContain('🟢 Pagado');
+    // La subcompra pagada explica que falta confirmar el retiro.
+    expect(textoDe(tarjeta)).toContain('🔵 Esperando confirmación de retiro');
     expect(tree.root.findAllByProps({ testID: 'compra-confirmar-compra-c1' })).toHaveLength(0);
 
     act(() => tree.unmount());
   });
 
   it('cancelar la compra pide confirmación en pantalla y solo después llama al backend', async () => {
-    mockListar.mockResolvedValue([compra('c1', { estado: 'revision_requerida' })]);
+    mockListar.mockResolvedValue([
+      compra('c1', {
+        estado: 'revision_requerida',
+        ordenes: [orden('a', { estado: 'revision_requerida' })],
+      }),
+    ]);
 
     const tree = await renderizarMisCompras();
 
@@ -321,13 +488,22 @@ describe('confirmar y cancelar desde Mis Compras (INT4-37)', () => {
   it('solo ofrece las acciones que el estado permite', async () => {
     mockListar.mockResolvedValue([
       // Pagada: la cafetería ya la cobró, no hay nada que hacer.
-      compra('pagada', { estado: 'pagado' }),
+      compra('pagada', { estado: 'pagado', ordenes: [orden('a', { estado: 'pagado' })] }),
       // Cancelada: es historial, no se vuelve a tocar.
-      compra('cancelada', { estado: 'cancelado' }),
+      compra('cancelada', {
+        estado: 'cancelado',
+        ordenes: [orden('b', { estado: 'cancelado' })],
+      }),
       // En revisión: se puede confirmar o cancelar.
-      compra('revision', { estado: 'revision_requerida' }),
+      compra('revision', {
+        estado: 'revision_requerida',
+        ordenes: [orden('c', { estado: 'revision_requerida' })],
+      }),
       // Pendiente de pago (confirmando pago): sin acciones de cliente.
-      compra('pendiente', { estado: 'pendiente_pago' }),
+      compra('pendiente', {
+        estado: 'pendiente_pago',
+        ordenes: [orden('d', { estado: 'pendiente_pago' })],
+      }),
     ]);
 
     const tree = await renderizarMisCompras();
@@ -410,7 +586,12 @@ describe('confirmar y cancelar desde Mis Compras (INT4-37)', () => {
   });
 
   it('muestra el error del backend y no recarga si la acción falla', async () => {
-    mockListar.mockResolvedValue([compra('c1', { estado: 'revision_requerida' })]);
+    mockListar.mockResolvedValue([
+      compra('c1', {
+        estado: 'revision_requerida',
+        ordenes: [orden('a', { estado: 'revision_requerida' })],
+      }),
+    ]);
     mockConfirmarCompra.mockRejectedValue(new ApiError('No se puede confirmar aún', 409));
 
     const tree = await renderizarMisCompras();
@@ -434,7 +615,12 @@ describe('confirmar y cancelar desde Mis Compras (INT4-37)', () => {
   });
 
   it('con la acción en vuelo el botón se deshabilita y no se repite', async () => {
-    mockListar.mockResolvedValue([compra('c1', { estado: 'revision_requerida' })]);
+    mockListar.mockResolvedValue([
+      compra('c1', {
+        estado: 'revision_requerida',
+        ordenes: [orden('a', { estado: 'revision_requerida' })],
+      }),
+    ]);
     // Promesa pendiente: el test controla cuándo termina la llamada.
     let terminar!: () => void;
     mockConfirmarCompra.mockImplementation(

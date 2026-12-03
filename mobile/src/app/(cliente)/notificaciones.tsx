@@ -10,11 +10,8 @@
 // ese almacén; se recarga al enfocarse para reflejar avisos recibidos mientras
 // el usuario estaba en otra pantalla. También permite marcar todo como leído,
 // vaciar la bandeja y abrir cada aviso desde aquí.
-//
-// Al pie se conserva el estado del push en el dispositivo (permiso + token
-// FCM, INT4-41), útil durante el desarrollo.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Presionable } from '../../components/Presionable';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -29,30 +26,12 @@ import {
   vaciarHistorial,
 } from '../../services/historialNotificaciones';
 import type { NotificacionHistorial } from '../../services/historialNotificaciones';
-import { obtenerTokenGuardado } from '../../services/notificacionesPush';
-
-// require diferido: en Expo Go (Android, SDK 53+) importar expo-notifications
-// lanza un error y tumbaría esta ruta. Cuando no está disponible, la pantalla
-// muestra el estado sin romper.
-const Notifications: typeof import('expo-notifications') | null = (() => {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    return require('expo-notifications');
-  } catch (error) {
-    console.warn('[push] expo-notifications no disponible en este entorno:', error);
-    return null;
-  }
-})();
 
 export default function NotificacionesScreen() {
   const router = useRouter();
   // null = aún cargando (el historial se lee del almacén local)
   const [historial, setHistorial] = useState<NotificacionHistorial[] | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [permiso, setPermiso] = useState<string>(
-    Notifications ? 'Comprobando…' : 'No disponible (Expo Go)'
-  );
 
   const recargar = useCallback(async (): Promise<void> => {
     try {
@@ -75,39 +54,6 @@ export default function NotificacionesScreen() {
       void recargar();
     }, [recargar])
   );
-
-  useEffect(() => {
-    let activo = true;
-
-    void obtenerTokenGuardado().then((guardado) => {
-      if (activo) {
-        setToken(guardado);
-      }
-    });
-
-    if (!Notifications) {
-      return () => {
-        activo = false;
-      };
-    }
-
-    void Notifications.getPermissionsAsync().then((estado) => {
-      if (!activo) {
-        return;
-      }
-      setPermiso(
-        estado.granted
-          ? 'Otorgado'
-          : estado.ios?.status === Notifications?.IosAuthorizationStatus?.PROVISIONAL
-            ? 'Provisional (iOS)'
-            : 'No otorgado'
-      );
-    });
-
-    return () => {
-      activo = false;
-    };
-  }, []);
 
   const abrirNotificacion = (notificacion: NotificacionHistorial): void => {
     if (!notificacion.leida) {
@@ -132,7 +78,7 @@ export default function NotificacionesScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.pantalla} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.pantalla} edges={['top']}>
       <ScrollView contentContainerStyle={styles.contenido}>
         {/* INT4-145: se abre desde Perfil; sin Tabs necesita su volver. */}
         <Presionable
@@ -219,14 +165,6 @@ export default function NotificacionesScreen() {
             ))}
           </View>
         )}
-
-        <View style={styles.estado} testID="estado-push">
-          <Text style={styles.estadoTitulo}>Estado del push en este dispositivo</Text>
-          <Text style={styles.estadoFila}>Permiso: {permiso}</Text>
-          <Text style={[styles.estadoFila, styles.monospace]} numberOfLines={2}>
-            Token FCM: {token ?? 'Aún no hay token guardado'}
-          </Text>
-        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -302,15 +240,4 @@ const styles = StyleSheet.create({
   itemTitulo: { fontSize: 14, fontWeight: '800', color: '#0B2545' },
   itemCuerpo: { fontSize: 13, color: '#33415C', lineHeight: 18 },
   itemFecha: { fontSize: 11, color: '#8A97B0', marginTop: 4 },
-  estado: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 4,
-  },
-  estadoTitulo: { fontSize: 12, textTransform: 'uppercase', color: '#5A6985', marginBottom: 2 },
-  estadoFila: { fontSize: 13, color: '#0B2545' },
-  monospace: { fontFamily: 'monospace', fontSize: 12 },
 });

@@ -64,7 +64,7 @@ export default function CarritoScreen() {
         : 'Carrito sin productos';
 
   return (
-    <SafeAreaView style={styles.pantalla} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.pantalla} edges={['top']}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}

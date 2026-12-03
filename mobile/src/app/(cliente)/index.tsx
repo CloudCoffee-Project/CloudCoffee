@@ -134,7 +134,7 @@ function formatearDisponibilidad(oferta: Oferta, enCarrito: number): string {
 
 export default function CatalogoProductosScreen() {
   const router = useRouter();
-  const { cantidadDe, unidades } = useCarrito();
+  const { cantidadDe } = useCarrito();
   const [categorias, setCategorias] = useState<Categoria[] | null>(null);
   const [productos, setProductos] = useState<Producto[] | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
@@ -416,7 +416,7 @@ export default function CatalogoProductosScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.pantalla} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.pantalla} edges={['top']}>
       {/* Sede activa */}
       <View style={styles.topBar}>
         <View style={styles.campusBox}>
@@ -436,30 +436,6 @@ export default function CatalogoProductosScreen() {
             </Presionable>
           </View>
         </View>
-      </View>
-
-      {/* INT4-145: sin la barra inferior, el catálogo es el punto de partida
-          del recorrido. "Ir al carrito" es la acción para avanzar (con las
-          unidades ya elegidas) y "Mi Perfil" la puerta a Mis compras, Mis
-          seguimientos y Notificaciones. Al ser la pantalla de entrada no tiene
-          una anterior a la que volver. */}
-      <View style={styles.accionesBarra} testID="catalogo-acciones">
-        <Presionable
-          style={styles.botonCarrito}
-          onPress={() => router.push('/(cliente)/carrito')}
-          testID="catalogo-ir-carrito"
-        >
-          <Text style={styles.botonCarritoTexto}>
-            {`🛒 Ir al carrito${unidades > 0 ? ` (${unidades})` : ''}`}
-          </Text>
-        </Presionable>
-        <Presionable
-          style={styles.botonPerfil}
-          onPress={() => router.push('/(cliente)/perfil')}
-          testID="catalogo-ir-perfil"
-        >
-          <Text style={styles.botonPerfilTexto}>👤 Mi Perfil</Text>
-        </Presionable>
       </View>
 
       {/* Buscador */}
@@ -596,38 +572,6 @@ const styles = StyleSheet.create({
     fontWeight: tokens.tipografia.peso.negrita,
     color: tokens.colores.azul,
     textDecorationLine: 'underline',
-  },
-  accionesBarra: {
-    flexDirection: 'row',
-    marginHorizontal: tokens.espaciado.xxxl,
-    marginBottom: tokens.espaciado.lg,
-    gap: tokens.espaciado.md,
-  },
-  botonCarrito: {
-    flex: 1,
-    backgroundColor: tokens.colores.azul,
-    borderRadius: tokens.radios.lg,
-    paddingVertical: tokens.espaciado.xxl,
-    alignItems: 'center',
-  },
-  botonCarritoTexto: {
-    color: '#FFFFFF',
-    fontSize: tokens.tipografia.tamano.cuerpoMedio,
-    fontWeight: tokens.tipografia.peso.negrita,
-  },
-  botonPerfil: {
-    backgroundColor: tokens.colores.superficie,
-    borderWidth: tokens.grosores.fino,
-    borderColor: tokens.colores.bordeCalido,
-    borderRadius: tokens.radios.lg,
-    paddingVertical: tokens.espaciado.xxl,
-    paddingHorizontal: tokens.espaciado.xl,
-    alignItems: 'center',
-  },
-  botonPerfilTexto: {
-    color: tokens.colores.azul,
-    fontSize: tokens.tipografia.tamano.cuerpoMedio,
-    fontWeight: tokens.tipografia.peso.negrita,
   },
   searchContainer: {
     marginHorizontal: tokens.espaciado.xxxl,

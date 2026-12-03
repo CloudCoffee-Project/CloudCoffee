@@ -21,6 +21,11 @@ jest.mock(
   () => jest.requireActual('../test-utils').safeAreaContextMock
 );
 
+jest.mock(
+  '@react-native-async-storage/async-storage',
+  () => jest.requireActual('../test-utils').asyncStorageMock
+);
+
 jest.mock('../hooks/useOrdenEstado', () => ({
   useOrdenEstado: jest.fn(() => null),
 }));
@@ -93,7 +98,7 @@ describe('pantalla de seguimiento en vivo', () => {
 
     expect(mockObtenerOrden).toHaveBeenCalledWith('orden-1');
     expect(mockUseOrdenEstado).toHaveBeenCalledWith('orden-1');
-    expect(texto(tree, 'seguimiento-estado')).toContain('Pagado');
+    expect(texto(tree, 'seguimiento-estado')).toContain('Esperando confirmación de retiro');
     expect(() => tree.root.findByProps({ testID: 'seguimiento-sin-qr' })).not.toThrow();
 
     desmontar(tree);

@@ -130,19 +130,19 @@ describe('Pantalla Mi Perfil', () => {
     act(() => tree.unmount());
   });
 
-  it('INT4-145: concentra Mis compras, Mis seguimientos y Notificaciones', async () => {
+  it('INT4-146: delega Mis compras, Seguimientos y Notificaciones a la barra inferior', async () => {
     mockObtenerPerfil.mockResolvedValue(perfilMock);
 
     const tree = await renderizarPerfil();
-    expect(textoDe(tree.root.findByProps({ testID: 'mis-compras' }))).toContain('Mis compras');
 
-    await pulsar(tree, 'mis-compras');
-    await pulsar(tree, 'mis-seguimientos');
-    await pulsar(tree, 'ver-notificaciones');
+    // Las tres secciones se alcanzan desde la barra inferior, no desde acá.
+    expect(() => tree.root.findByProps({ testID: 'mis-compras' })).toThrow();
+    expect(() => tree.root.findByProps({ testID: 'mis-seguimientos' })).toThrow();
+    expect(() => tree.root.findByProps({ testID: 'ver-notificaciones' })).toThrow();
 
-    expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/mis-compras');
-    expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/mis-seguimientos');
-    expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/notificaciones');
+    // Las acciones propias del perfil siguen disponibles.
+    expect(tree.root.findByProps({ testID: 'editar-perfil' })).toBeDefined();
+    expect(tree.root.findByProps({ testID: 'cambiar-contrasena' })).toBeDefined();
 
     act(() => tree.unmount());
   });
@@ -249,17 +249,6 @@ describe('Pantalla Mi Perfil', () => {
     await pulsar(tree, 'cambiar-contrasena');
 
     expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/cambiar-contrasena');
-
-    act(() => tree.unmount());
-  });
-
-  it('navega a mis-seguimientos desde el botón del mockup', async () => {
-    mockObtenerPerfil.mockResolvedValue(perfilMock);
-
-    const tree = await renderizarPerfil();
-    await pulsar(tree, 'mis-seguimientos');
-
-    expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/mis-seguimientos');
 
     act(() => tree.unmount());
   });

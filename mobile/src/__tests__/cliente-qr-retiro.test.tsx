@@ -125,7 +125,7 @@ describe('pantalla de Código de Retiro (QR del backend)', () => {
     await pulsar(tree, 'abrir-boleta');
     expect(routerMock.push).toHaveBeenCalledWith({
       pathname: '/(cliente)/orden/[id]',
-      params: { id: 'orden-1', estado: 'listo_para_retiro' },
+      params: { id: 'orden-1', estado: 'listo_para_retiro', creadoAt: '' },
     });
 
     desmontar(tree);
