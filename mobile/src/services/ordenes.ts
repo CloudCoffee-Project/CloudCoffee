@@ -96,6 +96,36 @@ export function crearClaveIdempotencia(): string {
   });
 }
 
+// Marca una orden pagada como lista para retiro (INT2-54). Contrato real:
+// POST /v1/orders/{ordenId}/listo sin cuerpo, con Idempotency-Key UUID. Solo el
+// CAJERO asignado a la cafetería de la orden puede hacerlo; Order valida que la
+// orden esté pagada, la asignación y la vigencia del retiro. Al confirmar,
+// Order emite el evento que Notification publica en /topic/orden/{id}/estado,
+// por lo que el cliente ve el cambio sin recargar.
+export async function marcarOrdenListaParaRetiro(
+  ordenId: string,
+  accessToken: string,
+  idempotencyKey: string = crearClaveIdempotencia()
+): Promise<Orden> {
+  if (!ordenId.trim()) {
+    throw errorLocal(
+      400,
+      'SOLICITUD_INVALIDA',
+      'No se pudo identificar la orden a marcar como lista.',
+      `${ORDENES_ENDPOINT}/listo`
+    );
+  }
+
+  const response = await httpClient.post<Orden>(`${ORDENES_ENDPOINT}/${ordenId}/listo`, undefined, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Idempotency-Key': idempotencyKey,
+    },
+  });
+
+  return response.data;
+}
+
 // Marca una orden como entregada (INT4-8/INT4-103). Contrato real:
 // POST /v1/orders/{ordenId}/entregar con {codigo} y Idempotency-Key UUID.
 // El código es el token opaco que Order puso en el QR: no se inventa ni se
@@ -145,30 +175,97 @@ export async function marcarOrdenEntregada(
 export interface DecisionItemNoRetirado {
   ordenItemId: string;
   accion: AccionNoRetirado;
+  cantidad?: number;
+}
+
+export type DecisionNoRetiradoBackend = 'REINGRESAR' | 'DESCARTAR';
+
+export interface ItemDecisionNoRetiradoBackend {
+  ordenItemId: string;
+  decision: DecisionNoRetiradoBackend;
+  cantidad: number;
 }
 
 export interface ResolverNoRetiradoRequest {
-  items: DecisionItemNoRetirado[];
+  items: ItemDecisionNoRetiradoBackend[];
 }
 
-// INT4-103: no existe ruta documentada ni implementada para resolver no
-// retirados (el contrato dice que el reingreso/descarte por ítem se especificará
-// en una issue posterior). Antes se llamaba a /no-retirado/revisar, un endpoint
-// inventado que devolvía 404. Ahora la degradación es explícita y verificada:
-// error ApiError normalizado, sin petición falsa y sin resultado simulado.
+export interface RevisionNoRetiradoItem {
+  ordenItemId: string;
+  ofertaId?: string;
+  productoId?: string;
+  decision: DecisionNoRetiradoBackend;
+  cantidad: number;
+  reingresado: boolean;
+}
+
+export interface RevisionNoRetiradoResponse {
+  orden: Orden;
+  revisadoPor?: string;
+  revisadoAt?: string;
+  items?: RevisionNoRetiradoItem[];
+}
+
+// POST /v1/orders/{ordenId}/no-retirado/revisar con { items: [{ ordenItemId,
+// decision: 'REINGRESAR' | 'DESCARTAR', cantidad }] } e Idempotency-Key UUID
+// (INT2-127 / INT4-12). Devuelve la Orden actualizada en estado
+// 'no_retirado_final' (desempaquetada de RevisionNoRetiradoResponse.orden).
 export async function resolverOrdenNoRetirada(
   ordenId: string,
   decisiones: DecisionItemNoRetirado[],
-  accessToken: string
+  accessToken: string,
+  idempotencyKey: string = crearClaveIdempotencia()
 ): Promise<Orden> {
-  void decisiones;
-  void accessToken;
-  throw errorLocal(
-    404,
-    'RUTA_NO_DISPONIBLE',
-    `La resolución de la orden ${ordenId} todavía no está disponible en el backend.`,
-    `${ORDENES_ENDPOINT}/${ordenId}/no-retirado/revisar`
+  if (!idempotencyKey.trim()) {
+    throw errorLocal(
+      400,
+      'IDEMPOTENCY_KEY_INVALIDA',
+      'Falta la clave de idempotencia para registrar la revisión.',
+      `${ORDENES_ENDPOINT}/${ordenId}/no-retirado/revisar`
+    );
+  }
+
+  const cantidadesPorItem = new Map<string, number>();
+  const faltaCantidad = decisiones.some((d) => typeof d.cantidad !== 'number');
+  if (faltaCantidad && typeof httpClient.get === 'function') {
+    try {
+      const ordenes = await fetchPedidosEntrantes(accessToken);
+      const encontrada = ordenes.find((o) => o.ordenId === ordenId);
+      for (const item of encontrada?.items ?? []) {
+        if (item?.ordenItemId && typeof item.cantidad === 'number') {
+          cantidadesPorItem.set(item.ordenItemId, item.cantidad);
+        }
+      }
+    } catch {
+      // Si falla la lectura previa, el POST enviará la cantidad provista o 1 y
+      // dejará que el backend valide y responda con el error real.
+    }
+  }
+
+  const payload: ResolverNoRetiradoRequest = {
+    items: decisiones.map((d) => ({
+      ordenItemId: d.ordenItemId,
+      decision: d.accion === 'reingresar' ? 'REINGRESAR' : 'DESCARTAR',
+      cantidad: d.cantidad ?? cantidadesPorItem.get(d.ordenItemId) ?? 1,
+    })),
+  };
+
+  const response = await httpClient.post<RevisionNoRetiradoResponse | Orden>(
+    `${ORDENES_ENDPOINT}/${ordenId}/no-retirado/revisar`,
+    payload,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Idempotency-Key': idempotencyKey,
+      },
+    }
   );
+
+  const data = response.data;
+  if (data && typeof data === 'object' && 'orden' in data && data.orden) {
+    return data.orden;
+  }
+  return data as Orden;
 }
 
 // INT4-37: confirmar o cancelar UNA orden puntual de la compra del cliente (las
