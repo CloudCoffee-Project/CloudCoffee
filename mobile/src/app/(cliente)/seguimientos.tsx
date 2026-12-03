@@ -6,6 +6,12 @@
 // vía useOrdenEstado. Así, recargar o reabrir siempre muestra el estado real y
 // no depende de un parámetro que pueda quedar viejo.
 //
+// Para verse igual que Mis Compras, la pantalla muestra el FOLIO de la orden
+// (no el id de la compra), «Campus · Cafetería» en "Retiras en" y la misma
+// etiqueta de estado ("Esperando confirmación de retiro" cuando está pagada).
+// El folio y la cafetería se completan con el snapshot de la compra si el GET
+// de la orden no los trae.
+//
 // El botón de QR aparece SOLO en 'listo_para_retiro', el único estado en que
 // Order habilita GET /v1/orders/{ordenId}/qr. La pantalla de QR vuelve a pedirlo
 // al backend: acá no se arma ni se guarda ningún código.
@@ -18,12 +24,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AxiosError } from 'axios';
 
 import { useOrdenEstado } from '../../hooks/useOrdenEstado';
+import { listarCampus } from '../../services/catalog';
 import { obtenerCompra } from '../../services/compras';
 import { ApiProblem, toApiError } from '../../services/httpClient';
 import { obtenerOrden } from '../../services/ordenes';
 import { esEstadoOrden } from '../../types/domain';
-import { etiquetaEstadoOrden, visualEstadoOrden } from '../../utils/estadosOrden';
-import type { EstadoOrden, Orden } from '../../types/domain';
+import { visualEstadoOrdenCliente } from '../../utils/estadosOrden';
+import type { Campus, EstadoOrden, Orden } from '../../types/domain';
 
 const PASOS_SEGUIMIENTO = [
   {
@@ -84,6 +91,42 @@ function elegirOrden(ordenes: Orden[]): Orden | undefined {
   );
 }
 
+// Igual que en Mis Compras: "pagado" se expresa como espera de retiro; el resto
+// usa la etiqueta canónica del estado.
+function etiquetaEstadoOrdenCliente(estado: EstadoOrden): string {
+  if (estado === 'pagado') {
+    return '🔵 Esperando confirmación de retiro';
+  }
+  return visualEstadoOrdenCliente(estado).etiqueta;
+}
+
+// El backend de compras devuelve la cafetería de cada orden pero no su campus.
+// GET /v1/catalog/campus trae las cafeterías de cada sede, así que se arma un
+// índice cafeteriaId → nombre de campus (mismo criterio que Mis Compras).
+function indiceCampusPorCafeteria(campus: Campus[]): Record<string, string> {
+  const indice: Record<string, string> = {};
+  for (const sede of campus) {
+    for (const cafeteria of sede.cafeterias ?? []) {
+      indice[cafeteria.id] = sede.nombre;
+    }
+  }
+  return indice;
+}
+
+function formatoMonto(monto: number): string {
+  return `$${monto.toLocaleString('es-CL')}`;
+}
+
+function formatoFechaHora(iso?: string | null): string | null {
+  if (!iso) return null;
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) return null;
+  const dos = (n: number): string => String(n).padStart(2, '0');
+  return `${dos(fecha.getDate())}/${dos(fecha.getMonth() + 1)}/${fecha.getFullYear()} · ${dos(
+    fecha.getHours()
+  )}:${dos(fecha.getMinutes())}`;
+}
+
 // Una frase corta que dice qué hacer (o qué está pasando) según el estado real.
 // No reemplaza el timeline: lo aterriza en una instrucción concreta, incluida la
 // cafetería de retiro cuando el contrato la trae.
@@ -102,13 +145,12 @@ function instruccionDelEstado(estado: EstadoOrden | null, cafeteria: string | nu
     case 'listo_para_retiro':
       return `Tu pedido te espera${lugar}. Abre tu código de retiro y muéstralo en la barra.`;
     case 'no_retirado_pendiente_revision':
-      return 'No alcanzaste a retirar el pedido. La cafetería revisará el caso y te contactará.';
     case 'no_retirado_final':
-      return 'El pedido no fue retirado y quedó cerrado. Revisa Mis compras para ver el detalle.';
+      return 'El pedido no fue retirado y quedó cerrado. Puedes revisar aquí el detalle de lo que compraste.';
     case 'entregado':
-      return 'Pedido entregado. ¡Que disfrutes tu café!';
+      return 'Pedido entregado. ¡Que lo disfrutes!';
     case 'cancelado':
-      return 'Revisa el detalle en Mis compras. Si tienes dudas, contacta a la cafetería.';
+      return 'Este pedido fue cancelado. Aquí puedes revisar el detalle de la compra.';
     default:
       return 'El estado se actualiza en tiempo real mientras la cafetería prepara tu pedido.';
   }
@@ -126,6 +168,9 @@ export default function SeguimientosScreen() {
   const [orden, setOrden] = useState<Orden | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // cafeteriaId → nombre del campus. Dato de apoyo: si el catálogo falla, se
+  // muestra solo la cafetería.
+  const [campusPorCafeteria, setCampusPorCafeteria] = useState<Record<string, string>>({});
 
   const recargar = useCallback(async (): Promise<void> => {
     if (!ordenParam && !compraId) {
@@ -138,24 +183,38 @@ export default function SeguimientosScreen() {
     setCargando(true);
     setError(null);
     try {
-      let ordenResuelta: Orden | undefined;
-      if (ordenParam) {
-        ordenResuelta = await obtenerOrden(ordenParam);
-      } else {
-        const compra = await obtenerCompra(compraId);
-        ordenResuelta = elegirOrden(compra.ordenes);
-        if (ordenResuelta) {
-          // La compra trae un snapshot; GET /orders/{id} da el estado actual.
-          ordenResuelta = await obtenerOrden(ordenResuelta.ordenId);
+      // Snapshot de la compra: trae folio y cafetería aunque el GET de la orden
+      // no los incluya. Si ya conocemos la orden, es de mejor esfuerzo.
+      let snapshot: Orden | undefined;
+      if (compraId) {
+        try {
+          const compra = await obtenerCompra(compraId);
+          snapshot = ordenParam
+            ? compra.ordenes.find((o) => o.ordenId === ordenParam)
+            : elegirOrden(compra.ordenes);
+        } catch (thrown) {
+          if (!ordenParam) {
+            throw thrown;
+          }
         }
       }
 
-      if (!ordenResuelta) {
+      const idOrden = ordenParam || snapshot?.ordenId;
+      if (!idOrden) {
         setOrden(null);
         setError('No hay una orden asociada a esta compra.');
         return;
       }
-      setOrden(ordenResuelta);
+
+      // GET /orders/{id} da el estado actual; el snapshot completa lo que falte.
+      const actual = await obtenerOrden(idOrden);
+      setOrden({
+        ...snapshot,
+        ...actual,
+        codigoOrden: actual.codigoOrden || snapshot?.codigoOrden,
+        cafeteriaId: actual.cafeteriaId || snapshot?.cafeteriaId,
+        cafeteriaNombre: actual.cafeteriaNombre || snapshot?.cafeteriaNombre,
+      } as Orden);
     } catch (thrown) {
       const apiError = toApiError(thrown as AxiosError<ApiProblem>);
       console.error('[Seguimientos] No se pudo cargar la orden:', apiError.message);
@@ -166,10 +225,19 @@ export default function SeguimientosScreen() {
     }
   }, [compraId, ordenParam]);
 
+  const cargarCampus = useCallback(async (): Promise<void> => {
+    try {
+      setCampusPorCafeteria(indiceCampusPorCafeteria(await listarCampus()));
+    } catch {
+      // Sin campus la pantalla sigue siendo útil: se muestra solo la cafetería.
+    }
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       void recargar();
-    }, [recargar])
+      void cargarCampus();
+    }, [recargar, cargarCampus])
   );
 
   // Suscripción en vivo: se conecta apenas conocemos el id (param o respuesta
@@ -184,11 +252,19 @@ export default function SeguimientosScreen() {
 
   const pasoActual = estado === null ? null : pasoDelEstado(estado);
   const puedeVerQr = estado === ESTADO_CON_QR;
-  const pill = estado === null ? { fondo: '#F3F4F6', texto: '#6B7280' } : visualEstadoOrden(estado);
-  const etiqueta = estado === null ? 'Esperando estado…' : etiquetaEstadoOrden(estado);
+  const pill =
+    estado === null ? { fondo: '#F3F4F6', texto: '#6B7280' } : visualEstadoOrdenCliente(estado);
+  const etiqueta = estado === null ? 'Esperando estado…' : etiquetaEstadoOrdenCliente(estado);
   const ordenId = orden?.ordenId ?? ordenParam;
   const cafeteriaNombre = orden?.cafeteriaNombre ?? null;
+  const campusNombre = orden?.cafeteriaId ? campusPorCafeteria[orden.cafeteriaId] : undefined;
+  const lugarRetiro = cafeteriaNombre
+    ? campusNombre
+      ? `${campusNombre} · ${cafeteriaNombre}`
+      : cafeteriaNombre
+    : null;
   const instruccion = instruccionDelEstado(estado, cafeteriaNombre);
+  const fechaOrden = formatoFechaHora(orden?.creadoAt);
 
   const abrirQrRetiro = (): void => {
     if (!ordenId) return;
@@ -236,20 +312,26 @@ export default function SeguimientosScreen() {
             <Text style={styles.subtitle}>El estado de tu pedido se actualiza en tiempo real.</Text>
 
             <View style={styles.ticketCard}>
-              <Text style={styles.orderLabel}>N° DE PEDIDO</Text>
+              <Text style={styles.orderLabel}>FOLIO</Text>
               <Text style={styles.orderId} numberOfLines={1} testID="seguimiento-orden">
                 #{orden?.codigoOrden || ordenId}
               </Text>
 
-              {cafeteriaNombre ? (
+              {fechaOrden ? (
+                <Text style={styles.orderFecha} testID="seguimiento-fecha">
+                  {fechaOrden}
+                </Text>
+              ) : null}
+
+              {lugarRetiro ? (
                 <>
                   <View style={styles.divider} />
                   <View style={styles.retiro} testID="seguimiento-cafeteria">
                     <Text style={styles.retiroIcono}>📍</Text>
                     <View style={styles.retiroInfo}>
                       <Text style={styles.retiroLabel}>RETIRAS EN</Text>
-                      <Text style={styles.retiroNombre} numberOfLines={1}>
-                        {cafeteriaNombre}
+                      <Text style={styles.retiroNombre} numberOfLines={2}>
+                        {lugarRetiro}
                       </Text>
                     </View>
                   </View>
@@ -267,6 +349,32 @@ export default function SeguimientosScreen() {
                 </Text>
               </View>
             </View>
+
+            {orden?.items?.length ? (
+              <View style={styles.detalleCard} testID="seguimiento-detalle">
+                <Text style={styles.detalleTitulo}>Detalle de tu compra</Text>
+                {orden.items.map((item) => (
+                  <View key={item.ordenItemId} style={styles.detalleFila}>
+                    <View style={styles.detalleItemInfo}>
+                      <Text style={styles.detalleItemNombre} numberOfLines={2}>
+                        {item.productoNombre}
+                      </Text>
+                      <Text style={styles.detalleItemCantidad}>x{item.cantidad}</Text>
+                    </View>
+                    <Text style={styles.detalleItemPrecio}>
+                      {formatoMonto(item.cantidad * item.precioUnitario)}
+                    </Text>
+                  </View>
+                ))}
+                <View style={styles.detalleDivider} />
+                <View style={styles.detalleTotalFila}>
+                  <Text style={styles.detalleTotalLabel}>Total</Text>
+                  <Text style={styles.detalleTotalMonto} testID="seguimiento-total">
+                    {formatoMonto(orden.montoTotal)}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
 
             {estado === ESTADO_CON_QR ? (
               <View
@@ -444,9 +552,15 @@ const styles = StyleSheet.create({
   },
   orderId: {
     color: '#1D2433',
-    fontSize: 18,
+    fontSize: 14, // antes 18
     fontWeight: '800',
     letterSpacing: 0.3,
+  },
+  orderFecha: {
+    color: '#6B7280',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 4,
   },
   divider: {
     width: '100%',
@@ -494,6 +608,72 @@ const styles = StyleSheet.create({
   statusPillText: {
     fontSize: 12,
     fontWeight: '800',
+  },
+  detalleCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#EFE9DE',
+    borderRadius: 20,
+    padding: 18,
+    marginTop: 12,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  detalleTitulo: {
+    color: '#1D2433',
+    fontSize: 15,
+    fontWeight: '800',
+    marginBottom: 14,
+  },
+  detalleFila: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 8,
+  },
+  detalleItemInfo: {
+    flex: 1,
+  },
+  detalleItemNombre: {
+    color: '#1D2433',
+    fontSize: 14,
+    fontWeight: '700',
+    lineHeight: 19,
+  },
+  detalleItemCantidad: {
+    color: '#6B7280',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  detalleItemPrecio: {
+    color: '#1D2433',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  detalleDivider: {
+    height: 1,
+    backgroundColor: '#EFE9DE',
+    marginVertical: 10,
+  },
+  detalleTotalFila: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  detalleTotalLabel: {
+    color: '#6B7280',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  detalleTotalMonto: {
+    color: '#1D2433',
+    fontSize: 18,
+    fontWeight: '900',
   },
   listoBanner: {
     flexDirection: 'row',

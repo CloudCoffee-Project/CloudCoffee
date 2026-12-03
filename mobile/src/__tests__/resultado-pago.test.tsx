@@ -116,7 +116,7 @@ beforeEach(() => {
 });
 
 describe('pantalla resultado-pago (estado real de Order)', () => {
-  it('con pago aprobado navega al QR con el compraId', async () => {
+  it('con pago aprobado navega al seguimiento con el compraId', async () => {
     mockObtenerCompra.mockResolvedValue(compraConPago('aprobado'));
     mockConsultarPago.mockResolvedValue(pagoMock('aprobado'));
 
@@ -125,10 +125,10 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
     expect(mockConsultarPago).toHaveBeenCalledWith('compra-123');
     expect(mockObtenerCompra).toHaveBeenCalledWith('compra-123');
     expect(routerMock.replace).toHaveBeenCalledWith({
-      pathname: '/(cliente)/qr-retiro',
+      pathname: '/(cliente)/seguimientos',
       params: { compraId: 'compra-123' },
     });
-    expect(texto(tree, 'resultado-ir-qr')).toBe('Ver mi QR de retiro');
+    // Ya no hay botón "Ver QR": la pantalla navega directo a seguimientos.
 
     await pulsar(tree, 'resultado-volver');
     expect(routerMock.back).toHaveBeenCalled();
@@ -199,6 +199,8 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
     const tree = await renderizarResultado();
 
     expect(texto(tree, 'resultado-titulo')).toBe('Pago rechazado');
+    // Con pago rechazado no hay navegación automática; el botón "Volver al carrito"
+    // sigue existiendo.
     expect(routerMock.replace).not.toHaveBeenCalled();
 
     desmontar(tree);
@@ -219,7 +221,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
 
     expect(mockObtenerCompra).toHaveBeenCalledTimes(2);
     expect(routerMock.replace).toHaveBeenCalledWith({
-      pathname: '/(cliente)/qr-retiro',
+      pathname: '/(cliente)/seguimientos',
       params: { compraId: 'compra-123' },
     });
 
@@ -318,7 +320,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
 
     expect(mockObtenerCompra).toHaveBeenCalledWith('compra-123');
     expect(routerMock.replace).toHaveBeenCalledWith({
-      pathname: '/(cliente)/qr-retiro',
+      pathname: '/(cliente)/seguimientos',
       params: { compraId: 'compra-123' },
     });
 
@@ -331,17 +333,15 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
 // necesita. Así no queda un resultado que solo "mira" el destino sin poder
 // llegar a él (ni un carrito vacío al que volver tras un rechazo).
 describe('INT4-129: salidas de resultado-pago sin pantallas huérfanas', () => {
-  it('aprobado: el botón de QR reenvía a qr-retiro con el compraId', async () => {
+  it('aprobado: al ganar foco navega a seguimientos (no hay botón de QR)', async () => {
     mockConsultarPago.mockResolvedValue(pagoMock('aprobado'));
     mockObtenerCompra.mockResolvedValue(compraConPago('aprobado'));
 
     const tree = await renderizarResultado();
-    limpiarRouter(); // descarta la navegación automática; acá se prueba el botón
 
-    await pulsar(tree, 'resultado-ir-qr');
-
+    // La pantalla navegó a seguimientos al ganar foco.
     expect(routerMock.replace).toHaveBeenCalledWith({
-      pathname: '/(cliente)/qr-retiro',
+      pathname: '/(cliente)/seguimientos',
       params: { compraId: 'compra-123' },
     });
 

@@ -4,14 +4,18 @@ import type { ReactTestRenderer } from 'react-test-renderer';
 
 import DetalleOrdenScreen from '../app/(cliente)/orden/[id]';
 import { useLocalSearchParams } from 'expo-router';
-import { descargarBoleta, guardarBoletaPdf, compartirBoleta } from '../services/boletas';
+import { descargarBoleta, guardarBoletaEnDispositivo } from '../services/boletas';
+import { obtenerOrden } from '../services/ordenes';
 import { ApiError } from '../services/httpClient';
 import { routerMock, textoDe } from '../test-utils';
 
 jest.mock('../services/boletas', () => ({
   descargarBoleta: jest.fn(),
-  guardarBoletaPdf: jest.fn(),
-  compartirBoleta: jest.fn(),
+  guardarBoletaEnDispositivo: jest.fn(),
+}));
+
+jest.mock('../services/ordenes', () => ({
+  obtenerOrden: jest.fn(),
 }));
 
 jest.mock('expo-router', () => jest.requireActual('../test-utils').expoRouterMock);
@@ -23,8 +27,8 @@ jest.mock(
 
 const mockUseLocalSearchParams = useLocalSearchParams as unknown as jest.Mock;
 const mockDescargarBoleta = descargarBoleta as unknown as jest.Mock;
-const mockGuardarBoletaPdf = guardarBoletaPdf as unknown as jest.Mock;
-const mockCompartirBoleta = compartirBoleta as unknown as jest.Mock;
+const mockGuardarBoleta = guardarBoletaEnDispositivo as unknown as jest.Mock;
+const mockObtenerOrden = obtenerOrden as unknown as jest.Mock;
 
 const bytesDePdf = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // "%PDF"
 
@@ -33,22 +37,25 @@ async function renderizarPantalla(): Promise<ReactTestRenderer> {
   await act(async () => {
     tree = create(<DetalleOrdenScreen />);
   });
+  await act(async () => {});
   return tree;
 }
 
 beforeEach(() => {
-  mockUseLocalSearchParams.mockReturnValue({ id: 'orden-1' });
+  mockUseLocalSearchParams.mockReturnValue({ id: 'orden-1', creadoAt: '2026-05-20T14:30:00.000Z' });
   mockDescargarBoleta.mockReset();
-  mockGuardarBoletaPdf.mockReset();
-  mockCompartirBoleta.mockReset();
+  mockGuardarBoleta.mockReset();
+  mockObtenerOrden.mockReset();
+  mockObtenerOrden.mockResolvedValue({ ordenId: 'orden-1', creadoAt: '2026-05-20T14:30:00.000Z' });
 });
 
 describe('pantalla de detalle de orden (boleta)', () => {
-  it('muestra el número de pedido recibido por params', async () => {
+  it('muestra el número de pedido y la fecha de emisión recibida por params', async () => {
     const tree = await renderizarPantalla();
 
     expect(textoDe(tree.root)).toContain('#orden-1');
     expect(textoDe(tree.root)).toContain('Descargar Boleta (PDF)');
+    expect(textoDe(tree.root.findByProps({ testID: 'boleta-fecha-emision' }))).toContain('2026');
 
     act(() => tree.unmount());
   });
@@ -63,10 +70,12 @@ describe('pantalla de detalle de orden (boleta)', () => {
     act(() => tree.unmount());
   });
 
-  it('descarga, guarda y comparte el PDF al presionar el botón', async () => {
+  it('descarga y guarda el PDF directamente en el dispositivo', async () => {
     mockDescargarBoleta.mockResolvedValue(bytesDePdf);
-    mockGuardarBoletaPdf.mockReturnValue('file:///documentos/boleta-orden-1.pdf');
-    mockCompartirBoleta.mockResolvedValue(true);
+    mockGuardarBoleta.mockResolvedValue({
+      estado: 'guardada',
+      uri: 'file:///descargas/boleta-orden-1.pdf',
+    });
 
     const tree = await renderizarPantalla();
 
@@ -77,19 +86,17 @@ describe('pantalla de detalle de orden (boleta)', () => {
     await act(async () => {});
 
     expect(mockDescargarBoleta).toHaveBeenCalledWith('orden-1');
-    expect(mockGuardarBoletaPdf).toHaveBeenCalledWith('orden-1', bytesDePdf);
-    expect(mockCompartirBoleta).toHaveBeenCalledWith('file:///documentos/boleta-orden-1.pdf');
+    expect(mockGuardarBoleta).toHaveBeenCalledWith('orden-1', bytesDePdf);
 
     const exito = tree.root.findByProps({ testID: 'boleta-exito' });
-    expect(textoDe(exito)).toContain('lista para guardar o abrir');
+    expect(textoDe(exito)).toContain('Boleta descargada en tu dispositivo');
 
     act(() => tree.unmount());
   });
 
-  it('informa que el PDF quedó guardado si el dispositivo no permite compartir', async () => {
+  it('no muestra error si el usuario cancela la selección de carpeta', async () => {
     mockDescargarBoleta.mockResolvedValue(bytesDePdf);
-    mockGuardarBoletaPdf.mockReturnValue('file:///documentos/boleta-orden-1.pdf');
-    mockCompartirBoleta.mockResolvedValue(false);
+    mockGuardarBoleta.mockResolvedValue({ estado: 'cancelada' });
 
     const tree = await renderizarPantalla();
 
@@ -99,8 +106,8 @@ describe('pantalla de detalle de orden (boleta)', () => {
     });
     await act(async () => {});
 
-    const exito = tree.root.findByProps({ testID: 'boleta-exito' });
-    expect(textoDe(exito)).toContain('guardada en el dispositivo');
+    expect(tree.root.findAllByProps({ testID: 'boleta-exito' })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: 'boleta-error' })).toHaveLength(0);
 
     act(() => tree.unmount());
   });

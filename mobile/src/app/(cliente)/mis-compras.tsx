@@ -1,26 +1,38 @@
 // src/app/(cliente)/mis-compras.tsx
 //
-// "Mis Compras" (INT4-50): historial de compras del cliente (tab propio del
-// layout (cliente)). Por cada compra muestra su N°, estado, monto total y las
-// órdenes que agrupa; desde una compra pagada se puede abrir la boleta en PDF
-// de cada orden (INT4-48, pantalla (cliente)/orden/[id]). Además, cada orden
+// "Mis Compras" (INT4-50): historial de compras del cliente. La compra se
+// clasifica en una sola sección según el estado de sus subcompras, con esta
+// prioridad:
+//   - En curso: al menos una orden sigue su ciclo de retiro (revisión, pago,
+//     pagada o lista para retiro). Las órdenes "no retiradas" y "canceladas" no
+//     cuentan como pendientes.
+//   - No retirados: sin órdenes por retirar y al menos una no se alcanzó a
+//     retirar (pendiente de revisión o final). Si además hay órdenes retiradas,
+//     la tarjeta avisa "Parcialmente retirada".
+//   - Retirados: sin pendientes ni no retiradas, y al menos una entregada. Una
+//     orden cancelada junto a una retirada se avisa como "Parcialmente
+//     cancelada".
+//   - Canceladas: la compra está cancelada o todas sus órdenes lo están.
+//
+// Por cada compra muestra la fecha, el monto total y las órdenes que agrupa
+// (campus, cafetería y folio). El estado se muestra por subcompra: el estado
+// general de la compra solo describe el pago/revisión, no el retiro, así que no
+// se duplica en la cabecera. Solo se añade un aviso cuando la compra mezcla
+// resultados terminales (p. ej. "Parcialmente retirada"). Desde una compra
+// pagada se puede abrir la boleta
+// en PDF de cada orden (INT4-48, pantalla (cliente)/orden/[id]). Cada orden
 // tiene acceso a su seguimiento en vivo (INT4-128, pantalla seguimientos).
 //
 // INT4-37: la pantalla es también donde el cliente confirma o cancela, tanto la
 // compra completa como una orden puntual. Las acciones aparecen solo en los
 // estados que lo permiten (puedeConfirmarCompra/puedeCancelarCompra y
-// puedeConfirmarOrden/puedeCancelarOrden, en types/domain.ts): una compra
-// pagada o cancelada no ofrece nada, y una orden ya pagada tampoco, porque
-// cancelar ahí ya no corresponde al cliente. Cancelar pide confirmación en
-// pantalla antes de llamar al backend, y mientras la llamada viaja el botón
-// queda deshabilitado para no repetir la acción.
+// puedeConfirmarOrden/puedeCancelarOrden, en types/domain.ts). Cancelar pide
+// confirmación en pantalla antes de llamar al backend, y mientras la llamada
+// viaja el botón queda deshabilitado para no repetir la acción.
 //
-// El listado sale de GET /v1/compras (services/compras.ts). El backend aún no
-// implementa el controller: la pantalla consume el contrato real y muestra el
-// error normalizado (toApiError) si el gateway responde con problem+json, con
-// botón de reintento. Se recarga al ganar foco y después de cada acción, para
-// reflejar compras creadas en el flujo de pago (carrito → checkout → Mis
-// Compras) y el estado que el backend devuelve tras confirmar o cancelar.
+// El listado sale de GET /v1/compras (services/compras.ts). Se muestra el error
+// normalizado (toApiError) si el gateway responde con problem+json, con botón
+// de reintento. Se recarga al ganar foco y después de cada acción.
 
 import { useCallback, useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -30,55 +42,156 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AxiosError } from 'axios';
 
 import { EstadoLista } from '../../components/EstadoLista';
+import { listarCampus } from '../../services/catalog';
 import { cancelarCompra, confirmarCompra, listarCompras } from '../../services/compras';
 import { cancelarOrden, confirmarOrden } from '../../services/ordenes';
 import { ApiProblem, toApiError } from '../../services/httpClient';
 import { tokens } from '../../theme/tokens';
+import { visualEstadoOrdenCliente } from '../../utils/estadosOrden';
 import {
+  esEstadoOrdenNoRetirado,
   puedeCancelarCompra,
   puedeCancelarOrden,
   puedeConfirmarCompra,
   puedeConfirmarOrden,
+  type Campus,
   type Compra,
-  type EstadoCompra,
+  type EstadoOrden,
   type Orden,
 } from '../../types/domain';
 
-// Etiquetas e identidad de la pill por estado de compra, análogas a las del
-// union EstadoOrden (qr-retiro/seguimientos) pero para EstadoCompra. Nunca un
-// string plano inventado en la pantalla.
-function etiquetaDeEstadoCompra(estado: EstadoCompra): string {
-  switch (estado) {
-    case 'revision_requerida':
-      return '🟡 Requiere revisión';
-    case 'pendiente_pago':
-      return '⏳ Confirmando pago';
-    case 'pagado':
-      return '🟢 Pagado';
-    case 'cancelado':
-      return '⚪ Cancelado';
+// Etiqueta del estado de una subcompra para el historial del cliente. "Pagado"
+// se expresa como espera de retiro; los no retirados se unifican en "No
+// Retirado" porque el cliente no necesita ver la revisión interna.
+function etiquetaEstadoOrdenCliente(estado: EstadoOrden): string {
+  if (estado === 'pagado') {
+    return '🔵 Esperando confirmación de retiro';
   }
-}
-
-function claseEstadoCompra(estado: EstadoCompra): { fondo: string; texto: string } {
-  switch (estado) {
-    case 'revision_requerida':
-    case 'pendiente_pago':
-      return { fondo: '#FEF3C7', texto: '#92400E' };
-    case 'pagado':
-      return { fondo: '#DCFCE7', texto: '#166534' };
-    case 'cancelado':
-      return { fondo: '#F3F4F6', texto: '#6B7280' };
-  }
+  return visualEstadoOrdenCliente(estado).etiqueta;
 }
 
 function formatoMonto(monto: number): string {
   return `$${monto.toLocaleString('es-CL')}`;
 }
 
+// Fecha y hora como "dd/mm/aaaa · HH:mm". Se arma a mano (sin Intl) para que se
+// vea igual en iOS y Android. Si la fecha falta o es inválida devuelve null.
+function formatoFechaHora(iso?: string | null): string | null {
+  if (!iso) {
+    return null;
+  }
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) {
+    return null;
+  }
+  const dos = (n: number): string => String(n).padStart(2, '0');
+  return `${dos(fecha.getDate())}/${dos(fecha.getMonth() + 1)}/${fecha.getFullYear()} · ${dos(
+    fecha.getHours()
+  )}:${dos(fecha.getMinutes())}`;
+}
+
+// Fecha de la compra: la propia, o la de su primera orden, o la del pago.
+function fechaDeCompra(compra: Compra): string | null {
+  return formatoFechaHora(compra.pago?.creadoAt);
+}
+
 // La boleta existe para las órdenes de una compra pagada (INT4-48).
 function puedeVerBoleta(compra: Compra): boolean {
   return compra.estado === 'pagado';
+}
+
+// El backend de compras devuelve la cafetería de cada orden pero no su campus
+// (OrdenResponse no expone campusId/campusNombre). GET /v1/catalog/campus sí
+// trae las cafeterías de cada sede, así que se arma un índice cafeteriaId →
+// nombre de campus para mostrar «Campus · Cafetería» por orden. Una compra
+// puede agrupar órdenes de sedes distintas, por eso el campus se resuelve por
+// orden y nunca como una etiqueta única de la tarjeta.
+function indiceCampusPorCafeteria(campus: Campus[]): Record<string, string> {
+  const indice: Record<string, string> = {};
+  for (const sede of campus) {
+    for (const cafeteria of sede.cafeterias ?? []) {
+      indice[cafeteria.id] = sede.nombre;
+    }
+  }
+  return indice;
+}
+
+// --- Secciones del historial --------------------------------------------------
+
+type Seccion = 'vigentes' | 'retirados' | 'no_retirados' | 'canceladas';
+
+const SECCIONES: { clave: Seccion; etiqueta: string }[] = [
+  { clave: 'vigentes', etiqueta: 'En curso' },
+  { clave: 'retirados', etiqueta: 'Retirados' },
+  { clave: 'no_retirados', etiqueta: 'No retirados' },
+  { clave: 'canceladas', etiqueta: 'Canceladas' },
+];
+
+const MENSAJE_SECCION_VACIA: Record<Seccion, string> = {
+  vigentes: 'No tienes compras en curso.',
+  retirados: 'Aún no tienes pedidos retirados.',
+  no_retirados: 'No tienes pedidos sin retirar.',
+  canceladas: 'No tienes compras canceladas.',
+};
+
+// Una orden está "por retirar" mientras no haya llegado a un estado final:
+// entregada, no retirada (en revisión o final) o cancelada.
+function ordenPorRetirar(orden: Orden): boolean {
+  return (
+    orden.estado !== 'entregado' &&
+    orden.estado !== 'cancelado' &&
+    !esEstadoOrdenNoRetirado(orden.estado)
+  );
+}
+
+function seccionDeCompra(compra: Compra): Seccion {
+  // Una compra cancelada es terminal: no entra al ciclo de retiro y no debe
+  // confundirse con una compra que no se alcanzó a retirar.
+  if (compra.estado === 'cancelado') {
+    return 'canceladas';
+  }
+  // Sin órdenes cargadas todavía no hay nada que clasificar como retirado.
+  if (compra.ordenes.length === 0) {
+    return 'vigentes';
+  }
+  // Mientras algo siga en curso la compra está vigente, aunque otra subcompra
+  // ya se haya retirado o no se haya retirado.
+  if (compra.ordenes.some(ordenPorRetirar)) {
+    return 'vigentes';
+  }
+  // Sin pendientes manda lo que no se alcanzó a retirar. Una compra mixta
+  // (retirada + no retirada) queda aquí y la tarjeta avisa "Parcialmente
+  // retirada" para no ocultar la parte que sí se retiró.
+  if (compra.ordenes.some((o) => esEstadoOrdenNoRetirado(o.estado))) {
+    return 'no_retirados';
+  }
+  // Quedan solo órdenes terminales: si alguna se entregó, la compra se retiró.
+  // Las canceladas que la acompañan se avisan como "Parcialmente cancelada".
+  if (compra.ordenes.some((o) => o.estado === 'entregado')) {
+    return 'retirados';
+  }
+  // Todas las órdenes quedaron canceladas sin pasar por el retiro.
+  return 'canceladas';
+}
+
+// Etiqueta derivada para compras mixtas: la sección elige el hecho dominante,
+// pero la tarjeta no debe ocultar que otra subcompra terminó distinto. Solo se
+// muestra cuando hay una mezcla real de estados terminales.
+function etiquetaMixtaCompra(compra: Compra): string | null {
+  const hayEntregada = compra.ordenes.some((o) => o.estado === 'entregado');
+  const hayNoRetirada = compra.ordenes.some((o) => esEstadoOrdenNoRetirado(o.estado));
+  const hayCancelada = compra.ordenes.some((o) => o.estado === 'cancelado');
+
+  if (hayEntregada && hayNoRetirada) {
+    return 'Parcialmente retirada';
+  }
+  if (hayEntregada && hayCancelada) {
+    return 'Parcialmente cancelada';
+  }
+  if (hayNoRetirada && hayCancelada) {
+    return 'Parcialmente cancelada';
+  }
+  return null;
 }
 
 // INT4-37: qué botón se está ejecutando. Se guarda el id también para poder
@@ -98,6 +211,10 @@ export default function MisComprasScreen() {
   // null = aún cargando el listado inicial.
   const [compras, setCompras] = useState<Compra[] | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  // cafeteriaId → nombre del campus, resuelto desde el catálogo. Es un dato de
+  // apoyo: si el catálogo falla, la fila muestra la cafetería sin campus.
+  const [campusPorCafeteria, setCampusPorCafeteria] = useState<Record<string, string>>({});
+  const [seccion, setSeccion] = useState<Seccion>('vigentes');
 
   // Estado de las acciones del cliente (INT4-37).
   const [accion, setAccion] = useState<AccionEnCurso | null>(null);
@@ -119,11 +236,25 @@ export default function MisComprasScreen() {
     }
   }, []);
 
-  // Se recarga al ganar foco: refleja compras creadas en el flujo de pago.
+  // El catálogo de campus se pide aparte del historial: es "mejor esfuerzo".
+  // Si el gateway del catálogo no responde, las compras se siguen mostrando y
+  // la fila cae al nombre de la cafetería sin el campus.
+  const cargarCampus = useCallback(async (): Promise<void> => {
+    try {
+      const lista = await listarCampus();
+      setCampusPorCafeteria(indiceCampusPorCafeteria(lista));
+    } catch {
+      // Sin campus el historial sigue siendo útil: no se rompe la pantalla.
+    }
+  }, []);
+
+  // Se recarga al ganar foco: refleja compras creadas en el flujo de pago y el
+  // catálogo de sedes vigente.
   useFocusEffect(
     useCallback(() => {
       void recargar();
-    }, [recargar])
+      void cargarCampus();
+    }, [recargar, cargarCampus])
   );
 
   const reintentar = (): void => {
@@ -192,7 +323,7 @@ export default function MisComprasScreen() {
     (orden: Orden): void => {
       router.push({
         pathname: '/(cliente)/orden/[id]',
-        params: { id: orden.ordenId, estado: orden.estado },
+        params: { id: orden.ordenId, estado: orden.estado, creadoAt: orden.creadoAt ?? '' },
       });
     },
     [router]
@@ -210,6 +341,16 @@ export default function MisComprasScreen() {
     },
     [router]
   );
+
+  const seleccionarSeccion = (nueva: Seccion): void => {
+    setSeccion(nueva);
+    setCancelacionPorConfirmar(null);
+  };
+
+  const todasLasCompras = compras ?? [];
+  const comprasDeSeccion = todasLasCompras.filter((c) => seccionDeCompra(c) === seccion);
+  const conteo = (s: Seccion): number =>
+    todasLasCompras.filter((c) => seccionDeCompra(c) === s).length;
 
   let contenido: ReactNode;
   if (errorCarga !== null) {
@@ -247,287 +388,349 @@ export default function MisComprasScreen() {
     );
   } else {
     contenido = (
-      <ScrollView
-        contentContainerStyle={styles.contenido}
-        showsVerticalScrollIndicator={false}
-        testID="lista-compras"
-      >
-        {mensajeAccion ? (
-          <View style={styles.bannerExito} testID="compras-accion-mensaje">
-            <Text style={styles.bannerExitoTexto}>{mensajeAccion}</Text>
-          </View>
-        ) : null}
+      <View style={styles.listaWrapper}>
+        <View style={styles.tabs} testID="compras-secciones">
+          {SECCIONES.map((s) => {
+            const activa = seccion === s.clave;
+            return (
+              <Presionable
+                key={s.clave}
+                style={[styles.tab, activa && styles.tabActiva]}
+                onPress={() => seleccionarSeccion(s.clave)}
+                testID={`compras-tab-${s.clave}`}
+              >
+                <Text style={[styles.tabTexto, activa && styles.tabTextoActivo]}>
+                  {s.etiqueta} ({conteo(s.clave)})
+                </Text>
+              </Presionable>
+            );
+          })}
+        </View>
 
-        {errorAccion ? (
-          <View style={styles.bannerError} testID="compras-accion-error">
-            <Text style={styles.bannerErrorTitulo}>No pudimos completar la acción</Text>
-            <Text style={styles.bannerErrorTexto}>{errorAccion}</Text>
-          </View>
-        ) : null}
+        <ScrollView
+          contentContainerStyle={styles.contenido}
+          showsVerticalScrollIndicator={false}
+          testID="lista-compras"
+        >
+          {mensajeAccion ? (
+            <View style={styles.bannerExito} testID="compras-accion-mensaje">
+              <Text style={styles.bannerExitoTexto}>{mensajeAccion}</Text>
+            </View>
+          ) : null}
 
-        {compras.map((compra) => {
-          const conBoleta = puedeVerBoleta(compra);
-          const puedeConfirmar = puedeConfirmarCompra(compra.estado);
-          const puedeCancelar = puedeCancelarCompra(compra.estado);
-          const hayAcciones = puedeConfirmar || puedeCancelar;
-          return (
-            <View
-              key={compra.compraId}
-              style={styles.tarjeta}
-              testID={`compra-item-${compra.compraId}`}
-            >
-              <View style={styles.compraTop}>
-                <View style={styles.compraTopInfo}>
-                  <Text style={styles.compraLabel}>N° DE COMPRA</Text>
-                  <Text style={styles.compraId} numberOfLines={1}>
-                    {compra.compraId}
-                  </Text>
+          {errorAccion ? (
+            <View style={styles.bannerError} testID="compras-accion-error">
+              <Text style={styles.bannerErrorTitulo}>No pudimos completar la acción</Text>
+              <Text style={styles.bannerErrorTexto}>{errorAccion}</Text>
+            </View>
+          ) : null}
+
+          {comprasDeSeccion.length === 0 ? (
+            <Text style={styles.seccionVacia} testID="compras-seccion-vacia">
+              {MENSAJE_SECCION_VACIA[seccion]}
+            </Text>
+          ) : null}
+
+          {comprasDeSeccion.map((compra) => {
+            const conBoleta = puedeVerBoleta(compra);
+            const puedeConfirmar = puedeConfirmarCompra(compra.estado);
+            const puedeCancelar = puedeCancelarCompra(compra.estado);
+            const hayAcciones = puedeConfirmar || puedeCancelar;
+            const etiquetaMixta = etiquetaMixtaCompra(compra);
+            return (
+              <View
+                key={compra.compraId}
+                style={styles.tarjeta}
+                testID={`compra-item-${compra.compraId}`}
+              >
+                <View style={styles.compraTop}>
+                  <View style={styles.compraTopInfo}>
+                    <Text
+                      style={styles.compraPedido}
+                      numberOfLines={1}
+                      ellipsizeMode="middle"
+                      testID={`compra-pedido-${compra.compraId}`}
+                    >
+                      Pedido #{compra.compraId}
+                    </Text>
+                    <Text style={styles.compraFecha} numberOfLines={1}>
+                      {fechaDeCompra(compra) ?? 'Sin fecha'}
+                    </Text>
+                  </View>
+                  {/* Compras mixtas: la sección elige el hecho dominante, pero
+                      la tarjeta avisa que otra subcompra terminó distinto. */}
+                  {etiquetaMixta ? (
+                    <View style={styles.mezclaPill} testID={`compra-mezcla-${compra.compraId}`}>
+                      <Text style={styles.mezclaPillTexto}>{etiquetaMixta}</Text>
+                    </View>
+                  ) : null}
                 </View>
-                <View
-                  style={[styles.pill, { backgroundColor: claseEstadoCompra(compra.estado).fondo }]}
-                >
-                  <Text
-                    style={[styles.pillTexto, { color: claseEstadoCompra(compra.estado).texto }]}
-                  >
-                    {etiquetaDeEstadoCompra(compra.estado)}
-                  </Text>
+
+                <View style={styles.compraTotal}>
+                  <Text style={styles.totalLabel}>Total</Text>
+                  <Text style={styles.totalMonto}>{formatoMonto(compra.montoTotal)}</Text>
                 </View>
-              </View>
 
-              <View style={styles.compraTotal}>
-                <Text style={styles.totalLabel}>Total</Text>
-                <Text style={styles.totalMonto}>{formatoMonto(compra.montoTotal)}</Text>
-              </View>
-
-              <View style={styles.ordenes}>
-                {compra.ordenes.map((orden, i) => (
-                  <View key={orden.ordenId}>
-                    <View style={[styles.ordenFila, i > 0 && styles.ordenFilaBorde]}>
-                      <View style={styles.ordenInfo}>
-                        <Text style={styles.ordenEtiqueta}>PEDIDO</Text>
-                        <Text style={styles.ordenCodigo} numberOfLines={1}>
-                          #{orden.codigoOrden}
+                <View style={styles.ordenes}>
+                  {compra.ordenes.map((orden, i) => (
+                    <View key={orden.ordenId}>
+                      <View style={[styles.ordenFila, i > 0 && styles.ordenFilaBorde]}>
+                        {/* 1ª línea: campus · cafetería (resuelto por orden,
+                            porque una compra puede agrupar sedes distintas). */}
+                        <Text style={styles.ordenCafeteria} numberOfLines={2}>
+                          {campusPorCafeteria[orden.cafeteriaId] ? (
+                            <Text style={styles.ordenCampus}>
+                              {campusPorCafeteria[orden.cafeteriaId]} ·{' '}
+                            </Text>
+                          ) : null}
+                          {orden.cafeteriaNombre || 'Cafetería'}
                         </Text>
-                        {orden.cafeteriaNombre ? (
-                          <Text style={styles.ordenCafeteria} numberOfLines={1}>
-                            📍 {orden.cafeteriaNombre}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <View style={styles.ordenBotones}>
-                        <Presionable
-                          style={styles.btnBoleta}
-                          onPress={() => abrirSeguimiento(compra, orden)}
-                          testID={`seguir-orden-${orden.ordenId}`}
+                        {/* 2ª línea: folio. */}
+                        <Text style={styles.ordenFolio} numberOfLines={1}>
+                          Folio #{orden.codigoOrden}
+                        </Text>
+                        {/* 3ª línea: estado de esta subcompra, con su color y
+                            emoji canónicos. */}
+                        <View
+                          style={[
+                            styles.estadoOrdenPill,
+                            { backgroundColor: visualEstadoOrdenCliente(orden.estado).fondo },
+                          ]}
                         >
-                          <Text style={styles.btnBoletaTexto}>📡 En vivo</Text>
-                        </Presionable>
-                        {conBoleta ? (
+                          <Text
+                            style={[
+                              styles.estadoOrdenPillTexto,
+                              { color: visualEstadoOrdenCliente(orden.estado).texto },
+                            ]}
+                          >
+                            {etiquetaEstadoOrdenCliente(orden.estado)}
+                          </Text>
+                        </View>
+                        {/* 4ª línea: acciones de la subcompra, en dos columnas
+                            iguales para que la tarjeta quede simétrica. */}
+                        <View style={styles.ordenBotones}>
                           <Presionable
                             style={styles.btnBoleta}
-                            onPress={() => abrirBoleta(orden)}
-                            testID={`boleta-orden-${orden.ordenId}`}
+                            onPress={() => abrirSeguimiento(compra, orden)}
+                            testID={`seguir-orden-${orden.ordenId}`}
                           >
-                            <Text style={styles.btnBoletaTexto}>📄 Boleta</Text>
+                            <Text style={styles.btnBoletaTexto}>Seguimiento</Text>
                           </Presionable>
-                        ) : (
-                          <Text style={styles.ordenMonto}>{formatoMonto(orden.montoTotal)}</Text>
-                        )}
-                      </View>
-                    </View>
-
-                    {/* INT4-37: acciones sobre ESTA orden. Una orden pagada o ya
-                        entregada no ofrece nada: la cafetería ya la preparó y no
-                        le corresponde cancelar al cliente. */}
-                    {(puedeConfirmarOrden(orden.estado) || puedeCancelarOrden(orden.estado)) && (
-                      <View style={styles.acciones} testID={`orden-acciones-${orden.ordenId}`}>
-                        {puedeConfirmarOrden(orden.estado) ? (
-                          <Presionable
-                            style={[
-                              styles.btnAccion,
-                              styles.btnAccionPrimario,
-                              accion !== null && styles.btnAccionDeshabilitado,
-                            ]}
-                            onPress={() => void ejecutarAccion('orden', 'confirmar', orden.ordenId)}
-                            disabled={accion !== null}
-                            testID={`orden-confirmar-${orden.ordenId}`}
-                          >
-                            {accion?.ambito === 'orden' &&
-                            accion.id === orden.ordenId &&
-                            accion.tipo === 'confirmar' ? (
-                              <ActivityIndicator
-                                size="small"
-                                color="#FFFFFF"
-                                testID={`orden-confirmar-cargando-${orden.ordenId}`}
-                              />
-                            ) : (
-                              <Text style={styles.btnAccionPrimarioTexto}>✓ Confirmar pedido</Text>
-                            )}
-                          </Presionable>
-                        ) : null}
-
-                        {puedeCancelarOrden(orden.estado) &&
-                          (cancelacionPorConfirmar === claveAccion('orden', orden.ordenId) ? (
-                            <View
-                              style={styles.confirmacion}
-                              testID={`orden-confirmacion-cancelar-${orden.ordenId}`}
+                          {conBoleta ? (
+                            <Presionable
+                              style={styles.btnBoleta}
+                              onPress={() => abrirBoleta(orden)}
+                              testID={`boleta-orden-${orden.ordenId}`}
                             >
-                              <Text style={styles.confirmacionTexto}>
-                                ¿Cancelar el pedido #{orden.codigoOrden}?
-                              </Text>
-                              <View style={styles.confirmacionBotones}>
-                                <Presionable
-                                  style={[
-                                    styles.btnAccion,
-                                    styles.btnAccionPeligro,
-                                    accion !== null && styles.btnAccionDeshabilitado,
-                                  ]}
-                                  onPress={() =>
-                                    void ejecutarAccion('orden', 'cancelar', orden.ordenId)
-                                  }
-                                  disabled={accion !== null}
-                                  testID={`orden-confirmar-cancelacion-${orden.ordenId}`}
-                                >
-                                  {accion?.ambito === 'orden' &&
-                                  accion.id === orden.ordenId &&
-                                  accion.tipo === 'cancelar' ? (
-                                    <ActivityIndicator
-                                      size="small"
-                                      color="#FFFFFF"
-                                      testID={`orden-cancelar-cargando-${orden.ordenId}`}
-                                    />
-                                  ) : (
-                                    <Text style={styles.btnAccionPeligroTexto}>Sí, cancelar</Text>
-                                  )}
-                                </Presionable>
-                                <Presionable
-                                  style={styles.btnAccion}
-                                  onPress={() => setCancelacionPorConfirmar(null)}
-                                  testID={`orden-mantener-${orden.ordenId}`}
-                                >
-                                  <Text style={styles.btnAccionTexto}>No, mantener</Text>
-                                </Presionable>
-                              </View>
-                            </View>
+                              <Text style={styles.btnBoletaTexto}>Boleta</Text>
+                            </Presionable>
                           ) : (
+                            <View style={styles.ordenMontoSlot}>
+                              <Text style={styles.ordenMonto}>
+                                {formatoMonto(orden.montoTotal)}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+
+                      {/* INT4-37: acciones sobre ESTA orden. Una orden pagada o ya
+                          entregada no ofrece nada: la cafetería ya la preparó y no
+                          le corresponde cancelar al cliente. */}
+                      {(puedeConfirmarOrden(orden.estado) || puedeCancelarOrden(orden.estado)) && (
+                        <View style={styles.acciones} testID={`orden-acciones-${orden.ordenId}`}>
+                          {puedeConfirmarOrden(orden.estado) ? (
+                            <Presionable
+                              style={[
+                                styles.btnAccion,
+                                styles.btnAccionPrimario,
+                                accion !== null && styles.btnAccionDeshabilitado,
+                              ]}
+                              onPress={() =>
+                                void ejecutarAccion('orden', 'confirmar', orden.ordenId)
+                              }
+                              disabled={accion !== null}
+                              testID={`orden-confirmar-${orden.ordenId}`}
+                            >
+                              {accion?.ambito === 'orden' &&
+                              accion.id === orden.ordenId &&
+                              accion.tipo === 'confirmar' ? (
+                                <ActivityIndicator
+                                  size="small"
+                                  color="#FFFFFF"
+                                  testID={`orden-confirmar-cargando-${orden.ordenId}`}
+                                />
+                              ) : (
+                                <Text style={styles.btnAccionPrimarioTexto}>
+                                  ✓ Confirmar pedido
+                                </Text>
+                              )}
+                            </Presionable>
+                          ) : null}
+
+                          {puedeCancelarOrden(orden.estado) &&
+                            (cancelacionPorConfirmar === claveAccion('orden', orden.ordenId) ? (
+                              <View
+                                style={styles.confirmacion}
+                                testID={`orden-confirmacion-cancelar-${orden.ordenId}`}
+                              >
+                                <Text style={styles.confirmacionTexto}>
+                                  ¿Cancelar el pedido #{orden.codigoOrden}?
+                                </Text>
+                                <View style={styles.confirmacionBotones}>
+                                  <Presionable
+                                    style={[
+                                      styles.btnAccion,
+                                      styles.btnAccionPeligro,
+                                      accion !== null && styles.btnAccionDeshabilitado,
+                                    ]}
+                                    onPress={() =>
+                                      void ejecutarAccion('orden', 'cancelar', orden.ordenId)
+                                    }
+                                    disabled={accion !== null}
+                                    testID={`orden-confirmar-cancelacion-${orden.ordenId}`}
+                                  >
+                                    {accion?.ambito === 'orden' &&
+                                    accion.id === orden.ordenId &&
+                                    accion.tipo === 'cancelar' ? (
+                                      <ActivityIndicator
+                                        size="small"
+                                        color="#FFFFFF"
+                                        testID={`orden-cancelar-cargando-${orden.ordenId}`}
+                                      />
+                                    ) : (
+                                      <Text style={styles.btnAccionPeligroTexto}>Sí, cancelar</Text>
+                                    )}
+                                  </Presionable>
+                                  <Presionable
+                                    style={styles.btnAccion}
+                                    onPress={() => setCancelacionPorConfirmar(null)}
+                                    testID={`orden-mantener-${orden.ordenId}`}
+                                  >
+                                    <Text style={styles.btnAccionTexto}>No, mantener</Text>
+                                  </Presionable>
+                                </View>
+                              </View>
+                            ) : (
+                              <Presionable
+                                style={[
+                                  styles.btnAccion,
+                                  styles.btnAccionPeligro,
+                                  accion !== null && styles.btnAccionDeshabilitado,
+                                ]}
+                                onPress={() => pedirCancelacion('orden', orden.ordenId)}
+                                disabled={accion !== null}
+                                testID={`orden-cancelar-${orden.ordenId}`}
+                              >
+                                <Text style={styles.btnAccionPeligroTexto}>Cancelar pedido</Text>
+                              </Presionable>
+                            ))}
+                        </View>
+                      )}
+                    </View>
+                  ))}
+                </View>
+
+                {/* INT4-37: acciones sobre la COMPRA COMPLETA (sus pedidos
+                    incluidos). Solo aparecen mientras la compra lo permita: si ya
+                    está pagada o cancelada, la tarjeta queda como histórico. */}
+                {hayAcciones ? (
+                  <View style={styles.acciones} testID={`compra-acciones-${compra.compraId}`}>
+                    {puedeConfirmar ? (
+                      <Presionable
+                        style={[
+                          styles.btnAccion,
+                          styles.btnAccionPrimario,
+                          accion !== null && styles.btnAccionDeshabilitado,
+                        ]}
+                        onPress={() => void ejecutarAccion('compra', 'confirmar', compra.compraId)}
+                        disabled={accion !== null}
+                        testID={`compra-confirmar-${compra.compraId}`}
+                      >
+                        {accion?.ambito === 'compra' &&
+                        accion.id === compra.compraId &&
+                        accion.tipo === 'confirmar' ? (
+                          <ActivityIndicator
+                            size="small"
+                            color="#FFFFFF"
+                            testID={`compra-confirmar-cargando-${compra.compraId}`}
+                          />
+                        ) : (
+                          <Text style={styles.btnAccionPrimarioTexto}>✓ Confirmar compra</Text>
+                        )}
+                      </Presionable>
+                    ) : null}
+
+                    {puedeCancelar ? (
+                      cancelacionPorConfirmar === claveAccion('compra', compra.compraId) ? (
+                        <View
+                          style={styles.confirmacion}
+                          testID={`compra-confirmar-cancelacion-${compra.compraId}`}
+                        >
+                          <Text style={styles.confirmacionTexto}>
+                            ¿Cancelar la compra completa y todos sus pedidos?
+                          </Text>
+                          <View style={styles.confirmacionBotones}>
                             <Presionable
                               style={[
                                 styles.btnAccion,
                                 styles.btnAccionPeligro,
                                 accion !== null && styles.btnAccionDeshabilitado,
                               ]}
-                              onPress={() => pedirCancelacion('orden', orden.ordenId)}
+                              onPress={() =>
+                                void ejecutarAccion('compra', 'cancelar', compra.compraId)
+                              }
                               disabled={accion !== null}
-                              testID={`orden-cancelar-${orden.ordenId}`}
+                              testID={`compra-cancelar-confirmado-${compra.compraId}`}
                             >
-                              <Text style={styles.btnAccionPeligroTexto}>Cancelar pedido</Text>
+                              {accion?.ambito === 'compra' &&
+                              accion.id === compra.compraId &&
+                              accion.tipo === 'cancelar' ? (
+                                <ActivityIndicator
+                                  size="small"
+                                  color="#FFFFFF"
+                                  testID={`compra-cancelar-cargando-${compra.compraId}`}
+                                />
+                              ) : (
+                                <Text style={styles.btnAccionPeligroTexto}>Sí, cancelar</Text>
+                              )}
                             </Presionable>
-                          ))}
-                      </View>
-                    )}
-                  </View>
-                ))}
-              </View>
-
-              {/* INT4-37: acciones sobre la COMPRA COMPLETA (sus pedidos
-                  incluidos). Solo aparecen mientras la compra lo permita: si ya
-                  está pagada o cancelada, la tarjeta queda como histórico. */}
-              {hayAcciones ? (
-                <View style={styles.acciones} testID={`compra-acciones-${compra.compraId}`}>
-                  {puedeConfirmar ? (
-                    <Presionable
-                      style={[
-                        styles.btnAccion,
-                        styles.btnAccionPrimario,
-                        accion !== null && styles.btnAccionDeshabilitado,
-                      ]}
-                      onPress={() => void ejecutarAccion('compra', 'confirmar', compra.compraId)}
-                      disabled={accion !== null}
-                      testID={`compra-confirmar-${compra.compraId}`}
-                    >
-                      {accion?.ambito === 'compra' &&
-                      accion.id === compra.compraId &&
-                      accion.tipo === 'confirmar' ? (
-                        <ActivityIndicator
-                          size="small"
-                          color="#FFFFFF"
-                          testID={`compra-confirmar-cargando-${compra.compraId}`}
-                        />
-                      ) : (
-                        <Text style={styles.btnAccionPrimarioTexto}>✓ Confirmar compra</Text>
-                      )}
-                    </Presionable>
-                  ) : null}
-
-                  {puedeCancelar ? (
-                    cancelacionPorConfirmar === claveAccion('compra', compra.compraId) ? (
-                      <View
-                        style={styles.confirmacion}
-                        testID={`compra-confirmar-cancelacion-${compra.compraId}`}
-                      >
-                        <Text style={styles.confirmacionTexto}>
-                          ¿Cancelar la compra completa y todos sus pedidos?
-                        </Text>
-                        <View style={styles.confirmacionBotones}>
-                          <Presionable
-                            style={[
-                              styles.btnAccion,
-                              styles.btnAccionPeligro,
-                              accion !== null && styles.btnAccionDeshabilitado,
-                            ]}
-                            onPress={() =>
-                              void ejecutarAccion('compra', 'cancelar', compra.compraId)
-                            }
-                            disabled={accion !== null}
-                            testID={`compra-cancelar-confirmado-${compra.compraId}`}
-                          >
-                            {accion?.ambito === 'compra' &&
-                            accion.id === compra.compraId &&
-                            accion.tipo === 'cancelar' ? (
-                              <ActivityIndicator
-                                size="small"
-                                color="#FFFFFF"
-                                testID={`compra-cancelar-cargando-${compra.compraId}`}
-                              />
-                            ) : (
-                              <Text style={styles.btnAccionPeligroTexto}>Sí, cancelar</Text>
-                            )}
-                          </Presionable>
-                          <Presionable
-                            style={styles.btnAccion}
-                            onPress={() => setCancelacionPorConfirmar(null)}
-                            testID={`compra-mantener-${compra.compraId}`}
-                          >
-                            <Text style={styles.btnAccionTexto}>No, mantener</Text>
-                          </Presionable>
+                            <Presionable
+                              style={styles.btnAccion}
+                              onPress={() => setCancelacionPorConfirmar(null)}
+                              testID={`compra-mantener-${compra.compraId}`}
+                            >
+                              <Text style={styles.btnAccionTexto}>No, mantener</Text>
+                            </Presionable>
+                          </View>
                         </View>
-                      </View>
-                    ) : (
-                      <Presionable
-                        style={[
-                          styles.btnAccion,
-                          styles.btnAccionPeligro,
-                          accion !== null && styles.btnAccionDeshabilitado,
-                        ]}
-                        onPress={() => pedirCancelacion('compra', compra.compraId)}
-                        disabled={accion !== null}
-                        testID={`compra-cancelar-${compra.compraId}`}
-                      >
-                        <Text style={styles.btnAccionPeligroTexto}>✕ Cancelar compra</Text>
-                      </Presionable>
-                    )
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
-          );
-        })}
-      </ScrollView>
+                      ) : (
+                        <Presionable
+                          style={[
+                            styles.btnAccion,
+                            styles.btnAccionPeligro,
+                            accion !== null && styles.btnAccionDeshabilitado,
+                          ]}
+                          onPress={() => pedirCancelacion('compra', compra.compraId)}
+                          disabled={accion !== null}
+                          testID={`compra-cancelar-${compra.compraId}`}
+                        >
+                          <Text style={styles.btnAccionPeligroTexto}>✕ Cancelar compra</Text>
+                        </Presionable>
+                      )
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </ScrollView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.pantalla} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.pantalla} edges={['top']}>
       {/* INT4-145: Mis compras se abre desde Perfil (antes era un tab) y
           necesita salir sin depender de la barra inferior. */}
       <Presionable
@@ -605,11 +808,54 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
+  listaWrapper: {
+    flex: 1,
+  },
   contenido: {
     paddingHorizontal: 20,
     paddingBottom: 32,
     gap: 14,
   },
+
+  // Selector de secciones: En curso / Retirados / No retirados / Canceladas.
+  // Cuatro secciones: se acomodan en dos filas para que el texto y los
+  // conteos no queden apretados en pantallas angostas.
+  tabs: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    backgroundColor: '#F3EEE6',
+    borderRadius: 14,
+    padding: 4,
+    gap: 4,
+    marginHorizontal: 20,
+    marginBottom: 12,
+  },
+  tab: {
+    flexGrow: 1,
+    flexBasis: '45%',
+    paddingVertical: 9,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  tabActiva: {
+    backgroundColor: '#FFFFFF',
+  },
+  tabTexto: {
+    color: '#6B7280',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  tabTextoActivo: {
+    color: '#0052CC',
+    fontWeight: '800',
+  },
+  seccionVacia: {
+    color: '#6B7280',
+    fontSize: 13,
+    textAlign: 'center',
+    paddingVertical: 24,
+  },
+
   tarjeta: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
@@ -622,38 +868,45 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 3,
   },
+  // Cabecera en columna: pedido + fecha y, solo si la compra es mixta, el
+  // aviso derivado ("Parcialmente retirada"). El estado real vive en cada
+  // subcompra.
   compraTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 12,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#EFE9DE',
     borderStyle: 'dashed',
     paddingBottom: 14,
   },
   compraTopInfo: {
-    flex: 1,
+    alignSelf: 'stretch',
   },
-  compraLabel: {
-    color: '#6B7280',
+  // N° de pedido: dato secundario, pequeño y tenue, sobre la fecha.
+  compraPedido: {
+    color: '#9CA3AF',
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 1.2,
-    marginBottom: 2,
+    letterSpacing: 0.3,
+    marginBottom: 3,
   },
-  compraId: {
-    color: '#6B7280',
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.2,
+  compraFecha: {
+    color: '#1D2433',
+    fontSize: 17,
+    fontWeight: '800',
   },
-  pill: {
+  // Aviso de compra mixta (p. ej. una subcompra retirada y otra no). Es un
+  // dato de apoyo: no reemplaza el estado de cada subcompra.
+  mezclaPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FEF3C7',
+    borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 10,
   },
-  pillTexto: {
+  mezclaPillTexto: {
+    color: '#92400E',
     fontSize: 11,
     fontWeight: '800',
   },
@@ -678,59 +931,90 @@ const styles = StyleSheet.create({
     borderTopColor: '#EFE9DE',
     paddingTop: 4,
   },
+  // Cada subcompra se apila en cuatro líneas: campus/cafetería, folio,
+  // estado y botones. Las filas crecen lo necesario para no apretar el texto.
   ordenFila: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingVertical: 10,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 6,
+    paddingVertical: 14,
   },
   ordenFilaBorde: {
     borderTopWidth: 1,
     borderTopColor: '#F3EEE6',
   },
-  ordenInfo: {
-    flex: 1,
+  // Campus: dato secundario dentro de la misma línea «Campus · Cafetería».
+  ordenCampus: {
+    color: '#6B7280',
+    fontSize: 12,
+    fontWeight: '600',
   },
-  ordenEtiqueta: {
-    color: '#9CA3AF',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1,
-    marginBottom: 2,
-  },
-  ordenCodigo: {
+  // Cafetería: el dato principal de la línea, grande.
+  ordenCafeteria: {
     color: '#1D2433',
-    fontSize: 14,
+    fontSize: 16,
+    fontWeight: '800',
+    lineHeight: 21,
+  },
+  // Folio: dato secundario, pequeño y tenue.
+  ordenFolio: {
+    color: '#9CA3AF',
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
+  // Estado de la subcompra: pill con el color y el emoji canónicos.
+  estadoOrdenPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  estadoOrdenPillTexto: {
+    fontSize: 11,
     fontWeight: '800',
   },
-  ordenCafeteria: {
-    color: '#6B7280',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  ordenMonto: {
-    color: '#6B7280',
-    fontSize: 13,
-    fontWeight: '700',
-  },
+  // Botones de la subcompra: dos columnas iguales (simetría).
   ordenBotones: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'stretch',
     gap: 8,
+    marginTop: 2,
   },
   btnBoleta: {
+    flex: 1,
     backgroundColor: '#EFF6FF',
     borderWidth: 1,
     borderColor: '#BFDBFE',
     borderRadius: 10,
-    paddingVertical: 7,
+    paddingVertical: 9,
     paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   btnBoletaTexto: {
     color: '#0052CC',
     fontSize: 12,
     fontWeight: '800',
+  },
+  // Cuando la compra aún no está pagada no hay boleta: el monto ocupa la
+  // segunda columna con el mismo tamaño que el botón, para no romper la grilla.
+  ordenMontoSlot: {
+    flex: 1,
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#F3F4F6',
+    borderRadius: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ordenMonto: {
+    color: '#6B7280',
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   // INT4-110: la tarjeta de estado conserva el margen lateral de la pantalla.
   tarjetaEstado: {

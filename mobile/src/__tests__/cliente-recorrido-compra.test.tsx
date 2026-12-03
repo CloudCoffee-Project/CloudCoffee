@@ -10,7 +10,7 @@
 //   pendiente → /(cliente)/seguimientos (orden en vivo)
 //   rechazado → se queda en resultado-pago; el botón vuelve a /carrito (sin vaciar)
 //
-// Además cubre el ingreso a la orden en vivo desde Mis compras ("En vivo"),
+// Además cubre el ingreso a la orden en vivo desde Mis compras ("Seguimiento"),
 // que es la otra puerta al seguimiento cuando la compra ya está en el historial.
 import type { ReactElement } from 'react';
 import { act, create } from 'react-test-renderer';
@@ -363,7 +363,7 @@ describe('INT4-129: recorrido de compra sin pantallas huérfanas', () => {
 
     expect(mockConsultarPago).toHaveBeenCalledWith(COMPRA_ID);
     expect(routerMock.replace).toHaveBeenLastCalledWith({
-      pathname: '/(cliente)/qr-retiro',
+      pathname: '/(cliente)/seguimientos',
       params: { compraId: COMPRA_ID },
     });
     desmontar(resultado);
@@ -436,7 +436,7 @@ describe('INT4-129: orden en vivo desde Mis compras', () => {
 
     const historial = await renderizarMisCompras();
     const boton = historial.root.findByProps({ testID: 'seguir-orden-orden-1' });
-    expect(textoDe(boton)).toContain('En vivo');
+    expect(textoDe(boton)).toContain('Seguimiento');
 
     await pulsar(historial, 'seguir-orden-orden-1');
 

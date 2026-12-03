@@ -7,7 +7,7 @@
 import { act, create } from 'react-test-renderer';
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer';
 
-import { limpiarRouter, promesaPendiente, pulsar, routerMock, texto, textoDe } from '../test-utils';
+import { limpiarRouter, promesaPendiente, routerMock, textoDe } from '../test-utils';
 
 import CatalogoProductosScreen from '../app/(cliente)/index';
 // Desde INT4-25 la pantalla saca los datos de services/catalog, contra el
@@ -155,18 +155,13 @@ afterEach(() => {
 });
 
 describe('Catálogo del cliente', () => {
-  it('INT4-145: ofrece Ir al carrito y Mi Perfil sin depender de una barra inferior', async () => {
+  it('INT4-146: ya no repite el carrito ni el perfil en la parte superior', async () => {
     const tree = await renderCatalogo();
 
-    expect(tree.root.findByProps({ testID: 'catalogo-acciones' })).toBeDefined();
-    expect(texto(tree, 'catalogo-ir-carrito')).toBe('🛒 Ir al carrito');
-    expect(texto(tree, 'catalogo-ir-perfil')).toBe('👤 Mi Perfil');
-
-    await pulsar(tree, 'catalogo-ir-carrito');
-    expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/carrito');
-
-    await pulsar(tree, 'catalogo-ir-perfil');
-    expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/perfil');
+    // Esos atajos ahora viven en la barra inferior del layout del cliente.
+    expect(() => tree.root.findByProps({ testID: 'catalogo-acciones' })).toThrow();
+    expect(() => tree.root.findByProps({ testID: 'catalogo-ir-carrito' })).toThrow();
+    expect(() => tree.root.findByProps({ testID: 'catalogo-ir-perfil' })).toThrow();
   });
 
   it('carga campus, categorías y productos del campus seleccionado', async () => {

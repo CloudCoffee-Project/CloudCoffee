@@ -138,7 +138,7 @@ export default function QrRetiroScreen() {
     if (!orden) return;
     router.push({
       pathname: '/(cliente)/orden/[id]',
-      params: { id: orden.ordenId, estado },
+      params: { id: orden.ordenId, estado, creadoAt: orden.creadoAt ?? '' },
     });
   };
 

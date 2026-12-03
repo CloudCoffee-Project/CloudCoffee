@@ -1,24 +1,42 @@
 // src/app/(cliente)/_layout.tsx
 //
-// Navegación del rol cliente (INT4-145). Antes acá había un <Tabs> con
-// Catálogo, Carrito, Mis Compras y Perfil: una barra inferior fija que estaba en
-// todas las pantallas, incluidas las del pago y el retiro, y que no ayudaba al
-// recorrido de compra. Ahora es un <Stack>: cada pantalla ofrece su propia
-// acción para avanzar y un "volver" explícito cuando tiene una pantalla previa.
+// Navegación del rol cliente. INT4-145 había reemplazado el <Tabs> por un
+// <Stack> para que el recorrido de compra (catálogo → carrito → checkout →
+// pago → retiro) no quedara interrumpido por una barra fija. Esta iteración
+// recupera la barra inferior, pero solo como atajo entre las pantallas de
+// consulta: catálogo, carrito, mis compras, notificaciones, seguimientos y
+// perfil. En los flujos largos (checkout, pago, QR, campus) la barra se oculta.
 //
-// El header nativo se apaga (headerShown: false) porque cada pantalla dibuja su
-// propio encabezado y su botón de volver con el estilo del rol cliente. Expo
-// Router registra automáticamente todas las rutas del grupo, así que no hace
-// falta enumerarlas una por una.
+// El <Stack> sigue manejando la navegación y cada pantalla conserva su propio
+// encabezado y su botón de volver. La barra es un componente aparte que se
+// dibuja debajo del Stack y aporta el área segura inferior; por eso las
+// pantallas que la muestran usan `edges={['top']}`.
 //
-// Las rutas internas siguen siendo las mismas: carrito, checkout,
-// resultado-pago, qr-retiro, seguimientos, mis-compras, mis-seguimientos,
-// notificaciones, perfil, campus, producto/[id], orden/[id] y pago/retorno.
-// Lo que cambia es cómo se llega: desde la acción de la pantalla anterior y no
-// desde la barra inferior. El layout del cajero NO se toca.
+// Las rutas internas no cambian: carrito, checkout, resultado-pago, qr-retiro,
+// seguimientos, mis-compras, mis-seguimientos, notificaciones, perfil, campus,
+// producto/[id], orden/[id] y pago/retorno. El layout del cajero NO se toca.
 
+import { StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 
+import { BarraNavegacionCliente } from '../../components/cliente/BarraNavegacionCliente';
+
 export default function ClienteLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <View style={styles.contenedor}>
+      <View style={styles.stack}>
+        <Stack screenOptions={{ headerShown: false }} />
+      </View>
+      <BarraNavegacionCliente />
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  contenedor: {
+    flex: 1,
+  },
+  stack: {
+    flex: 1,
+  },
+});

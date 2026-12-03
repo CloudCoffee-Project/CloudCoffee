@@ -88,7 +88,7 @@ export default function MisSeguimientosScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.pantalla} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.pantalla} edges={['top']}>
       <ScrollView contentContainerStyle={styles.contenido}>
         {/* INT4-145: se abre desde Perfil; sin Tabs necesita su volver. */}
         <Presionable

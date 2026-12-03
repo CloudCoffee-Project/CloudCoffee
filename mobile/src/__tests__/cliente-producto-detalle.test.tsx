@@ -775,22 +775,15 @@ describe('aviso de producto agregado (INT4-32)', () => {
     }
   });
 
-  it('ofrece un atajo al carrito con las unidades agregadas', async () => {
+  it('INT4-146: no muestra el atajo superior al carrito (vive en la barra inferior)', async () => {
     const tree = await renderDetalle();
-
-    // Sin nada en el carrito no hay atajo: no se ofrece ir a una pantalla vacía.
-    expect(() => tree.root.findByProps({ testID: 'producto-detalle-ir-carrito' })).toThrow();
 
     await agregar(tree);
 
-    const atajo = tree.root.findByProps({ testID: 'producto-detalle-ir-carrito' });
-    expect(textoDe(atajo)).toContain('Ver carrito (1)');
-
-    await act(async () => {
-      atajo.props.onPress();
-    });
-
-    expect(routerMock.push).toHaveBeenCalledWith('/(cliente)/carrito');
+    // Aunque haya unidades, el detalle ya no repite "Ver carrito": la barra
+    // inferior del layout es la que muestra el carrito.
+    expect(() => tree.root.findByProps({ testID: 'producto-detalle-ir-carrito' })).toThrow();
+    expect(routerMock.push).not.toHaveBeenCalledWith('/(cliente)/carrito');
   });
 });
 

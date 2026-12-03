@@ -3,7 +3,8 @@
 // Detalle de una orden del cliente enfocado en la boleta (INT4-48): descarga
 // la boleta simplificada en PDF de la orden pagada y la abre en el share sheet
 // del sistema para guardarla/visualizarla. Ruta interna: se llega desde
-// qr-retiro.tsx (Código de Retiro) pasando el id de la orden por params.
+// qr-retiro.tsx (Código de Retiro) o desde Mis Compras pasando el id de la
+// orden por params.
 //
 // El PDF sale de GET /v1/orders/{id}/boleta (services/boletas.ts): el
 // httpClient inyecta el JWT, los bytes se guardan en el dispositivo con
@@ -11,18 +12,34 @@
 // implementa el endpoint (mismo TODO que ordenes.ts): la pantalla consume el
 // contrato real y muestra el error normalizado (ApiError) si el gateway
 // responde con problem+json.
+//
+// La orden se consulta siempre (GET /v1/orders/{id}) para mostrar el folio y la
+// cafetería; la fecha que llega por params solo se usa como valor inicial.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Presionable, estiloPresionado } from '../../../components/Presionable';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '../../../services/httpClient';
-import { compartirBoleta, descargarBoleta, guardarBoletaPdf } from '../../../services/boletas';
+import { descargarBoleta, guardarBoletaEnDispositivo } from '../../../services/boletas';
+import { listarCampus } from '../../../services/catalog';
+import { obtenerOrden } from '../../../services/ordenes';
+import type { Campus, Orden } from '../../../types/domain';
 
 function textoUnico(valor: string | string[] | undefined): string | undefined {
   return Array.isArray(valor) ? valor[0] : valor;
+}
+
+function formatoFechaHora(iso?: string | null): string | null {
+  if (!iso) return null;
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) return null;
+  const dos = (n: number): string => String(n).padStart(2, '0');
+  return `${dos(fecha.getDate())}/${dos(fecha.getMonth() + 1)}/${fecha.getFullYear()} · ${dos(
+    fecha.getHours()
+  )}:${dos(fecha.getMinutes())}`;
 }
 
 export default function DetalleOrdenScreen() {
@@ -31,11 +48,52 @@ export default function DetalleOrdenScreen() {
 
   const params = useLocalSearchParams();
   const ordenId = textoUnico(params.id) ?? '';
+  const fechaParam = textoUnico(params.fecha) ?? textoUnico(params.creadoAt) ?? null;
 
-  // null = no se ha intentado descargar aún; string = mensaje de éxito/error.
+  const [fechaEmision, setFechaEmision] = useState<string | null>(formatoFechaHora(fechaParam));
+  const [orden, setOrden] = useState<Orden | null>(null);
+  const [campusNombre, setCampusNombre] = useState<string | null>(null);
   const [descargando, setDescargando] = useState(false);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // La orden se carga siempre: de ella salen el folio y la cafetería. La fecha
+  // de params, si llegó, tiene prioridad sobre la de la orden.
+  useEffect(() => {
+    if (!ordenId) return;
+    let viva = true;
+    void obtenerOrden(ordenId)
+      .then((o) => {
+        if (viva) {
+          setOrden(o);
+          setFechaEmision((previa) => previa ?? formatoFechaHora(o.creadoAt));
+        }
+      })
+      .catch(() => {
+        // La orden es informativa: si no se puede cargar, no se bloquea la descarga.
+      });
+    return () => {
+      viva = false;
+    };
+  }, [ordenId]);
+
+  // Campus de la cafetería (dato de apoyo): se resuelve desde el catálogo.
+  const cafeteriaId = orden?.cafeteriaId;
+  useEffect(() => {
+    if (!cafeteriaId) return;
+    let viva = true;
+    void listarCampus()
+      .then((lista: Campus[]) => {
+        const sede = lista.find((s) => (s.cafeterias ?? []).some((c) => c.id === cafeteriaId));
+        if (viva) setCampusNombre(sede?.nombre ?? null);
+      })
+      .catch(() => {
+        // Sin campus se muestra solo la cafetería.
+      });
+    return () => {
+      viva = false;
+    };
+  }, [cafeteriaId]);
 
   const descargarBoletaPdf = async (): Promise<void> => {
     if (!ordenId || descargando) {
@@ -48,13 +106,12 @@ export default function DetalleOrdenScreen() {
 
     try {
       const bytes = await descargarBoleta(ordenId);
-      const uri = guardarBoletaPdf(ordenId, bytes);
-      const compartida = await compartirBoleta(uri);
-      setMensajeExito(
-        compartida
-          ? 'Boleta en PDF lista para guardar o abrir.'
-          : 'Boleta en PDF descargada y guardada en el dispositivo.'
-      );
+      const resultado = await guardarBoletaEnDispositivo(ordenId, bytes);
+      if (resultado.estado === 'cancelada') {
+        setMensajeExito(null);
+        return;
+      }
+      setMensajeExito('Boleta descargada en tu dispositivo.');
     } catch (e) {
       const apiError =
         e instanceof ApiError ? e : new ApiError('No se pudo descargar la boleta.', 0);
@@ -91,29 +148,62 @@ export default function DetalleOrdenScreen() {
         ) : (
           <>
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>BOLETA SIMPLIFICADA</Text>
+              <Text style={styles.badgeText}>BOLETA</Text>
             </View>
-            <Text style={styles.title}>Descarga la boleta de tu pedido</Text>
-            <Text style={styles.subtitle}>
-              La boleta se genera en PDF al confirmarse el pago y queda disponible aquí para
-              guardarla o abrirla cuando la necesites.
-            </Text>
+            <Text style={styles.title}>Tu boleta</Text>
+            <Text style={styles.subtitle}>La boleta se genera en PDF al confirmarse el pago.</Text>
 
-            <View style={styles.card}>
-              <Text style={styles.orderLabel}>N° DE PEDIDO</Text>
-              <Text style={styles.orderId} numberOfLines={1} ellipsizeMode="middle">
-                #{ordenId}
-              </Text>
-              <View style={styles.divider} />
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Documento</Text>
-                <Text style={styles.detailValue}>PDF</Text>
+            {orden ? (
+              <View style={styles.card}>
+                <Text style={styles.orderLabel}>FOLIO</Text>
+                <Text style={styles.orderId} numberOfLines={1} ellipsizeMode="middle">
+                  #{orden.codigoOrden || ordenId}
+                </Text>
+                <View style={styles.divider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>CAFETERÍA</Text>
+                  <Text style={styles.detailValue}>
+                    {orden.cafeteriaNombre
+                      ? campusNombre
+                        ? `${campusNombre} · ${orden.cafeteriaNombre}`
+                        : orden.cafeteriaNombre
+                      : 'Sin información'}
+                  </Text>
+                </View>
+                <View style={styles.divider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>EMISIÓN</Text>
+                  <Text style={styles.detailValue} testID="boleta-fecha-emision">
+                    {fechaEmision ?? 'No disponible'}
+                  </Text>
+                </View>
+                <View style={styles.divider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>TOTAL</Text>
+                  <Text style={styles.detailValue}>
+                    ${orden.montoTotal?.toLocaleString('es-CL') ?? '—'}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Emisión</Text>
-                <Text style={styles.detailValue}>Al confirmar el pago</Text>
+            ) : (
+              <View style={styles.card}>
+                <Text style={styles.orderLabel}>N° DE PEDIDO</Text>
+                <Text style={styles.orderId} numberOfLines={1} ellipsizeMode="middle">
+                  #{ordenId}
+                </Text>
+                <View style={styles.divider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Documento</Text>
+                  <Text style={styles.detailValue}>PDF</Text>
+                </View>
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Emisión</Text>
+                  <Text style={styles.detailValue} testID="boleta-fecha-emision">
+                    {fechaEmision ?? 'No disponible'}
+                  </Text>
+                </View>
               </View>
-            </View>
+            )}
 
             {mensajeExito ? (
               <View style={styles.bannerExito} testID="boleta-exito">

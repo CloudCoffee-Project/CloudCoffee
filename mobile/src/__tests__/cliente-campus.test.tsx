@@ -16,6 +16,14 @@ import { ApiError } from '../services/httpClient';
 import { limpiarRouter, promesaPendiente, routerMock, textoDe } from '../test-utils';
 import type { Campus } from '../types/domain';
 
+const mockVaciar = jest.fn();
+
+// La pantalla solo necesita `vaciar` del carrito para limpiarlo al cambiar de
+// campus; el resto del contexto no participa de esta prueba.
+jest.mock('../context/CarritoContext', () => ({
+  useCarrito: () => ({ vaciar: mockVaciar }),
+}));
+
 jest.mock('../services/catalog', () => ({
   guardarCampusSeleccionado: jest.fn(),
   leerCampusSeleccionado: jest.fn(),
@@ -71,6 +79,7 @@ beforeEach(() => {
   mockLeer.mockReset();
   mockGuardar.mockReset();
   mockUseFocusEffect.mockReset();
+  mockVaciar.mockReset();
   limpiarRouter();
   mockListar.mockResolvedValue(campusMock);
   mockLeer.mockResolvedValue(null);
@@ -168,6 +177,40 @@ describe('Selección de campus', () => {
 
     expect(mockGuardar).toHaveBeenCalledWith(campusMock[1]);
     expect(routerMock.replace).toHaveBeenCalledWith('/(cliente)');
+    // Primer ingreso (no había sede guardada): no hay carrito que vaciar.
+    expect(mockVaciar).not.toHaveBeenCalled();
+  });
+
+  it('vacía el carrito al confirmar un campus distinto al guardado', async () => {
+    mockLeer.mockResolvedValue(campusMock[0]);
+
+    const tree = await renderCampus();
+
+    await act(async () => {
+      tree.root.findByProps({ testID: 'campus-card-campus-2' }).props.onPress();
+    });
+    await act(async () => {
+      tree.root.findByProps({ testID: 'campus-confirmar' }).props.onPress();
+    });
+
+    // Mezclar ofertas de dos sedes haría fallar la cotización del backend.
+    expect(mockVaciar).toHaveBeenCalledTimes(1);
+  });
+
+  it('no vacía el carrito si se confirma la misma sede guardada', async () => {
+    mockLeer.mockResolvedValue(campusMock[0]);
+
+    const tree = await renderCampus();
+
+    await act(async () => {
+      tree.root.findByProps({ testID: 'campus-card-campus-1' }).props.onPress();
+    });
+    await act(async () => {
+      tree.root.findByProps({ testID: 'campus-confirmar' }).props.onPress();
+    });
+
+    expect(mockGuardar).toHaveBeenCalledWith(campusMock[0]);
+    expect(mockVaciar).not.toHaveBeenCalled();
   });
 
   it('muestra el error normalizado con botón de reintentar', async () => {
@@ -214,5 +257,7 @@ describe('Selección de campus', () => {
 
     expect(tree.root.findByProps({ testID: 'campus-error-guardado' })).toBeTruthy();
     expect(routerMock.replace).not.toHaveBeenCalled();
+    // Si no se pudo persistir la sede, el carrito queda intacto.
+    expect(mockVaciar).not.toHaveBeenCalled();
   });
 });

@@ -42,6 +42,7 @@ export const routerMock = {
   push: createMockFn(),
   replace: createMockFn(),
   back: createMockFn(),
+  navigate: createMockFn(),
 };
 
 /** Limpia las llamadas del router falso sin tocar sus implementaciones. */
@@ -49,6 +50,7 @@ export function limpiarRouter(): void {
   routerMock.push.mockClear?.();
   routerMock.replace.mockClear?.();
   routerMock.back.mockClear?.();
+  routerMock.navigate.mockClear?.();
 }
 
 /**
@@ -73,6 +75,9 @@ export const expoRouterMock = {
   useLocalSearchParams: (typeof jest !== 'undefined' && (jest as any).fn
     ? (jest as any).fn(() => ({}))
     : () => ({})) as any,
+  usePathname: (typeof jest !== 'undefined' && (jest as any).fn
+    ? (jest as any).fn(() => '/')
+    : () => '/') as any,
 };
 
 // ---------------------------------------------------------------------------

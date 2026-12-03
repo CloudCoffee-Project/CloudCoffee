@@ -147,7 +147,7 @@ export default function ResultadoPagoScreen() {
         : resultadoDeCompra(actual);
       if (resultado === 'aprobado') {
         router.replace({
-          pathname: '/(cliente)/qr-retiro',
+          pathname: '/(cliente)/seguimientos',
           params: { compraId },
         });
       } else if (resultado === 'pendiente') {
@@ -266,21 +266,6 @@ export default function ResultadoPagoScreen() {
               testID="resultado-ir-carrito"
             >
               <Text style={styles.botonTexto}>Volver al carrito</Text>
-            </Presionable>
-          )}
-
-          {estado === 'aprobado' && (
-            <Presionable
-              style={[styles.boton, { backgroundColor: contenido.color }]}
-              onPress={() =>
-                router.replace({
-                  pathname: '/(cliente)/qr-retiro',
-                  params: { compraId },
-                })
-              }
-              testID="resultado-ir-qr"
-            >
-              <Text style={styles.botonTexto}>Ver mi QR de retiro</Text>
             </Presionable>
           )}
 
