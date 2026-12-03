@@ -10,6 +10,19 @@ import { useOrdenEstado } from '../hooks/useOrdenEstado';
 import { textoDe } from '../test-utils';
 import type { Orden } from '../types/domain';
 
+jest.mock('expo-router', () => {
+  const actual = jest.requireActual('expo-router');
+  const React = jest.requireActual('react');
+  return {
+    ...actual,
+    useFocusEffect: (effect: () => void) => {
+      React.useEffect(() => {
+        effect();
+      }, [effect]);
+    },
+  };
+});
+
 jest.mock('../services/ordenes', () => ({
   fetchPedidosEntrantes: jest.fn(),
   resolverOrdenNoRetirada: jest.fn(),
@@ -323,7 +336,7 @@ describe('Listado de órdenes no retiradas del cajero (INT4-11)', () => {
     act(() => tree.unmount());
   }, 20000);
 
-  it('confirma la orden con las decisiones, llama al servicio y la quita del listado', async () => {
+  it('confirma la orden con las decisiones, llama al servicio y la pasa a no_retirado_final', async () => {
     mockResolverOrden.mockResolvedValue({ ...ordenesMock[2], estado: 'no_retirado_final' });
     mockGetAccessToken.mockReturnValue('token-real');
     mockFetchPedidos.mockResolvedValue(ordenesMock);
@@ -347,7 +360,7 @@ describe('Listado de órdenes no retiradas del cajero (INT4-11)', () => {
       [{ ordenItemId: 'itm-3', accion: 'reingresar' }],
       'token-real'
     );
-    expect(dataDe(tree).map((o) => o.ordenId)).not.toContain('o-3');
+    expect(dataDe(tree).map((o) => o.ordenId)).toEqual(['o-3', 'o-4']);
     const exito = tree.root.findByProps({ testID: 'cajero-nr-exito' });
     expect(textoDe(exito)).toContain('Revisión registrada');
     expect(textoDe(exito)).toContain('CC-9803');

@@ -5,11 +5,17 @@ import { subscribeToTopic, topicOrdenEstado } from '../services/websocket';
 import { esEstadoOrden } from '../types/domain';
 import type { EstadoOrden, OrdenEstadoEvento } from '../types/domain';
 
+interface EstadoOrdenEnVivo {
+  ordenId: string;
+  estado: EstadoOrden;
+}
+
 // Se suscribe al estado en tiempo real de una orden y lo devuelve.
 // Mientras no llega ningún evento, devuelve null (el consumidor muestra
-// el estado base de la Orden recibida por HTTP).
+// el estado base de la Orden recibida por HTTP). Si cambia `ordenId`,
+// el estado anterior no se aplica a la nueva orden hasta recibir un evento.
 export function useOrdenEstado(ordenId: string): EstadoOrden | null {
-  const [estado, setEstado] = useState<EstadoOrden | null>(null);
+  const [estado, setEstado] = useState<EstadoOrdenEnVivo | null>(null);
 
   useEffect(() => {
     if (!ordenId) return;
@@ -19,7 +25,7 @@ export function useOrdenEstado(ordenId: string): EstadoOrden | null {
         const evento = JSON.parse(message.body) as OrdenEstadoEvento;
         const estadoEvento = evento?.payload?.estado;
         if (!esEstadoOrden(estadoEvento)) return;
-        setEstado(estadoEvento);
+        setEstado({ ordenId, estado: estadoEvento });
       } catch {
         // Mensaje malformado o sin envelope: se ignora y se espera el siguiente.
       }
@@ -28,5 +34,5 @@ export function useOrdenEstado(ordenId: string): EstadoOrden | null {
     return unsubscribe;
   }, [ordenId]);
 
-  return estado;
+  return estado?.ordenId === ordenId ? estado.estado : null;
 }
