@@ -1,0 +1,1 @@
+ALTER TABLE campus ADD COLUMN image_url VARCHAR(255);

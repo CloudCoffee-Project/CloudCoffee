@@ -345,7 +345,7 @@ describe('CashierOperations flujo cajero web (INT2-92)', () => {
     renderCashierPage();
     await screen.findByText('ORD-2002');
 
-    fireEvent.change(screen.getByLabelText('Código de retiro (token opaco)'), {
+    fireEvent.change(screen.getByLabelText('Código de retiro'), {
       target: { value: `  ${TOKEN}  ` },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Validar código' }));
@@ -414,7 +414,7 @@ describe('CashierOperations flujo cajero web (INT2-92)', () => {
     renderCashierPage();
     await screen.findByText('ORD-2002');
 
-    fireEvent.change(screen.getByLabelText('Código de retiro (token opaco)'), {
+    fireEvent.change(screen.getByLabelText('Código de retiro'), {
       target: { value: TOKEN },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Validar código' }));
@@ -469,7 +469,7 @@ describe('CashierOperations flujo cajero web (INT2-92)', () => {
       renderCashierPage();
       await screen.findByText('ORD-2002');
 
-      fireEvent.change(screen.getByLabelText('Código de retiro (token opaco)'), {
+      fireEvent.change(screen.getByLabelText('Código de retiro'), {
         target: { value: TOKEN },
       });
       fireEvent.click(screen.getByRole('button', { name: 'Validar código' }));
@@ -511,7 +511,7 @@ describe('CashierOperations flujo cajero web (INT2-92)', () => {
     renderCashierPage();
     await screen.findByText('ORD-2002');
 
-    fireEvent.change(screen.getByLabelText('Código de retiro (token opaco)'), {
+    fireEvent.change(screen.getByLabelText('Código de retiro'), {
       target: { value: TOKEN },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Validar código' }));
@@ -594,7 +594,7 @@ describe('CashierOperations flujo cajero web (INT2-92)', () => {
     renderCashierPage();
     await screen.findByText('ORD-2002');
 
-    fireEvent.change(screen.getByLabelText('Código de retiro (token opaco)'), {
+    fireEvent.change(screen.getByLabelText('Código de retiro'), {
       target: { value: TOKEN },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Validar código' }));
@@ -674,7 +674,7 @@ describe('CashierOperations flujo cajero web (INT2-92)', () => {
 
     expect(screen.getByRole('link', { name: 'Pedidos no retirados' })).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText('Código de retiro (token opaco)'), {
+    fireEvent.change(screen.getByLabelText('Código de retiro'), {
       target: { value: TOKEN },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Validar código' }));

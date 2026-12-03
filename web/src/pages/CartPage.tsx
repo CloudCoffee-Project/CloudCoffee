@@ -140,13 +140,13 @@ export function CartPage() {
 
   return (
     <section className="cart-page" aria-labelledby="cart-title">
-      <header className="cart-page-header">
+      <header className="cart-page-header customer-page-header">
         <div>
           <h1 id="cart-title">Tu carrito</h1>
           <p>Revisa las cantidades y ofertas antes de continuar.</p>
         </div>
         {items.length > 0 && (
-          <Link className="cart-continue-link" to="/catalogo">Seguir comprando</Link>
+          <Link className="customer-page-link" to="/catalogo">Seguir comprando</Link>
         )}
       </header>
 
@@ -247,7 +247,7 @@ export function CartPage() {
                               +
                             </button>
                           </div>
-                          <strong>{formatPrice(item.price * item.quantity)}</strong>
+                          <strong className="cart-item-subtotal">{formatPrice(item.price * item.quantity)}</strong>
                           <button
                             type="button"
                             className="cart-remove-button"
@@ -266,13 +266,15 @@ export function CartPage() {
               );
             })}
           </div>
-          <aside className="cart-summary"><h2>Resumen de tu pedido</h2><div className="cart-total" aria-label="Estimación del carrito">
-            <span>Estimación</span>
-            <strong>{formatPrice(total)}</strong>
-          </div>
-          <Link className="btn-primary cart-checkout-link" to="/checkout">
-            Continuar al checkout
-          </Link><p>El total definitivo y la disponibilidad se validan al crear la compra.</p></aside>
+          <aside className="cart-summary" aria-labelledby="cart-summary-title">
+            <h2 id="cart-summary-title">Resumen de tu pedido</h2>
+            <div className="cart-total" aria-label="Estimación del carrito">
+              <span>Total estimado</span>
+              <strong>{formatPrice(total)}</strong>
+            </div>
+            <Link className="btn-primary cart-checkout-link" to="/checkout">Continuar al checkout</Link>
+            <p>El total definitivo y la disponibilidad se validan al crear la compra.</p>
+          </aside>
         </>
       )}
     </section>

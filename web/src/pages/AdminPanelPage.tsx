@@ -173,12 +173,12 @@ export function AdminPanelPage({ panelRole, section }: AdminPanelPageProps) {
   const activeItem = context.permissions.find((item) => item.key === section) ?? null;
 
   return (
-    <section className="admin-panel" aria-labelledby="admin-panel-title">
-      <header className="admin-panel-header">
+    <section className="admin-panel admin-panel--workspace" aria-labelledby="admin-panel-title">
+      <header className="admin-panel-header role-banner">
         <div>
           <h1 id="admin-panel-title">{panelTitle}</h1>
           <p>
-            Sesión verificada: <strong>{context.profile.email}</strong>
+            {context.profile.email}
           </p>
         </div>
         <div>
@@ -193,72 +193,72 @@ export function AdminPanelPage({ panelRole, section }: AdminPanelPageProps) {
         </div>
       </header>
 
-      <nav className="admin-panel-nav" aria-label="Secciones de administración">
-        <NavLink
-          to={basePath}
-          end
-          className={({ isActive }) => `admin-panel-nav-link${isActive ? ' active' : ''}`}
-        >
-          Resumen
-        </NavLink>
-        {context.permissions.map((item) => (
+      <div className="admin-panel-layout">
+        <nav className="admin-panel-nav" aria-label="Secciones de administración">
           <NavLink
-            key={item.key}
-            to={item.path}
+            to={basePath}
+            end
             className={({ isActive }) => `admin-panel-nav-link${isActive ? ' active' : ''}`}
           >
-            {item.label}
+            Resumen
           </NavLink>
-        ))}
-      </nav>
-
-      {activeItem ? (
-        panelRole === 'SUPER_ADMIN' && section === 'cafeterias' ? (
-          <SuperAdminCafeteriasSection />
-        ) : panelRole === 'SUPER_ADMIN' && section === 'catalogo' ? (
-          <SuperAdminCatalogSection userId={userId} />
-        ) : panelRole === 'ADMIN_CAFETERIA' && section === 'cafeteria' && context.cafeteriaId ? (
-          <AdminCafeteriaOperationalSection cafeteriaId={context.cafeteriaId} />
-        ) : panelRole === 'ADMIN_CAFETERIA' && section === 'inventario' && context.cafeteriaId ? (
-          <InventoryPage />
-        ) : panelRole === 'ADMIN_CAFETERIA' && section === 'ofertas' && context.cafeteriaId ? (
-          <OffersManagementSection cafeteriaId={context.cafeteriaId} />
-        ) : panelRole === 'ADMIN_CAFETERIA' && section === 'ventas' && context.cafeteriaId ? (
-          <CafeteriaSalesSection />
-        ) : panelRole === 'ADMIN_CAFETERIA' && section === 'no-retirados' && context.cafeteriaId ? (
-          <UnclaimedOrdersReviewPage />
-        ) : (panelRole === 'SUPER_ADMIN' && section === 'usuarios') ||
-          (panelRole === 'ADMIN_CAFETERIA' && section === 'personal') ? (
-          <UserManagementSection
-            panelRole={panelRole}
-            currentUserId={userId}
-            cafeteriaId={context.cafeteriaId}
-          />
-        ) : (
-          <section className="admin-panel-notice" aria-labelledby="admin-section-heading">
-            <h2 id="admin-section-heading">{activeItem.label}</h2>
-            <p>{activeItem.description}</p>
-            <p>
-              Módulo habilitado para <strong>{panelRole}</strong>
-              {context.cafeteriaId ? ` en cafetería ${context.cafeteriaId}` : ' a nivel global'}.
-            </p>
-          </section>
-        )
-      ) : (
-        <div className="admin-panel-grid" role="region" aria-label="Módulos administrativos disponibles">
           {context.permissions.map((item) => (
-            <article key={item.key} className="admin-panel-card">
-              <div>
-                <h2>{item.label}</h2>
-                <p>{item.description}</p>
-              </div>
-              <Link to={item.path} className="btn-primary" style={{ textDecoration: 'none', textAlign: 'center' }}>
-                {item.operationalActionLabel}
-              </Link>
-            </article>
+            <NavLink
+              key={item.key}
+              to={item.path}
+              className={({ isActive }) => `admin-panel-nav-link${isActive ? ' active' : ''}`}
+            >
+              {item.label}
+            </NavLink>
           ))}
+        </nav>
+
+        <div className="admin-panel-content">
+          {activeItem ? (
+            panelRole === 'SUPER_ADMIN' && section === 'cafeterias' ? (
+              <SuperAdminCafeteriasSection />
+            ) : panelRole === 'SUPER_ADMIN' && section === 'catalogo' ? (
+              <SuperAdminCatalogSection userId={userId} />
+            ) : panelRole === 'ADMIN_CAFETERIA' && section === 'cafeteria' && context.cafeteriaId ? (
+              <AdminCafeteriaOperationalSection cafeteriaId={context.cafeteriaId} />
+            ) : panelRole === 'ADMIN_CAFETERIA' && section === 'inventario' && context.cafeteriaId ? (
+              <InventoryPage />
+            ) : panelRole === 'ADMIN_CAFETERIA' && section === 'ofertas' && context.cafeteriaId ? (
+              <OffersManagementSection cafeteriaId={context.cafeteriaId} />
+            ) : panelRole === 'ADMIN_CAFETERIA' && section === 'ventas' && context.cafeteriaId ? (
+              <CafeteriaSalesSection />
+            ) : panelRole === 'ADMIN_CAFETERIA' && section === 'no-retirados' && context.cafeteriaId ? (
+              <UnclaimedOrdersReviewPage />
+            ) : (panelRole === 'SUPER_ADMIN' && section === 'usuarios') ||
+              (panelRole === 'ADMIN_CAFETERIA' && section === 'personal') ? (
+              <UserManagementSection
+                panelRole={panelRole}
+                currentUserId={userId}
+                cafeteriaId={context.cafeteriaId}
+              />
+            ) : (
+              <section className="admin-panel-notice" aria-labelledby="admin-section-heading">
+                <h2 id="admin-section-heading">{activeItem.label}</h2>
+                <p>{activeItem.description}</p>
+              </section>
+            )
+          ) : (
+            <div className="admin-panel-grid" role="region" aria-label="Módulos administrativos disponibles">
+              {context.permissions.map((item) => (
+                <article key={item.key} className="admin-panel-card">
+                  <div>
+                    <h2>{item.label}</h2>
+                    <p>{item.description}</p>
+                  </div>
+                  <Link to={item.path} className="admin-panel-card-link">
+                    {item.operationalActionLabel} <span aria-hidden="true">→</span>
+                  </Link>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </section>
   );
 }

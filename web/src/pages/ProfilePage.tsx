@@ -131,79 +131,89 @@ export function ProfilePage() {
     }
   }
 
-  const fullName = [profile?.nombre, profile?.apellido]
-    .map((value) => value?.trim())
-    .filter(Boolean)
-    .join(' ');
-
   return (
     <section className="profile-page" aria-labelledby="profile-title">
-      <span className="eyebrow">⚙ Cuenta</span><h1 id="profile-title">Mi Perfil</h1>
-      <p className="profile-intro">Consulta y actualiza tus datos personales.</p>
-      <p className="profile-intro">
-        <Link to="/perfil/cambiar-contrasena">Cambiar contraseña</Link>
-      </p>
-
-      <div className="profile-columns"><aside className="profile-identity"><span className="profile-avatar" aria-hidden="true">☕</span><h2>{fullName || 'Tu cuenta'}</h2><span className="eyebrow">{profile?.rol.replaceAll('_', ' ') ?? 'CloudCoffee'}</span><p>Tu pausa favorita, en tu campus.</p><img src="/brand/mascota-cafe.png" alt="" /></aside><div className="profile-editor">{isLoading ? (
-        <div role="status">
-          <LoadingSpinner />
-          <p>Cargando tu perfil…</p>
+      <header className="customer-page-header">
+        <div>
+          <h1 id="profile-title">Mi Perfil</h1>
+          <p>Consulta y actualiza tus datos personales.</p>
         </div>
-      ) : (
-        <>
-          {error && <p className="profile-message profile-message--error" role="alert">{error}</p>}
-          {!profile ? (
-            <button className="btn-primary" type="button" onClick={() => setReload((value) => value + 1)}>
-              Reintentar
-            </button>
+      </header>
+
+      <div className="profile-columns">
+        <aside className="profile-identity" aria-label="Cuenta y seguridad">
+          <div className="profile-identity-name">
+            <img className="account-mark" src="/brand/favicon.png" alt="" width={52} height={52} />
+            <h2>{profile ? [profile.nombre, profile.apellido].filter(Boolean).join(' ') || 'Tu cuenta' : 'Tu cuenta'}</h2>
+          </div>
+          <Link className="profile-security-link" to="/perfil/cambiar-contrasena">
+            Cambiar contraseña <span aria-hidden="true">→</span>
+          </Link>
+        </aside>
+
+        <div className="profile-editor">
+          {isLoading ? (
+            <div role="status">
+              <LoadingSpinner />
+              <p>Cargando tu perfil…</p>
+            </div>
           ) : (
-            <form className="profile-form" aria-label="Datos del perfil" noValidate onSubmit={handleSubmit}>
-              <p className="profile-hint" id="profile-hint">
-                Los campos vacíos conservan el dato guardado. El correo y el rol no se pueden modificar.
-              </p>
-              <fieldset disabled={isSaving} aria-describedby="profile-hint">
-                <legend>Datos personales</legend>
-                {(['nombre', 'apellido', 'telefono'] as const).map((field) => (
-                  <div className="profile-field" key={field}>
-                    <label htmlFor={`profile-${field}`}>
-                      {{ nombre: 'Nombre', apellido: 'Apellido', telefono: 'Teléfono' }[field]}
-                    </label>
-                    <input
-                      id={`profile-${field}`}
-                      name={field}
-                      type={field === 'telefono' ? 'tel' : 'text'}
-                      autoComplete={{ nombre: 'given-name', apellido: 'family-name', telefono: 'tel' }[field]}
-                      value={fields[field]}
-                      onChange={(event) => changeField(field, event.target.value)}
-                      aria-invalid={Boolean(fieldErrors[field])}
-                      aria-describedby={fieldErrors[field] ? `profile-${field}-error` : undefined}
-                    />
-                    {fieldErrors[field] && (
-                      <p className="profile-field-error" id={`profile-${field}-error`} role="alert">
-                        {fieldErrors[field]}
-                      </p>
-                    )}
+            <>
+              {error && <p className="profile-message profile-message--error" role="alert">{error}</p>}
+              {!profile ? (
+                <button className="btn-primary" type="button" onClick={() => setReload((value) => value + 1)}>
+                  Reintentar
+                </button>
+              ) : (
+                <form className="profile-form" aria-label="Datos del perfil" aria-busy={isSaving} noValidate onSubmit={handleSubmit}>
+                  <fieldset disabled={isSaving} aria-describedby="profile-hint">
+                    <legend>Datos personales</legend>
+                    {(['nombre', 'apellido', 'telefono'] as const).map((field) => (
+                      <div className="profile-field" key={field}>
+                        <label htmlFor={`profile-${field}`}>
+                          {{ nombre: 'Nombre', apellido: 'Apellido', telefono: 'Teléfono' }[field]}
+                        </label>
+                        <input
+                          id={`profile-${field}`}
+                          name={field}
+                          type={field === 'telefono' ? 'tel' : 'text'}
+                          autoComplete={{ nombre: 'given-name', apellido: 'family-name', telefono: 'tel' }[field]}
+                          value={fields[field]}
+                          onChange={(event) => changeField(field, event.target.value)}
+                          aria-invalid={Boolean(fieldErrors[field])}
+                          aria-describedby={fieldErrors[field] ? `profile-${field}-error` : undefined}
+                        />
+                        {fieldErrors[field] && (
+                          <p className="profile-field-error" id={`profile-${field}-error`} role="alert">
+                            {fieldErrors[field]}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                    <div className="profile-field">
+                      <label htmlFor="profile-email">Correo electrónico</label>
+                      <input id="profile-email" type="email" value={profile.email} readOnly />
+                    </div>
+                    <div className="profile-field">
+                      <label htmlFor="profile-role">Rol</label>
+                      <input id="profile-role" value={profile.rol} readOnly />
+                    </div>
+                  </fieldset>
+                  <p className="profile-hint" id="profile-hint">Los campos vacíos conservan el dato guardado.</p>
+                  <div className="profile-form-actions">
+                    <button type="submit" className="btn-primary" disabled={isSaving}>
+                      {isSaving ? 'Guardando…' : 'Guardar cambios'}
+                    </button>
+                    {isSaving && <p role="status">Guardando tu perfil…</p>}
+                    {saved && <p className="profile-message profile-message--success" role="status">Tu perfil se guardó correctamente.</p>}
                   </div>
-                ))}
-                <div className="profile-field">
-                  <label htmlFor="profile-email">Correo electrónico</label>
-                  <input id="profile-email" type="email" value={profile.email} readOnly />
-                </div>
-                <div className="profile-field">
-                  <label htmlFor="profile-role">Rol</label>
-                  <input id="profile-role" value={profile.rol} readOnly />
-                </div>
-              </fieldset>
-              <button type="submit" className="btn-primary" disabled={isSaving}>
-                {isSaving ? 'Guardando…' : 'Guardar cambios'}
-              </button>
-              {isSaving && <p role="status">Guardando tu perfil…</p>}
-              {saved && <p className="profile-message profile-message--success" role="status">Tu perfil se guardó correctamente.</p>}
-            </form>
+                </form>
+              )}
+            </>
           )}
-        </>
-      )}
-      </div></div>
+        </div>
+      </div>
+
       {role === 'CLIENTE' && profile?.rol === 'CLIENTE' && profile.id === userId && (
         <DeleteAccountSection key={profile.id} userId={profile.id} />
       )}

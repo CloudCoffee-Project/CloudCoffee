@@ -28,6 +28,20 @@ it('permite reintentar y presenta vacío sin opciones inventadas', async () => {
   expect(await screen.findByText('No hay campus disponibles.')).toBeTruthy();
 });
 
+it('muestra la fotografía publicada y permite elegir una sede sin imagen', async () => {
+  vi.mocked(getCampus).mockResolvedValue([
+    { id: 'campus-1', nombre: 'San Francisco', imagenUrl: 'https://campus.test/entrada.png', cafeteriasActivas: 1 },
+    { id: 'campus-2', nombre: 'San Juan Pablo II' },
+  ]);
+  view();
+  const first = (await screen.findByRole('radio', { name: 'San Francisco' })).closest('label');
+  expect(first?.querySelector('img')?.getAttribute('src')).toBe('https://campus.test/entrada.png');
+  expect(first?.textContent).toContain('1 cafetería activa');
+  expect(screen.getByRole('radio', { name: 'San Juan Pablo II' }).closest('label')?.querySelector('img')).toBeNull();
+  fireEvent.error(first!.querySelector('img')!);
+  expect(first?.querySelector('img')).toBeNull();
+});
+
 function CatalogDestination() {
   const [params] = useSearchParams();
   return <h1>Catálogo {params.get('campusId') ?? selectedCampusId()}</h1>;

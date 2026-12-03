@@ -1,19 +1,25 @@
 import { Link } from 'react-router';
 import { BrandArt } from '../components/BrandArt';
 import { PopularProducts } from '../components/PopularProducts';
+import { UctLogoLink } from '../components/UctLogoLink';
 import { useAuth } from '../hooks/useAuth';
 
 export function HomePage() {
-  const { isLoggedIn, isLoading } = useAuth();
+  const { isLoggedIn, isLoading, role } = useAuth();
   const showGuestActions = !isLoggedIn && !isLoading;
 
   return (
-    <section className="home-page">
-      <div className="home-hero">
+    <section className="home-page" aria-labelledby="home-title">
+      <header className="home-hero">
         <div className="home-copy">
-          <span className="eyebrow">☕ Universidad Católica de Temuco</span>
-          <h1>Tu café listo,<br /><em>sin filas.</em></h1>
-          <p>Pide tu café y snacks con anticipación y retíralos en tu campus. Un descanso que se disfruta desde el primer sorbo.</p>
+          <div className="home-campus-links">
+            <UctLogoLink />
+            <a href="https://www.uct.cl/universidad/campus-universitario/" target="_blank" rel="noreferrer">
+              Campus UCT <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+          <h1 id="home-title">Tu café listo,<br /><em>sin filas.</em></h1>
+          <p>Elige tu café o snack, haz el pedido con anticipación y retíralo en tu campus.</p>
           <div className="home-actions">
             {showGuestActions && (
               <>
@@ -21,35 +27,32 @@ export function HomePage() {
                 <Link className="btn-outline" to="/login">Iniciar sesión</Link>
               </>
             )}
-            <Link className={showGuestActions ? 'home-catalog-link' : 'btn-primary'} to="/campus" state={{ fromHome: true }}>
+            <Link className={showGuestActions ? 'home-catalog-link' : 'btn-primary'} to={role === 'CLIENTE' ? '/catalogo' : '/campus'} state={{ fromHome: true }}>
               Explorar el catálogo →
             </Link>
+            {isLoggedIn && role === 'CLIENTE' && <Link className="btn-outline" to="/compras">Mis compras</Link>}
           </div>
-          <span className="home-note">Hecho para tu día en la UCT</span>
         </div>
         <BrandArt className="home-art" />
-      </div>
-      <PopularProducts />
-      <section className="home-steps">
-        <h2>Así de fácil <span>✦</span></h2>
-        <div>
-          <article>
-            <span>01 / ELIGE</span>
-            <h3>Encuentra tu campus</h3>
-            <p>Consulta los productos disponibles en las cafeterías de tu sede.</p>
-          </article>
-          <article>
-            <span>02 / PIDE</span>
-            <h3>Arma tu pedido</h3>
-            <p>Compara ofertas y paga tu pedido con Mercado Pago.</p>
-          </article>
-          <article>
-            <span>03 / DISFRUTA</span>
-            <h3>Revisa tus compras</h3>
-            <p>Consulta el estado de tu pedido y sus comprobantes.</p>
-          </article>
-        </div>
+      </header>
+      <section className="home-steps" aria-labelledby="home-steps-title">
+        <h2 id="home-steps-title">Cómo pedir</h2>
+        <ol>
+          <li>
+            <span aria-hidden="true">1</span>
+            <div><h3>Elige tu campus</h3><p>Encuentra los productos de tu cafetería.</p></div>
+          </li>
+          <li>
+            <span aria-hidden="true">2</span>
+            <div><h3>Arma tu pedido</h3><p>Agrega lo que quieras y paga en línea.</p></div>
+          </li>
+          <li>
+            <span aria-hidden="true">3</span>
+            <div><h3>Retira en caja</h3><p>Revisa Mis Compras y muestra tu código de retiro.</p></div>
+          </li>
+        </ol>
       </section>
+      <PopularProducts />
     </section>
   );
 }

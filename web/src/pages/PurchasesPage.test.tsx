@@ -31,7 +31,7 @@ function view(path = '/compras') { return render(<MemoryRouter initialEntries={[
 it('pagina desde backend y navega a detalle con una orden por cafetería', async () => {
   view(); fireEvent.click(await screen.findByRole('button', { name: 'Siguiente' }));
   await waitFor(() => expect(listPurchases).toHaveBeenCalledWith(1, expect.any(AbortSignal)));
-  fireEvent.click(await screen.findByRole('link', { name: 'Compra compra-1' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Ver detalle de compra compra-1' }));
   expect(await screen.findByRole('heading', { name: 'Central' })).toBeTruthy(); expect(screen.getByRole('button', { name: /b · Norte/ })).toBeTruthy(); expect(screen.getByText(/2 × Café/)).toBeTruthy();
 });
 it('muestra vacío y permite reintentar un error de red', async () => {
@@ -60,7 +60,7 @@ it('cancelación y recarga por eventos conservan el estado canónico', async () 
 });
 it('oculta el historial anterior inmediatamente cuando cambia el usuario', async () => {
   const tree = () => <MemoryRouter><PurchasesPage /></MemoryRouter>;
-  const result = render(tree()); await screen.findByRole('link', { name: 'Compra compra-1' });
+  const result = render(tree()); await screen.findByRole('link', { name: 'Ver detalle de compra compra-1' });
   vi.mocked(listPurchases).mockImplementation(() => new Promise(() => {})); auth.userId = 'user-2';
-  result.rerender(tree()); expect(screen.queryByRole('link', { name: 'Compra compra-1' })).toBeNull();
+  result.rerender(tree()); expect(screen.queryByRole('link', { name: 'Ver detalle de compra compra-1' })).toBeNull();
 });

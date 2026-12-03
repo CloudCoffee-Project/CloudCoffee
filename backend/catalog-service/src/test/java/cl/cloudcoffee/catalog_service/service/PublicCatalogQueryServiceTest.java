@@ -85,7 +85,8 @@ class PublicCatalogQueryServiceTest {
                                 new CafeteriaSummaryResponse(cafeteriaCentralId, "Cafetería Central"),
                                 new CafeteriaSummaryResponse(cafeteriaSurId, "Cafetería Sur")
                         ),
-                        1
+                        1,
+                        null
                 )
         );
     }

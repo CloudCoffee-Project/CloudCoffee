@@ -4,21 +4,9 @@
   display: grid;
   grid-template-columns: minmax(0, .57fr) minmax(0, 1fr);
   gap: 2rem 2.8rem;
-  min-height: 700px;
+  align-items: start;
   max-width: 1120px;
   margin-inline: auto;
-}
-
-.campus-page::before {
-  position: absolute;
-  z-index: -1;
-  bottom: -4rem;
-  left: calc((100% - 100vw) / 2);
-  width: min(30vw, 365px);
-  height: 310px;
-  border-radius: 0 100% 0 0;
-  background: #d29360;
-  content: '';
 }
 
 .campus-back {
@@ -31,14 +19,9 @@
   text-decoration: underline;
 }
 
-.campus-intro > .eyebrow {
-  display: table;
-  margin: .85rem 0 1rem;
-  text-transform: uppercase;
-}
-
 .campus-intro h1 {
   max-width: 365px;
+  margin-top: .85rem;
   font-size: clamp(2.5rem, 4.1vw, 3.4rem);
   letter-spacing: -.045em;
   line-height: .98;
@@ -57,7 +40,9 @@
 }
 
 .campus-art .brand-art-circle {
-  display: none;
+  inset: 14% auto auto 4%;
+  width: 80%;
+  background: radial-gradient(circle, #f4e1ca, #e9cfb2);
 }
 
 .campus-art img {
@@ -78,7 +63,7 @@
 .campus-option {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 1rem;
   min-height: 105px;
@@ -111,18 +96,16 @@
   outline-offset: 3px;
 }
 
-.campus-icon {
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  border-radius: 15px;
-  background: #f4ebdf;
-  font-size: 1.6rem;
+.campus-option:has(.campus-photo) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
-.campus-option:has(input:checked) .campus-icon {
-  background: white;
+.campus-photo {
+  display: block;
+  width: clamp(3.75rem, 12vw, 6rem);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: .8rem;
 }
 
 .campus-card-copy {
@@ -165,16 +148,23 @@
 .campus-check {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 1px solid #b8804e;
   border-radius: 50%;
-  color: var(--color-text-muted);
-  font-weight: 750;
 }
 
 .campus-option:has(input:checked) .campus-check {
+  border-color: var(--color-btn-dark);
   background: var(--color-btn-dark);
-  color: white;
+}
+
+.campus-option:has(input:checked) .campus-check::after {
+  width: .45rem;
+  height: .45rem;
+  border-radius: 50%;
+  background: white;
+  content: '';
 }
 
 .campus-options .campus-continue {
@@ -187,10 +177,8 @@
   .campus-page {
     grid-template-columns: 1fr;
     gap: 1.6rem;
-    min-height: 0;
   }
 
-  .campus-page::before,
   .campus-intro .campus-art {
     display: none;
   }
@@ -222,4 +210,6 @@
   .campus-card-copy strong {
     font-size: 1.1rem;
   }
+
+  .campus-options .campus-continue { width: 100%; }
 }
