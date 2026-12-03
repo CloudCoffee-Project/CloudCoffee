@@ -22,7 +22,7 @@
 // validar, navega a la misma pantalla de confirmación de entrega que el QR
 // (confirmacion-entrega.tsx) o muestra el motivo del rechazo en la tarjeta.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -35,7 +35,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Presionable } from '../../components/Presionable';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import { fetchPedidosEntrantes, marcarOrdenListaParaRetiro } from '../../services/ordenes';
 import { ApiError, getAccessToken, toApiError } from '../../services/httpClient';
@@ -282,45 +282,8 @@ function ChipFiltro({ activo, etiqueta, onPress, testID }: PropsChipFiltro) {
   );
 }
 
-// INT4-146: Pedidos es la pantalla raíz del cajero. Sin la barra inferior,
-// estas cuatro acciones son las únicas puertas a los demás flujos; por eso se
-// muestran también mientras carga la cola.
-function AccionesCajero() {
-  const router = useRouter();
-
-  return (
-    <View style={styles.acciones} testID="cajero-acciones">
-      <Presionable
-        style={[styles.botonAccion, styles.botonAccionPrimario]}
-        onPress={() => router.push('/(cajero)/escaner')}
-        testID="cajero-ir-escaner"
-      >
-        <Text style={styles.botonAccionTexto}>📷 Escanear QR</Text>
-      </Presionable>
-      <Presionable
-        style={styles.botonAccion}
-        onPress={() => router.push('/(cajero)/stock')}
-        testID="cajero-ir-stock"
-      >
-        <Text style={styles.botonAccionTextoSecundario}>📦 Stock</Text>
-      </Presionable>
-      <Presionable
-        style={styles.botonAccion}
-        onPress={() => router.push('/(cajero)/no-retirados')}
-        testID="cajero-ir-no-retirados"
-      >
-        <Text style={styles.botonAccionTextoSecundario}>⏳ No Retirados</Text>
-      </Presionable>
-      <Presionable
-        style={styles.botonAccion}
-        onPress={() => router.push('/(cajero)/perfil')}
-        testID="cajero-ir-perfil"
-      >
-        <Text style={styles.botonAccionTextoSecundario}>👤 Perfil</Text>
-      </Presionable>
-    </View>
-  );
-}
+// INT4-146: Pedidos es la pantalla raíz del cajero. La navegación a los demás
+// flujos vive en la barra inferior; la pantalla no dibuja una barra superior.
 
 export default function PedidosEntrantesScreen() {
   const router = useRouter();
@@ -336,7 +299,7 @@ export default function PedidosEntrantesScreen() {
   const [folioManual, setFolioManual] = useState('');
   const [mensajeManual, setMensajeManual] = useState<string | null>(null);
 
-  async function cargarPedidos(): Promise<void> {
+  const cargarPedidos = useCallback(async (): Promise<void> => {
     setCargando(true);
     try {
       const data = await fetchPedidosEntrantes(getAccessToken() ?? '');
@@ -350,7 +313,7 @@ export default function PedidosEntrantesScreen() {
     } finally {
       setCargando(false);
     }
-  }
+  }, []);
 
   // Respuesta del endpoint /listo: reemplaza la orden en la cola con la que
   // devuelve Order para que el badge, el panel y los filtros reflejen el cambio
@@ -363,10 +326,13 @@ export default function PedidosEntrantesScreen() {
     );
   }, []);
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch inicial de datos, patrón válido
-    void cargarPedidos();
-  }, []);
+  // Misma fuente en Inicio y No Retirados: cada vez que la pantalla recibe
+  // foco se vuelve a leer GET /v1/orders, sin inventar ni duplicar pedidos.
+  useFocusEffect(
+    useCallback(() => {
+      void cargarPedidos();
+    }, [cargarPedidos])
+  );
 
   // Valida el folio ingresado y navega a la confirmación de entrega (misma
   // ruta que el QR escaneado en escaner.tsx), o muestra el motivo del rechazo
@@ -447,7 +413,6 @@ export default function PedidosEntrantesScreen() {
     return (
       <SafeAreaView style={styles.centrado} edges={['top', 'bottom']} testID="cajero-cargando">
         <ActivityIndicator size="large" color="#0052CC" />
-        <AccionesCajero />
       </SafeAreaView>
     );
   }
@@ -460,8 +425,6 @@ export default function PedidosEntrantesScreen() {
           <Text style={styles.headerTitulo}>{cafeteriaNombre}</Text>
         </View>
       </View>
-
-      <AccionesCajero />
 
       {/* Búsqueda manual por folio corto (INT4-10): respaldo ante fallas de
           escaneo, como el formulario "O buscar folio corto" del mockup. */}
@@ -603,35 +566,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAF7F2',
     paddingHorizontal: 14,
     gap: 16,
-  },
-  acciones: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 12,
-  },
-  botonAccion: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#EFE9DE',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  botonAccionPrimario: {
-    backgroundColor: '#0052CC',
-    borderColor: '#0052CC',
-  },
-  botonAccionTexto: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  botonAccionTextoSecundario: {
-    color: '#1D2433',
-    fontSize: 12,
-    fontWeight: '700',
   },
   header: {
     backgroundColor: '#FFFFFF',

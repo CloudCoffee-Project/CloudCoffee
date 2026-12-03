@@ -20,7 +20,7 @@
 // src/types/domain.ts). Las acciones solo aparecen en órdenes pendientes de
 // revisión; las finales se muestran solo lectura.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -30,6 +30,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BotonVolverCajero from '../../components/cajero/BotonVolverCajero';
 import { Presionable } from '../../components/Presionable';
@@ -70,9 +71,9 @@ function FilaNoRetirado({
   const estadoEnVivo = useOrdenEstado(orden.ordenId);
   const estadoActual: EstadoOrden = estadoEnVivo ?? orden.estado;
   const visual = visualEstadoOrden(estadoActual);
-  // El flujo de decisión pertenece a las órdenes pendientes de revisión; las
-  // finales se muestran solo lectura en la misma tarjeta.
-  const pendienteRevision = orden.estado === 'no_retirado_pendiente_revision';
+  // `estadoActual` manda tanto en el badge como en las acciones; el `orden.estado`
+  // base no puede contradecir un evento `no_retirado_final` que llegó por WS.
+  const pendienteRevision = estadoActual === 'no_retirado_pendiente_revision';
 
   return (
     <View style={styles.card} testID={`cajero-no-retirado-${orden.ordenId}`}>
@@ -238,7 +239,8 @@ export default function NoRetiradosScreen() {
   const [erroresOrden, setErroresOrden] = useState<Record<string, string>>({});
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
 
-  async function cargarPedidos(): Promise<void> {
+  const cargarPedidos = useCallback(async (): Promise<void> => {
+    setCargando(true);
     try {
       const data = await fetchPedidosEntrantes(getAccessToken() ?? '');
       setPedidos(data);
@@ -248,11 +250,15 @@ export default function NoRetiradosScreen() {
     } finally {
       setCargando(false);
     }
-  }
-
-  useEffect(() => {
-    void cargarPedidos();
   }, []);
+
+  // Misma fuente que Inicio: `GET /v1/orders`; al entrar en No Retirados se
+  // vuelve a leer y luego se filtran los mismos `EstadoOrden`.
+  useFocusEffect(
+    useCallback(() => {
+      void cargarPedidos();
+    }, [cargarPedidos])
+  );
 
   // El listado filtra por el estado base de la Orden (igual que la pantalla
   // Pedidos); el badge de cada tarjeta muestra el estado en vivo por
@@ -352,7 +358,11 @@ export default function NoRetiradosScreen() {
       // Éxito solo con la Orden devuelta por el backend. No se afirma el
       // reingreso/descarte por ítem: el contrato lo delega a otra issue.
       setMensajeExito(registrada.mensaje);
-      setPedidos((prev) => prev.filter((p) => p.ordenId !== orden.ordenId));
+      // La orden pasa a `no_retirado_final`; no se borra porque Inicio y
+      // No Retirados incluyen `no_retirado_final`, y el chip Finales la muestra.
+      setPedidos((prev) =>
+        prev.map((pedido) => (pedido.ordenId === orden.ordenId ? registrada.orden : pedido))
+      );
       setDecisiones((prev) => {
         const next = { ...prev };
         orden.items.forEach((it) => delete next[it.ordenItemId]);

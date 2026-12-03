@@ -14,7 +14,6 @@ import { getAccessToken } from '../services/httpClient';
 import {
   buscar,
   limpiarRouter,
-  pulsar,
   renderizar,
   renderizarAsentado,
   routerMock,
@@ -104,25 +103,23 @@ describe('navegación del cajero (INT4-146)', () => {
     expect(Tabs).not.toHaveBeenCalled();
     expect(Stack.mock.calls[0][0].screenOptions).toEqual({ headerShown: false });
     expect(tree.root.findByProps({ testID: 'stack-cajero' })).toBeDefined();
+    expect(tree.root.findByProps({ testID: 'barra-cajero' })).toBeDefined();
     expect(() => tree.root.findByProps({ testID: 'tabs-cajero' })).toThrow();
 
     act(() => tree.unmount());
   });
 
-  it('la pantalla raíz ofrece los accesos a los demás flujos', async () => {
+  it('la pantalla raíz no dibuja barra superior de acciones y reserva área inferior', async () => {
     const tree = await renderizarAsentado(<PedidosEntrantesScreen />);
 
-    const accesos: [string, string][] = [
-      ['cajero-ir-escaner', '/(cajero)/escaner'],
-      ['cajero-ir-stock', '/(cajero)/stock'],
-      ['cajero-ir-no-retirados', '/(cajero)/no-retirados'],
-      ['cajero-ir-perfil', '/(cajero)/perfil'],
-    ];
-
-    expect(buscar(tree, 'cajero-acciones')).toBeDefined();
-    for (const [testID, ruta] of accesos) {
-      await pulsar(tree, testID);
-      expect(routerMock.push).toHaveBeenCalledWith(ruta);
+    expect(() => buscar(tree, 'cajero-acciones')).toThrow();
+    for (const testID of [
+      'cajero-ir-escaner',
+      'cajero-ir-stock',
+      'cajero-ir-no-retirados',
+      'cajero-ir-perfil',
+    ]) {
+      expect(() => buscar(tree, testID)).toThrow();
     }
 
     // Con SafeAreaView la raíz reserva también el area inferior: el contenido

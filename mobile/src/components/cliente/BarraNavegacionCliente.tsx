@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Presionable } from '../Presionable';
 import { useCarrito } from '../../context/CarritoContext';
+import { PROFILE_TAB_ICON } from '../navegacion/profileTabIcon';
 import { tokens } from '../../theme/tokens';
 
 interface ItemBarra {
@@ -92,7 +93,7 @@ const ITEMS: ItemBarra[] = [
   {
     href: '/(cliente)/perfil',
     etiqueta: 'Perfil',
-    icono: '👤',
+    icono: PROFILE_TAB_ICON,
     testID: 'barra-cliente-perfil',
     activo: esRuta('/perfil'),
   },

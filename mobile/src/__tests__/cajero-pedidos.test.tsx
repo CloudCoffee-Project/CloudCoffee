@@ -14,7 +14,18 @@ import { useOrdenEstado } from '../hooks/useOrdenEstado';
 import { limpiarRouter, pulsarPorTexto, routerMock, textoDe } from '../test-utils';
 import type { Orden } from '../types/domain';
 
-jest.mock('expo-router', () => jest.requireActual('../test-utils').expoRouterMock);
+jest.mock('expo-router', () => {
+  const base = jest.requireActual('../test-utils').expoRouterMock;
+  const React = jest.requireActual('react');
+  return {
+    ...base,
+    useFocusEffect: (effect: () => void) => {
+      React.useEffect(() => {
+        effect();
+      }, [effect]);
+    },
+  };
+});
 
 jest.mock('../services/ordenes', () => ({
   fetchPedidosEntrantes: jest.fn(),

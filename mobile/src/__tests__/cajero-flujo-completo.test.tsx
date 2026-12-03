@@ -54,7 +54,18 @@ jest.mock('../hooks/useOrdenEstado', () => ({
   useOrdenEstado: jest.fn(() => null),
 }));
 
-jest.mock('expo-router', () => jest.requireActual('../test-utils').expoRouterMock);
+jest.mock('expo-router', () => {
+  const base = jest.requireActual('../test-utils').expoRouterMock;
+  const React = jest.requireActual('react');
+  return {
+    ...base,
+    useFocusEffect: (effect: () => void) => {
+      React.useEffect(() => {
+        effect();
+      }, [effect]);
+    },
+  };
+});
 
 // expo-camera es un módulo nativo: en los tests se reemplaza por un View que
 // expone onBarcodeScanned para simular un escaneo, y el permiso queda mockeado.
@@ -355,12 +366,12 @@ describe('Flujo completo del cajero (INT4-13)', () => {
       'token-real'
     );
 
-    // Éxito: resumen visible, la orden sale del listado y el backend queda
-    // consistente (pasó de pendiente de revisión a final).
+    // Éxito: resumen visible, la orden pasa a Finales y el backend queda
+    // consistente (pasó de pendiente de revisión a no_retirado_final).
     const exito = noRetirados.root.findByProps({ testID: 'cajero-nr-exito' });
     expect(textoDe(exito)).toContain('Revisión registrada');
     expect(textoDe(exito)).toContain('resolución final');
-    expect(dataDe(noRetirados).map((o) => o.ordenId)).toEqual(['o-3']);
+    expect(dataDe(noRetirados).map((o) => o.ordenId)).toEqual(['o-2', 'o-3']);
     expect(backend.find((o) => o.ordenId === 'o-2')?.estado).toBe('no_retirado_final');
 
     act(() => noRetirados.unmount());
