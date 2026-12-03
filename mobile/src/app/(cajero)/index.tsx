@@ -37,7 +37,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Presionable } from '../../components/Presionable';
 import { useRouter } from 'expo-router';
 
-import { fetchPedidosEntrantes } from '../../services/ordenes';
+import { fetchPedidosEntrantes, marcarOrdenListaParaRetiro } from '../../services/ordenes';
 import { ApiError, getAccessToken, toApiError } from '../../services/httpClient';
 import { useOrdenEstado } from '../../hooks/useOrdenEstado';
 import { esEstadoOrdenActivo, esEstadoOrdenNoRetirado } from '../../types/domain';
@@ -68,10 +68,53 @@ export function mensajeErrorPedidos(error: ApiError): string {
   }
 }
 
-function FilaPedido({ orden }: { orden: Orden }) {
+// Traducción del error de "marcar listo" para el cajero. Se exporta para
+// testear el mapeo sin montar la pantalla.
+export function mensajeErrorMarcarListo(error: ApiError): string {
+  switch (error.status) {
+    case 0:
+      return 'No pudimos avisar a la cafetería. Revisa tu conexión e inténtalo de nuevo.';
+    case 401:
+      return 'Tu sesión expiró. Vuelve a iniciar sesión para marcar el pedido como listo.';
+    case 403:
+      return 'No tienes permisos para preparar pedidos de esta cafetería.';
+    case 404:
+      return 'No encontramos este pedido en tu cafetería.';
+    case 409:
+      return error.problem?.code === 'ESTADO_INVALIDO'
+        ? 'El pedido ya no está pagado o su plazo de retiro venció. Actualiza la lista.'
+        : 'El pedido ya fue marcado como listo. Actualiza la lista.';
+    default:
+      return error.message || 'No se pudo marcar el pedido como listo.';
+  }
+}
+
+function FilaPedido({
+  orden,
+  onListo,
+}: {
+  orden: Orden;
+  onListo: (ordenActualizada: Orden) => void;
+}) {
   const estadoEnVivo = useOrdenEstado(orden.ordenId);
   const estadoActual: EstadoOrden = estadoEnVivo ?? orden.estado;
   const visual = visualEstadoOrden(estadoActual);
+  const [marcando, setMarcando] = useState(false);
+  const [errorListo, setErrorListo] = useState<string | null>(null);
+
+  const marcarListo = async (): Promise<void> => {
+    if (marcando) return;
+    setMarcando(true);
+    setErrorListo(null);
+    try {
+      const actualizada = await marcarOrdenListaParaRetiro(orden.ordenId, getAccessToken() ?? '');
+      onListo(actualizada);
+    } catch (falla) {
+      setErrorListo(mensajeErrorMarcarListo(toApiError(falla as never)));
+    } finally {
+      setMarcando(false);
+    }
+  };
 
   return (
     <View style={styles.card} testID={`cajero-orden-${orden.ordenId}`}>
@@ -108,6 +151,56 @@ function FilaPedido({ orden }: { orden: Orden }) {
         <Text style={styles.footerLabel}>Total pagado</Text>
         <Text style={styles.footerMonto}>{formatearMonto(orden.montoTotal)}</Text>
       </View>
+
+      {estadoActual === 'pagado' ? (
+        <View style={styles.preparacion} testID={`cajero-preparacion-${orden.ordenId}`}>
+          <View style={styles.preparacionHeader}>
+            <View style={styles.preparacionIconoWrap}>
+              <Text style={styles.preparacionIcono}>☕</Text>
+            </View>
+            <View style={styles.preparacionTextoWrap}>
+              <Text style={styles.preparacionTitulo}>Pedido pagado</Text>
+              <Text style={styles.preparacionAyuda}>
+                Cuando esté listo en la barra, avísale al cliente.
+              </Text>
+            </View>
+          </View>
+          <Presionable
+            style={[styles.botonListo, marcando && styles.botonListoDeshabilitado]}
+            onPress={() => void marcarListo()}
+            disabled={marcando}
+            testID={`Listo-para-retiro-${orden.ordenId}`}
+            accessibilityRole="button"
+            accessibilityLabel={`Listo para retiro ${orden.codigoOrden}`}
+            accessibilityState={{ disabled: marcando, busy: marcando }}
+            hitSlop={8}
+          >
+            <View style={styles.botonListoContenido}>
+              {marcando ? <ActivityIndicator size="small" color="#FFFFFF" /> : null}
+              <Text style={styles.botonListoTexto}>
+                {marcando ? 'Avisando al cliente…' : 'Listo para retiro'}
+              </Text>
+            </View>
+          </Presionable>
+          <Text style={styles.preparacionNota}>
+            El cliente recibe el aviso y su código de retiro al instante.
+          </Text>
+        </View>
+      ) : estadoActual === 'listo_para_retiro' ? (
+        <View style={styles.avisoListo} testID={`cajero-ya-listo-${orden.ordenId}`}>
+          <View style={styles.avisoListoPunto} />
+          <View style={styles.avisoListoTextoWrap}>
+            <Text style={styles.avisoListoTitulo}>Listo para retiro</Text>
+            <Text style={styles.avisoListoTexto}>El cliente ya fue notificado en tiempo real.</Text>
+          </View>
+        </View>
+      ) : null}
+
+      {errorListo ? (
+        <View style={styles.errorListo} testID={`cajero-listo-error-${orden.ordenId}`}>
+          <Text style={styles.errorListoTexto}>⚠️ {errorListo}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -258,6 +351,17 @@ export default function PedidosEntrantesScreen() {
       setCargando(false);
     }
   }
+
+  // Respuesta del endpoint /listo: reemplaza la orden en la cola con la que
+  // devuelve Order para que el badge, el panel y los filtros reflejen el cambio
+  // de inmediato, sin esperar a una recarga manual.
+  const registrarListo = useCallback((ordenActualizada: Orden): void => {
+    setPedidos((actuales) =>
+      actuales.map((pedido) =>
+        pedido.ordenId === ordenActualizada.ordenId ? ordenActualizada : pedido
+      )
+    );
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch inicial de datos, patrón válido
@@ -469,7 +573,7 @@ export default function PedidosEntrantesScreen() {
       <FlatList
         data={pedidosFiltrados}
         keyExtractor={(item) => item.ordenId}
-        renderItem={({ item }) => <FilaPedido orden={item} />}
+        renderItem={({ item }) => <FilaPedido orden={item} onListo={registrarListo} />}
         style={styles.lista}
         contentContainerStyle={styles.listaContenido}
         refreshControl={<RefreshControl refreshing={cargando} onRefresh={cargarPedidos} />}
@@ -809,6 +913,117 @@ const styles = StyleSheet.create({
     color: '#991B1B',
     fontSize: 12,
     fontWeight: '600',
+  },
+  preparacion: {
+    borderTopWidth: 1,
+    borderTopColor: '#EFE9DE',
+    paddingTop: 12,
+    gap: 10,
+  },
+  preparacionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  preparacionIconoWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FFF8DF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  preparacionIcono: {
+    fontSize: 16,
+  },
+  preparacionTextoWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  preparacionTitulo: {
+    color: '#1D2433',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  preparacionAyuda: {
+    color: '#6B7280',
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  botonListo: {
+    backgroundColor: '#166534',
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botonListoDeshabilitado: {
+    opacity: 0.7,
+  },
+  botonListoContenido: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  botonListoTexto: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  preparacionNota: {
+    color: '#166534',
+    fontSize: 11,
+    lineHeight: 15,
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  avisoListo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  avisoListoPunto: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#166534',
+  },
+  avisoListoTextoWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  avisoListoTitulo: {
+    color: '#166534',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  avisoListoTexto: {
+    color: '#14532D',
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  errorListo: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  errorListoTexto: {
+    color: '#991B1B',
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 17,
   },
   lista: {
     flex: 1,

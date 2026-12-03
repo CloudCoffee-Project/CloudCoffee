@@ -268,6 +268,26 @@ export default function SeguimientosScreen() {
               </View>
             </View>
 
+            {estado === ESTADO_CON_QR ? (
+              <View
+                style={styles.listoBanner}
+                testID="seguimiento-listo-banner"
+                accessibilityLiveRegion="polite"
+              >
+                <View style={styles.listoBannerIconoWrap}>
+                  <Text style={styles.listoBannerIcono}>✓</Text>
+                </View>
+                <View style={styles.listoBannerTextoWrap}>
+                  <Text style={styles.listoBannerTitulo}>¡Tu pedido está listo!</Text>
+                  <Text style={styles.listoBannerTexto}>
+                    Muestra tu código de retiro en la barra
+                    {cafeteriaNombre ? ` de ${cafeteriaNombre}` : ''}. Te avisamos en tiempo real,
+                    sin necesidad de recargar.
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
             <View style={styles.instruccionCard} testID="seguimiento-instruccion">
               <Text style={styles.instruccionIcono}>💡</Text>
               <Text style={styles.instruccionTexto}>{instruccion}</Text>
@@ -474,6 +494,48 @@ const styles = StyleSheet.create({
   statusPillText: {
     fontSize: 12,
     fontWeight: '800',
+  },
+  listoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1.5,
+    borderColor: '#86EFAC',
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    marginTop: 12,
+  },
+  listoBannerIconoWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#166534',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listoBannerIcono: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: '800',
+    lineHeight: 24,
+  },
+  listoBannerTextoWrap: {
+    flex: 1,
+    gap: 3,
+  },
+  listoBannerTitulo: {
+    color: '#166534',
+    fontSize: 15,
+    fontWeight: '800',
+    lineHeight: 20,
+  },
+  listoBannerTexto: {
+    color: '#14532D',
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '600',
   },
   instruccionCard: {
     flexDirection: 'row',

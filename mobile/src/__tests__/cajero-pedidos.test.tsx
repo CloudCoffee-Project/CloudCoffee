@@ -5,9 +5,10 @@ import { FlatList } from 'react-native';
 
 import PedidosEntrantesScreen, {
   buscarOrdenPorCodigo,
+  mensajeErrorMarcarListo,
   mensajeErrorPedidos,
 } from '../app/(cajero)/index';
-import { fetchPedidosEntrantes } from '../services/ordenes';
+import { fetchPedidosEntrantes, marcarOrdenListaParaRetiro } from '../services/ordenes';
 import { ApiError, getAccessToken } from '../services/httpClient';
 import { useOrdenEstado } from '../hooks/useOrdenEstado';
 import { limpiarRouter, pulsarPorTexto, routerMock, textoDe } from '../test-utils';
@@ -17,6 +18,7 @@ jest.mock('expo-router', () => jest.requireActual('../test-utils').expoRouterMoc
 
 jest.mock('../services/ordenes', () => ({
   fetchPedidosEntrantes: jest.fn(),
+  marcarOrdenListaParaRetiro: jest.fn(),
 }));
 
 jest.mock('../services/httpClient', () => {
@@ -30,6 +32,7 @@ jest.mock('../hooks/useOrdenEstado', () => ({
 
 const mockGetAccessToken = getAccessToken as unknown as jest.Mock;
 const mockFetchPedidos = fetchPedidosEntrantes as unknown as jest.Mock;
+const mockMarcarListo = marcarOrdenListaParaRetiro as unknown as jest.Mock;
 
 const ordenesMock: Orden[] = [
   {
@@ -185,6 +188,7 @@ describe('Pantalla de pedidos del cajero', () => {
   beforeEach(() => {
     mockGetAccessToken.mockReset();
     mockFetchPedidos.mockReset();
+    mockMarcarListo.mockReset();
     (useOrdenEstado as unknown as jest.Mock).mockReturnValue(null);
   });
 
@@ -386,6 +390,83 @@ describe('Pantalla de pedidos del cajero', () => {
 
     act(() => tree.unmount());
   });
+
+  it('marca un pedido pagado como listo y actualiza la tarjeta sin recargar', async () => {
+    mockGetAccessToken.mockReturnValue('token-real');
+    mockFetchPedidos.mockResolvedValue(ordenesMock);
+    const lista = { ...ordenesMock[0], estado: 'listo_para_retiro' as const };
+    mockMarcarListo.mockResolvedValue(lista);
+
+    const tree = await renderizarPedidos();
+
+    const botonesListo = (id: string) =>
+      tree.root.findAll(
+        (n) => n.props.testID === `Listo-para-retiro-${id}` && typeof n.type === 'string'
+      );
+
+    expect(botonesListo(ordenesMock[0].ordenId)).toHaveLength(1);
+    expect(botonesListo(ordenesMock[1].ordenId)).toHaveLength(0);
+    expect(
+      tree.root.findByProps({ testID: 'Listo-para-retiro-o-1' }).props.accessibilityLabel
+    ).toBe('Listo para retiro CC-9801');
+
+    await act(async () => {
+      tree.root.findByProps({ testID: 'Listo-para-retiro-o-1' }).props.onPress();
+      await Promise.resolve();
+    });
+
+    expect(mockMarcarListo).toHaveBeenCalledWith('o-1', 'token-real');
+    expect(textoDe(tree.root.findByProps({ testID: 'cajero-orden-o-1' }))).toContain(
+      'Listo para Retiro'
+    );
+    expect(botonesListo('o-1')).toHaveLength(0);
+    expect(tree.root.findByProps({ testID: 'cajero-ya-listo-o-1' })).toBeTruthy();
+
+    act(() => tree.unmount());
+  });
+
+  it('muestra el error de /listo en la tarjeta y permite reintentar', async () => {
+    mockGetAccessToken.mockReturnValue('token-real');
+    mockFetchPedidos.mockResolvedValue(ordenesMock);
+    mockMarcarListo.mockRejectedValueOnce(new ApiError('Conflicto', 409));
+
+    const tree = await renderizarPedidos();
+
+    await act(async () => {
+      tree.root.findByProps({ testID: 'Listo-para-retiro-o-1' }).props.onPress();
+      await Promise.resolve();
+    });
+
+    const error = tree.root.findByProps({ testID: 'cajero-listo-error-o-1' });
+    expect(textoDe(error)).toContain('ya fue marcado como listo');
+
+    mockMarcarListo.mockResolvedValueOnce({ ...ordenesMock[0], estado: 'listo_para_retiro' });
+    await act(async () => {
+      tree.root.findByProps({ testID: 'Listo-para-retiro-o-1' }).props.onPress();
+      await Promise.resolve();
+    });
+
+    expect(mockMarcarListo).toHaveBeenCalledTimes(2);
+    expect(tree.root.findAllByProps({ testID: 'cajero-listo-error-o-1' })).toHaveLength(0);
+
+    act(() => tree.unmount());
+  });
+
+  it('no ofrece marcar listo una orden que ya está lista', async () => {
+    mockGetAccessToken.mockReturnValue('token-real');
+    mockFetchPedidos.mockResolvedValue([ordenesFiltrosMock[6]]);
+
+    const tree = await renderizarPedidos();
+
+    expect(tree.root.findByProps({ testID: 'cajero-ya-listo-o-7' })).toBeTruthy();
+    expect(
+      tree.root.findAll(
+        (n) => n.props.testID === 'Listo-para-retiro-o-7' && typeof n.type === 'string'
+      )
+    ).toHaveLength(0);
+
+    act(() => tree.unmount());
+  });
 });
 
 describe('mensajeErrorPedidos', () => {
@@ -401,6 +482,21 @@ describe('mensajeErrorPedidos', () => {
 
   it('usa el detalle del backend para otros errores', () => {
     expect(mensajeErrorPedidos(new ApiError('Falla interna', 500))).toBe('Falla interna');
+  });
+});
+
+describe('mensajeErrorMarcarListo', () => {
+  it('explica cada fallo al marcar el retiro como listo', () => {
+    expect(mensajeErrorMarcarListo(new ApiError('', 0))).toContain('conexión');
+    expect(mensajeErrorMarcarListo(new ApiError('', 401))).toContain('sesión expiró');
+    expect(mensajeErrorMarcarListo(new ApiError('', 403))).toContain('permisos');
+    expect(mensajeErrorMarcarListo(new ApiError('', 404))).toContain('No encontramos');
+    expect(
+      mensajeErrorMarcarListo(
+        new ApiError('', 409, { status: 409, code: 'ESTADO_INVALIDO' } as never)
+      )
+    ).toContain('ya no está pagado');
+    expect(mensajeErrorMarcarListo(new ApiError('Falla interna', 500))).toBe('Falla interna');
   });
 });
 

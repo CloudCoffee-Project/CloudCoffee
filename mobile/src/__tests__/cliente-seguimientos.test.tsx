@@ -105,11 +105,21 @@ describe('pantalla de seguimiento en vivo', () => {
     const tree = await renderizarSeguimiento();
 
     expect(texto(tree, 'seguimiento-estado')).toContain('Listo para Retiro');
+    expect(texto(tree, 'seguimiento-listo-banner')).toContain('listo');
+    expect(texto(tree, 'seguimiento-listo-banner')).toContain('Cafetería Central');
     await pulsar(tree, 'seguimiento-ver-qr');
     expect(routerMock.push).toHaveBeenCalledWith({
       pathname: '/(cliente)/qr-retiro',
       params: { compraId: 'compra-1', ordenId: 'orden-1' },
     });
+
+    desmontar(tree);
+  });
+
+  it('no muestra el aviso de listo mientras el pedido sigue en preparación', async () => {
+    const tree = await renderizarSeguimiento();
+
+    expect(tree.root.findAllByProps({ testID: 'seguimiento-listo-banner' })).toHaveLength(0);
 
     desmontar(tree);
   });

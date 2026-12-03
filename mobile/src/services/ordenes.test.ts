@@ -5,6 +5,7 @@ import {
   confirmarOrden,
   fetchPedidosEntrantes,
   marcarOrdenEntregada,
+  marcarOrdenListaParaRetiro,
   ORDENES_ENDPOINT,
   ORDENES_TAMANO_PAGINA,
   resolverOrdenNoRetirada,
@@ -132,6 +133,58 @@ describe('fetchPedidosEntrantes', () => {
   });
 });
 
+describe('marcarOrdenListaParaRetiro', () => {
+  afterEach(() => {
+    mockedPost.mockReset();
+  });
+
+  it('marca la orden como lista en el endpoint real con token e Idempotency-Key', async () => {
+    const lista = { ...ordenesMock[0], estado: 'listo_para_retiro' as const };
+    mockedPost.mockResolvedValue({ data: lista });
+
+    const resultado = await marcarOrdenListaParaRetiro('o-1', 'token-real', 'clave-fija');
+
+    expect(mockedPost).toHaveBeenCalledWith(`${ORDENES_ENDPOINT}/o-1/listo`, undefined, {
+      headers: {
+        Authorization: 'Bearer token-real',
+        'Idempotency-Key': 'clave-fija',
+      },
+    });
+    expect(resultado).toEqual(lista);
+  });
+
+  it('genera una clave UUID cuando no se reutiliza ninguna', async () => {
+    mockedPost.mockResolvedValue({ data: { ...ordenesMock[0], estado: 'listo_para_retiro' } });
+
+    await marcarOrdenListaParaRetiro('o-1', 'token-real');
+
+    const clave = mockedPost.mock.calls[0][2].headers['Idempotency-Key'];
+    expect(clave).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  it('no llama al backend si la orden no tiene id', async () => {
+    await expect(marcarOrdenListaParaRetiro('  ', 'token-real')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 400,
+      problem: { code: 'SOLICITUD_INVALIDA' },
+    });
+    expect(mockedPost).not.toHaveBeenCalled();
+  });
+
+  it('propaga el error normalizado del backend', async () => {
+    const error = new ApiError('Estado inválido', 409, {
+      type: 'about:blank',
+      title: 'Conflict',
+      status: 409,
+      detail: 'Estado inválido',
+      code: 'ESTADO_INVALIDO',
+    });
+    mockedPost.mockRejectedValue(error);
+
+    await expect(marcarOrdenListaParaRetiro('o-1', 'token-real')).rejects.toBe(error);
+  });
+});
+
 describe('marcarOrdenEntregada', () => {
   afterEach(() => {
     mockedPost.mockReset();
@@ -236,19 +289,128 @@ describe('confirmarOrden y cancelarOrden', () => {
 
 describe('resolverOrdenNoRetirada', () => {
   afterEach(() => {
+    mockedGet.mockReset();
     mockedPost.mockReset();
   });
 
-  it('degrada con error normalizado: el backend no expone ruta de revisión', async () => {
-    const decisiones = [{ ordenItemId: 'itm-1', accion: 'descartar' as const }];
-
-    await expect(resolverOrdenNoRetirada('o-1', decisiones, 'token-real')).rejects.toMatchObject({
-      name: 'ApiError',
-      status: 404,
-      problem: { code: 'RUTA_NO_DISPONIBLE' },
+  it('envía POST /v1/orders/{ordenId}/no-retirado/revisar con decision, cantidad e Idempotency-Key', async () => {
+    const resuelta: Orden = { ...ordenesMock[0], estado: 'no_retirado_final' };
+    mockedGet.mockResolvedValue({
+      data: pagina([
+        {
+          ...ordenesMock[0],
+          estado: 'no_retirado_pendiente_revision',
+          items: [{ ...ordenesMock[0].items[0], cantidad: 2 }],
+        },
+      ]),
+    });
+    mockedPost.mockResolvedValue({
+      data: {
+        orden: resuelta,
+        revisadoPor: 'usr-1',
+        revisadoAt: '2026-12-03T04:00:00Z',
+        items: [
+          {
+            ordenItemId: 'itm-1',
+            decision: 'REINGRESAR',
+            cantidad: 2,
+            reingresado: true,
+          },
+        ],
+      },
     });
 
-    // No se dispara una petición a un endpoint inventado ni se simula éxito.
+    const decisiones = [{ ordenItemId: 'itm-1', accion: 'reingresar' as const }];
+    const resultado = await resolverOrdenNoRetirada('o-1', decisiones, 'token-real', 'clave-nr-1');
+
+    expect(mockedPost).toHaveBeenCalledWith(
+      `${ORDENES_ENDPOINT}/o-1/no-retirado/revisar`,
+      {
+        items: [
+          {
+            ordenItemId: 'itm-1',
+            decision: 'REINGRESAR',
+            cantidad: 2,
+          },
+        ],
+      },
+      {
+        headers: {
+          Authorization: 'Bearer token-real',
+          'Idempotency-Key': 'clave-nr-1',
+        },
+      }
+    );
+    expect(resultado).toEqual(resuelta);
+  });
+
+  it('usa la cantidad explícita sin consultar GET /v1/orders/{id} y acepta Orden directa', async () => {
+    const resuelta: Orden = { ...ordenesMock[0], estado: 'no_retirado_final' };
+    mockedPost.mockResolvedValue({ data: resuelta });
+
+    const resultado = await resolverOrdenNoRetirada(
+      'o-1',
+      [{ ordenItemId: 'itm-1', accion: 'descartar', cantidad: 3 }],
+      'token-real'
+    );
+
+    expect(mockedGet).not.toHaveBeenCalled();
+    expect(mockedPost).toHaveBeenCalledWith(
+      `${ORDENES_ENDPOINT}/o-1/no-retirado/revisar`,
+      {
+        items: [
+          {
+            ordenItemId: 'itm-1',
+            decision: 'DESCARTAR',
+            cantidad: 3,
+          },
+        ],
+      },
+      {
+        headers: {
+          Authorization: 'Bearer token-real',
+          'Idempotency-Key': expect.any(String),
+        },
+      }
+    );
+    expect(resultado).toEqual(resuelta);
+  });
+
+  it('usa cantidad 1 como respaldo si falla la lectura previa de la orden', async () => {
+    const resuelta: Orden = { ...ordenesMock[0], estado: 'no_retirado_final' };
+    mockedGet.mockRejectedValue(new Error('timeout'));
+    mockedPost.mockResolvedValue({ data: { orden: resuelta } });
+
+    const resultado = await resolverOrdenNoRetirada(
+      'o-1',
+      [{ ordenItemId: 'itm-1', accion: 'descartar' }],
+      'token-real',
+      'clave-nr-2'
+    );
+
+    expect(mockedPost).toHaveBeenCalledWith(
+      `${ORDENES_ENDPOINT}/o-1/no-retirado/revisar`,
+      {
+        items: [{ ordenItemId: 'itm-1', decision: 'DESCARTAR', cantidad: 1 }],
+      },
+      expect.any(Object)
+    );
+    expect(resultado).toEqual(resuelta);
+  });
+
+  it('rechaza localmente si la clave de idempotencia está vacía', async () => {
+    await expect(
+      resolverOrdenNoRetirada(
+        'o-1',
+        [{ ordenItemId: 'itm-1', accion: 'reingresar', cantidad: 1 }],
+        'token-real',
+        '   '
+      )
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 400,
+      problem: { code: 'IDEMPOTENCY_KEY_INVALIDA' },
+    });
     expect(mockedPost).not.toHaveBeenCalled();
   });
 });
