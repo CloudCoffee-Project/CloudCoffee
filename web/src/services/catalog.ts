@@ -11,6 +11,7 @@ export interface Campus {
   id: string;
   nombre: string;
   direccion?: string | null;
+  imagenUrl?: string | null;
   cafeteriasActivas?: number;
 }
 

@@ -165,10 +165,10 @@ describe('Leer QR o código manual desde el panel de cajero (INT2-91)', () => {
     expect(screen.getByRole('button', { name: 'Validando código…' }).hasAttribute('disabled')).toBe(
       true,
     );
-    fireEvent.change(screen.getByLabelText('Código de retiro (token opaco)'), {
+    fireEvent.change(screen.getByLabelText('Código de retiro'), {
       target: { value: 'intento-manual-simultaneo' },
     });
-    fireEvent.submit(screen.getByLabelText('Código de retiro (token opaco)').closest('form')!);
+    fireEvent.submit(screen.getByLabelText('Código de retiro').closest('form')!);
     expect(request).toHaveBeenCalledTimes(1);
 
     await act(async () => {
@@ -234,7 +234,7 @@ describe('Leer QR o código manual desde el panel de cajero (INT2-91)', () => {
     expect(await screen.findByText('Cámara no disponible')).toBeTruthy();
 
     // 3. Fallback manual sigue completamente funcional
-    fireEvent.change(screen.getByLabelText('Código de retiro (token opaco)'), {
+    fireEvent.change(screen.getByLabelText('Código de retiro'), {
       target: { value: validOpaqueToken },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Validar código' }));
@@ -318,7 +318,7 @@ describe('Leer QR o código manual desde el panel de cajero (INT2-91)', () => {
 
     renderApp('/cajero/validar-retiro');
 
-    const input = screen.getByLabelText('Código de retiro (token opaco)');
+    const input = screen.getByLabelText('Código de retiro');
     const submitBtn = screen.getByRole('button', { name: 'Validar código' });
 
     // 1. QR con JSON forjado: nunca muestra ORD-FAKE como válido, delega al backend -> 400 QR_INVALIDO
@@ -369,7 +369,7 @@ describe('Leer QR o código manual desde el panel de cajero (INT2-91)', () => {
 
     renderApp('/cajero/validar-retiro');
 
-    const input = screen.getByLabelText('Código de retiro (token opaco)');
+    const input = screen.getByLabelText('Código de retiro');
     fireEvent.change(input, { target: { value: validOpaqueToken } });
 
     // Doble disparo rápido mientras la primera petición sigue en vuelo
@@ -434,7 +434,7 @@ describe('Leer QR o código manual desde el panel de cajero (INT2-91)', () => {
     renderApp('/cajero');
     expect(await screen.findByRole('link', { name: 'Validar QR / código' })).toBeTruthy();
 
-    const input = screen.getByLabelText('Código de retiro (token opaco)');
+    const input = screen.getByLabelText('Código de retiro');
     fireEvent.change(input, { target: { value: validOpaqueToken } });
     fireEvent.click(screen.getByRole('button', { name: 'Validar código' }));
     expect(await screen.findByText('Orden ORD-EMBEDDED')).toBeTruthy();
@@ -444,7 +444,7 @@ describe('Leer QR o código manual desde el panel de cajero (INT2-91)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Validar código' }));
     expect(await screen.findByText('Acceso o asignación no autorizada')).toBeTruthy();
     expect(screen.queryByText('Orden ORD-EMBEDDED')).toBeNull();
-    expect(screen.queryByLabelText('Código de retiro (token opaco)')).toBeNull();
+    expect(screen.queryByLabelText('Código de retiro')).toBeNull();
 
     cleanup();
     localStorage.clear();

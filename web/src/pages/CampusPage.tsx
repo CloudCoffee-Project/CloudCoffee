@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { BrandArt } from '../components/BrandArt';
 import { CatalogPage } from './CatalogPage';
 import { getCampus, type Campus } from '../services/catalog';
+import { catalogImageUrl } from '../services/productImages';
 import { selectedCampusId, selectCampus } from '../services/selectedCampus';
 import './CampusPage.css';
 
@@ -21,12 +22,11 @@ export function CatalogEntry() {
   );
 }
 
-function campusIcon(name: string) {
-  const normalized = name.toLowerCase();
-  if (normalized.includes('san juan pablo')) return '🌲';
-  if (normalized.includes('menchaca lira')) return '🎨';
-  if (normalized.includes('rivas del canto')) return '🔬';
-  return '🏛️';
+function CampusPhoto({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? null : (
+    <img className="campus-photo" src={catalogImageUrl(url)} alt="" loading="lazy" onError={() => setFailed(true)} />
+  );
 }
 
 export function CampusPage({ mode = 'select' }: { mode?: 'select' | 'change' }) {
@@ -75,7 +75,6 @@ export function CampusPage({ mode = 'select' }: { mode?: 'select' | 'change' }) 
         <Link className="campus-back" to={returnToCatalog ? '/catalogo' : '/'}>
           {returnToCatalog ? '← Volver al catálogo' : '← Volver al inicio'}
         </Link>
-        <span className="eyebrow">📍 Selección de sede</span>
         <h1 id="campus-title">{isChanging ? 'Cambiar campus' : '¿En qué campus estás?'}</h1>
         <p>{isChanging
           ? 'Elige otra sede para ver su catálogo y las cafeterías disponibles.'
@@ -97,7 +96,7 @@ export function CampusPage({ mode = 'select' }: { mode?: 'select' | 'change' }) 
           <form onSubmit={continueToCatalog}>
             <fieldset>
               <legend className="visually-hidden">Selecciona tu campus</legend>
-              {campus.map(({ id, nombre, direccion, cafeteriasActivas }) => (
+              {campus.map(({ id, nombre, direccion, cafeteriasActivas, imagenUrl }) => (
                 <label className="campus-option" key={id}>
                   <input
                     type="radio"
@@ -108,7 +107,7 @@ export function CampusPage({ mode = 'select' }: { mode?: 'select' | 'change' }) 
                     aria-labelledby={`campus-name-${id}`}
                     aria-describedby={`campus-details-${id}`}
                   />
-                  <span className="campus-icon" aria-hidden="true">{campusIcon(nombre)}</span>
+                  {imagenUrl && <CampusPhoto key={imagenUrl} url={imagenUrl} />}
                   <span className="campus-card-copy">
                     <strong id={`campus-name-${id}`}>{nombre}</strong>
                     <span className="campus-card-details" id={`campus-details-${id}`}>
@@ -116,13 +115,12 @@ export function CampusPage({ mode = 'select' }: { mode?: 'select' | 'change' }) 
                       {direccion && <span>{direccion}</span>}
                       {typeof cafeteriasActivas === 'number' && (
                         <span className="campus-active-count">
-                          <span aria-hidden="true">☕ </span>
                           {cafeteriasActivas === 1 ? '1 cafetería activa' : `${cafeteriasActivas} cafeterías activas`}
                         </span>
                       )}
                     </span>
                   </span>
-                  <span className="campus-check" aria-hidden="true">{selected === id ? '✓' : '›'}</span>
+                  <span className="campus-check" aria-hidden="true" />
                 </label>
               ))}
             </fieldset>

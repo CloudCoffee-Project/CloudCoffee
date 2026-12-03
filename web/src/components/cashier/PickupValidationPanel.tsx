@@ -452,7 +452,7 @@ export function PickupValidationPanel({
         kind: 'detector_unsupported',
         title: 'Lector QR no compatible en este navegador',
         message:
-          'Tu navegador no soporta lectura automática de QR desde cámara. Usa el ingreso manual del token opaco.',
+          'Tu navegador no permite leer QR desde la cámara. Ingresa el código de retiro manualmente.',
         canRetry: false,
       });
       setCameraPhase('error');
@@ -523,8 +523,8 @@ export function PickupValidationPanel({
         <div>
           <HeadingTag id="pickup-validation-heading">Validación de retiro por QR o código</HeadingTag>
           <p className="pickup-validation-subtitle">
-            Escanea el QR del cliente o ingresa el token opaco para verificar en el servidor que la
-            orden corresponde a tu cafetería y confirmar la entrega.
+            Escanea el QR del cliente o ingresa el código de retiro. Después de verificar el pedido,
+            puedes confirmar su entrega.
           </p>
         </div>
       </div>
@@ -614,16 +614,16 @@ export function PickupValidationPanel({
             </div>
 
             <div className="pickup-manual-box">
-              <h3>Ingreso manual de token</h3>
+              <h3>Ingreso manual</h3>
               <form className="pickup-manual-form" onSubmit={handleManualSubmit} noValidate>
                 <div className="pickup-manual-field">
-                  <label htmlFor="pickup-manual-code">Código de retiro (token opaco)</label>
+                  <label htmlFor="pickup-manual-code">Código de retiro</label>
                   <input
                     id="pickup-manual-code"
                     type="text"
                     autoComplete="off"
                     spellCheck={false}
-                    placeholder="Pega o escribe el token opaco de 43 caracteres"
+                    placeholder="Pega o escribe el código de 43 caracteres"
                     disabled={isBusy}
                     value={manualCode}
                     onChange={(event) => {

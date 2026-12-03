@@ -1,5 +1,7 @@
 import { startTransition, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
+import { AccountPanel } from '../components/AccountPanel';
+import { PasswordInput } from '../components/AuthShell';
 import { useAuth } from '../hooks/useAuth';
 import { ApiRequestError } from '../services/httpClient';
 import { changePassword } from '../services/profile';
@@ -87,22 +89,21 @@ export function PasswordChangePage() {
   }
 
   return (
-    <section className="profile-page" aria-labelledby="password-change-title">
-      <h1 id="password-change-title">Cambiar contraseña</h1>
+    <AccountPanel title="Cambiar contraseña" backTo="/perfil" backLabel="Volver al perfil">
       <p className="profile-intro">
         Se cerrará tu sesión en esta web al guardar. En los demás dispositivos,
         deberás iniciar sesión de nuevo cuando expire el acceso actual.
       </p>
       <form className="profile-form" aria-label="Cambiar contraseña" aria-busy={isSaving} noValidate onSubmit={handleSubmit}>
         <fieldset disabled={isSaving}>
-          <legend>Seguridad de la cuenta</legend>
+          <legend className="visually-hidden">Seguridad de la cuenta</legend>
           {(Object.keys(labels) as (keyof PasswordFields)[]).map((field) => (
             <div className="profile-field" key={field}>
               <label htmlFor={`change-${field}`}>{labels[field]}</label>
-              <input
+              <PasswordInput
                 id={`change-${field}`}
                 name={field}
-                type="password"
+                toggleLabel={field === 'confirmation' ? 'confirmación de contraseña' : labels[field].toLowerCase()}
                 autoComplete={field === 'passwordActual' ? 'current-password' : 'new-password'}
                 required
                 minLength={field === 'passwordActual' ? undefined : 6}
@@ -123,8 +124,7 @@ export function PasswordChangePage() {
         </button>
         {isSaving && <p role="status">Actualizando tu contraseña…</p>}
         {error && <p className="profile-message profile-message--error" role="alert">{error}</p>}
-        <Link to="/perfil">Volver al perfil</Link>
       </form>
-    </section>
+    </AccountPanel>
   );
 }

@@ -20,7 +20,9 @@ public record CampusResponse(
         @Schema(description = "Cafeterías del campus")
         List<CafeteriaSummaryResponse> cafeterias,
         @Schema(description = "Cantidad de cafeterías abiertas del campus", example = "2")
-        long cafeteriasActivas
+        long cafeteriasActivas,
+        @Schema(description = "URL de la fotografía del campus")
+        String imagenUrl
 ) {
 
     public static CampusResponse from(Campus campus) {
@@ -39,7 +41,8 @@ public record CampusResponse(
                 campus.getName(),
                 campus.getLocation(),
                 cafeterias,
-                cafeteriasActivas
+                cafeteriasActivas,
+                campus.getImageUrl()
         );
     }
 }

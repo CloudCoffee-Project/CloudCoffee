@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { AccountPanel } from '../components/AccountPanel';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { ApiRequestError } from '../services/httpClient';
 import { resendVerification, verifyEmail } from '../services/verification';
@@ -119,8 +120,7 @@ export function VerificationPage() {
   }
 
   return (
-    <section className="verification-page" aria-labelledby="verification-title">
-      <h1 id="verification-title">Verifica tu correo</h1>
+    <AccountPanel title="Verifica tu correo">
       <p className="verification-intro">
         Activa tu cuenta para poder iniciar sesión en CloudCoffee.
       </p>
@@ -205,6 +205,6 @@ export function VerificationPage() {
           )}
         </div>
       )}
-    </section>
+    </AccountPanel>
   );
 }

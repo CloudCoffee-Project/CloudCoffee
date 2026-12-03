@@ -6,6 +6,7 @@ export interface CampusAdminItem {
   campusId: string;
   nombre: string;
   direccion: string | null;
+  imagenUrl?: string | null;
   activo: boolean;
   bajaAt: string | null;
   version: number;
@@ -112,8 +113,9 @@ export function formatCafeteriaAdminError(error: unknown): string {
 export function listAdminCampuses(
   activo?: boolean,
   signal?: AbortSignal,
+  page = 0,
 ): Promise<SpringPage<CampusAdminItem>> {
-  const params = new URLSearchParams({ page: '0', size: '100' });
+  const params = new URLSearchParams({ page: String(page), size: '100' });
   if (typeof activo === 'boolean') {
     params.set('activo', String(activo));
   }
@@ -121,6 +123,12 @@ export function listAdminCampuses(
     method: 'GET',
     signal,
   });
+}
+
+export function uploadCampusImage(id: string, file: File, signal?: AbortSignal): Promise<CampusAdminItem> {
+  const body = new FormData();
+  body.append('imagen', file);
+  return request(`/v1/catalog/admin/campus/${encodeURIComponent(id)}/imagen`, { method: 'POST', body, signal });
 }
 
 export function listAdminCafeterias(

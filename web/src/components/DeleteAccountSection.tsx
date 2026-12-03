@@ -56,7 +56,7 @@ export function DeleteAccountSection({ userId }: { userId: string }) {
   }
 
   return (
-    <section aria-labelledby="delete-account-heading">
+    <section className="profile-delete" aria-labelledby="delete-account-heading">
       <h2 id="delete-account-heading">Eliminar mi cuenta</h2>
       {confirming ? (
         <form className="profile-form" aria-label="Confirmar baja" aria-busy={busy} onSubmit={confirm}>
@@ -88,14 +88,14 @@ export function DeleteAccountSection({ userId }: { userId: string }) {
           <button type="submit" className="btn-primary" disabled={busy || !password.trim()}>
             {busy ? 'Solicitando baja…' : 'Confirmar eliminación'}
           </button>
-          <button type="button" disabled={busy} onClick={() => {
+          <button type="button" className="btn-outline" disabled={busy} onClick={() => {
             setPassword('');
             setError('');
             setConfirming(false);
           }}>Cancelar</button>
         </form>
       ) : (
-        <button type="button" onClick={() => setConfirming(true)}>Eliminar mi cuenta</button>
+        <button type="button" className="btn-outline profile-delete-action" onClick={() => setConfirming(true)}>Eliminar mi cuenta</button>
       )}
     </section>
   );

@@ -1,7 +1,6 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { AuthShell } from '../components/AuthShell';
-import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { AuthShell, PasswordInput } from '../components/AuthShell';
 import { useAuth } from '../hooks/useAuth';
 import { ApiRequestError, request } from '../services/httpClient';
 import { collectUnmappedErrorMessages, EMAIL_REGEX, extractFieldErrors } from '../utils/formValidation';
@@ -39,7 +38,6 @@ export function LoginPage() {
   });
 
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
-  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [unverifiedEmail, setUnverifiedEmail] = useState('');
@@ -129,8 +127,6 @@ export function LoginPage() {
 
   return (
     <AuthShell>
-      <h2 style={{ marginBottom: '1.5rem', textAlign: 'left' }}>Iniciar Sesión</h2>
-
       {location.state?.accountDeleted === true && (
         <p className="profile-message profile-message--success" role="status">
           Tu cuenta fue eliminada. Ya no puedes iniciar sesión con ella.
@@ -143,10 +139,10 @@ export function LoginPage() {
       )}
 
       {errorMsg && (
-        <div className="auth-alert auth-alert--error" role="alert">
+        <div className="auth-message auth-message--error" role="alert">
           {errorMsg}
           {unverifiedEmail && (
-            <p style={{ marginTop: '0.75rem' }}>
+            <p>
               <Link to={`/verificar-correo?email=${encodeURIComponent(unverifiedEmail)}`}>
                 Reenviar correo de verificación
               </Link>
@@ -155,9 +151,9 @@ export function LoginPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        <div>
-          <label htmlFor="email" style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>
+      <form onSubmit={handleSubmit} noValidate className="auth-form">
+        <div className="auth-field">
+          <label htmlFor="email">
             Correo Institucional
           </label>
           <input
@@ -171,7 +167,6 @@ export function LoginPage() {
             placeholder="ejemplo@alu.uct.cl"
             aria-invalid={Boolean(fieldErrors.email)}
             aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
-            style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', outline: 'none' }}
           />
           {fieldErrors.email && (
             <p id="login-email-error" className="auth-field-error" role="alert">
@@ -180,32 +175,20 @@ export function LoginPage() {
           )}
         </div>
 
-        <div>
-          <label htmlFor="password" style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>
+        <div className="auth-field">
+          <label htmlFor="password">
             Contraseña
           </label>
-          <div className="auth-password-field">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              id="password"
-              name="password"
-              autoComplete="current-password"
-              value={formData.password}
-              onChange={handleChange}
-              required
-              aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
-              style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', outline: 'none' }}
-            />
-            <button
-              type="button"
-              className="auth-password-toggle"
-              aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-              onClick={() => setShowPassword((visible) => !visible)}
-            >
-              {showPassword ? 'Ocultar' : 'Mostrar'}
-            </button>
-          </div>
+          <PasswordInput
+            id="password"
+            name="password"
+            autoComplete="current-password"
+            value={formData.password}
+            onChange={handleChange}
+            required
+            aria-invalid={Boolean(fieldErrors.password)}
+            aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
+          />
           {fieldErrors.password && (
             <p id="login-password-error" className="auth-field-error" role="alert">
               {fieldErrors.password}
@@ -213,28 +196,13 @@ export function LoginPage() {
           )}
         </div>
 
-        <Link to={`/recuperar-contrasena?email=${encodeURIComponent(formData.email.trim())}`}>
+        <Link className="auth-recovery" to={`/recuperar-contrasena?email=${encodeURIComponent(formData.email.trim())}`}>
           ¿Olvidaste tu contraseña?
         </Link>
 
-        <button
-          type="submit"
-          className="btn-primary"
-          disabled={isLoading}
-          style={{ marginTop: '0.5rem', opacity: isLoading ? 0.7 : 1, display: 'flex', justifyContent: 'center' }}
-        >
-          {isLoading ? (
-            <span style={{ transform: 'scale(0.5)', height: '24px', margin: '-24px 0' }}>
-              <LoadingSpinner />
-            </span>
-          ) : (
-            'Iniciar Sesión'
-          )}
+        <button type="submit" className="btn-primary auth-submit" disabled={isLoading}>
+          {isLoading ? 'Iniciando sesión…' : 'Iniciar Sesión'}
         </button>
-
-        <p className="auth-footer-link">
-          ¿No tienes cuenta? <Link to="/registro">Crear una cuenta</Link>
-        </p>
       </form>
     </AuthShell>
   );

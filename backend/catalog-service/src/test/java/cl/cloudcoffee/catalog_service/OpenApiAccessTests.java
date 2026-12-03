@@ -26,8 +26,7 @@ class OpenApiAccessTests extends JwtTestSupport {
     void contractDescribesCatalogFiltersPaginationAndActualJwtRules() throws Exception {
         var api = mapper.readTree(mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
-        // INT2-134 agrega productos-activos; INT2-59 saca del contrato las dos consultas internas de cafetería.
-        assertThat(api.path("paths").size()).isEqualTo(34);
+        assertThat(api.path("paths").size()).isEqualTo(35);
         var activeOfferProducts = api.path("paths")
                 .path("/catalog/cafeterias/{cafeteriaId}/productos-activos")
                 .path("get");
@@ -57,6 +56,12 @@ class OpenApiAccessTests extends JwtTestSupport {
         assertThat(api.at("/paths/~1catalog~1imagenes~1{key}/get/responses/200/content/image~1png").isMissingNode()).isFalse();
         assertThat(api.at("/paths/~1catalog~1productos~1{id}~1imagen/post/security/0/bearerAuth").isArray()).isTrue();
         assertThat(api.at("/paths/~1catalog~1admin~1imagenes~1productos/get/security/0/bearerAuth").isArray()).isTrue();
+        var campusImageUpload = api.path("paths").path("/catalog/admin/campus/{id}/imagen").path("post");
+        assertThat(campusImageUpload.at("/security/0/bearerAuth").isArray()).isTrue();
+        assertThat(campusImageUpload.at("/requestBody/content/multipart~1form-data/schema/properties/imagen/format")
+                .asText()).isEqualTo("binary");
+        assertThat(campusImageUpload.at("/responses/409/content/application~1problem+json/schema/$ref")
+                .asText()).endsWith("/Problem");
         for (String method : new String[]{"get", "post"}) {
             assertThat(api.at("/paths/~1catalog~1seguimientos/" + method + "/security/0/bearerAuth").isArray()).isTrue();
             assertThat(api.at("/paths/~1catalog~1seguimientos/" + method + "/responses/403/content/application~1problem+json/schema/$ref")

@@ -293,11 +293,13 @@ export function ProductDetailPage() {
       aria-labelledby="product-detail-title"
       aria-busy={productState.status === 'loading'}
     >
-      <nav className="product-detail-nav" aria-label="Navegación de catálogo">
-        <Link to="/catalogo" className="product-detail-back">
-          ← Volver al catálogo
-        </Link>
-      </nav>
+      {(productState.status === 'loading' || productState.status === 'success') && (
+        <nav className="product-detail-nav" aria-label="Navegación de catálogo">
+          <Link to="/catalogo" className="customer-page-link">
+            <span aria-hidden="true">←&nbsp;</span>Volver al catálogo
+          </Link>
+        </nav>
+      )}
 
       {productState.status === 'loading' && (
         <div role="status">
@@ -310,7 +312,7 @@ export function ProductDetailPage() {
         <div role="alert" className="product-detail-state">
           <h1 id="product-detail-title">Producto no encontrado</h1>
           <p>{productState.message}</p>
-          <Link to="/catalogo" className="btn-primary" style={{ textDecoration: 'none', display: 'inline-block' }}>
+          <Link to="/catalogo" className="btn-primary">
             Volver al catálogo
           </Link>
         </div>

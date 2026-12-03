@@ -4,6 +4,9 @@ import { BrowserRouter } from 'react-router';
 import { App } from './App';
 import { AuthProvider } from './contexts/AuthContext';
 import './styles.css';
+import './role-views.css';
+import './entry-views.css';
+import './customer-views.css';
 
 const root = document.getElementById('root');
 
