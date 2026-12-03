@@ -21,6 +21,11 @@ jest.mock(
   () => jest.requireActual('../test-utils').safeAreaContextMock
 );
 
+jest.mock(
+  '@react-native-async-storage/async-storage',
+  () => jest.requireActual('../test-utils').asyncStorageMock
+);
+
 jest.mock('../hooks/useOrdenEstado', () => ({
   useOrdenEstado: jest.fn(() => null),
 }));

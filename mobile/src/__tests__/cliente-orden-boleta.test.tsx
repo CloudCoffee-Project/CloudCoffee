@@ -25,6 +25,11 @@ jest.mock(
   () => jest.requireActual('../test-utils').safeAreaContextMock
 );
 
+jest.mock(
+  '@react-native-async-storage/async-storage',
+  () => jest.requireActual('../test-utils').asyncStorageMock
+);
+
 const mockUseLocalSearchParams = useLocalSearchParams as unknown as jest.Mock;
 const mockDescargarBoleta = descargarBoleta as unknown as jest.Mock;
 const mockGuardarBoleta = guardarBoletaEnDispositivo as unknown as jest.Mock;

@@ -453,7 +453,7 @@ describe('INT4-129: orden en vivo desde Mis compras', () => {
     const seguimiento = await renderizarSeguimiento(destinoEsperado.params);
     expect(mockObtenerOrden).toHaveBeenCalledWith('orden-1');
     expect(texto(seguimiento, 'seguimiento-orden')).toBe('#ORD-1');
-    expect(texto(seguimiento, 'seguimiento-estado')).toContain('Pagado');
+    expect(texto(seguimiento, 'seguimiento-estado')).toContain('Esperando confirmación de retiro');
     desmontar(seguimiento);
   });
 });
