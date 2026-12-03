@@ -1,0 +1,311 @@
+.site-skip-link {
+  position: fixed;
+  inset: 0.5rem auto auto 0.5rem;
+  z-index: 30;
+  padding: 0.75rem 1rem;
+  border-radius: 0.65rem;
+  background: var(--color-btn-dark);
+  color: var(--color-bg-light);
+  transform: translateY(calc(-100% - 1rem));
+}
+
+.site-skip-link:focus { transform: none; }
+#contenido-principal { scroll-margin-top: 125px; }
+
+.role-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  padding: clamp(1.4rem, 4vw, 2.6rem);
+  border: 0;
+  border-radius: 1.5rem;
+  background: var(--color-btn-dark);
+  color: var(--color-bg-light);
+  animation: role-content-enter 240ms ease both;
+}
+
+.role-banner h1,
+.cashier-orders-header.role-banner h1 {
+  color: inherit;
+  font-size: clamp(1.9rem, 4.2vw, 3rem);
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.role-banner > div { min-width: 0; }
+
+.role-banner p,
+.role-banner .cashier-orders-subtitle {
+  max-width: 48ch;
+  margin: 0.6rem 0 0;
+  color: #ecded3;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.role-banner-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.65rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--color-primary);
+  color: var(--color-text-main);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.role-banner-action:hover {
+  background: #e6aa7a;
+  color: var(--color-text-main);
+  text-decoration: none;
+  transform: translateY(-2px);
+}
+
+.role-banner-action:focus-visible {
+  outline: 2px solid var(--color-bg-light);
+  outline-offset: 3px;
+}
+
+.main-content .catalog-filters {
+  gap: 0.85rem;
+  margin-bottom: 1.5rem;
+  padding: clamp(0.85rem, 2.5vw, 1.25rem);
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  background: #f7efe5;
+}
+
+.main-content .catalog-filters :is(input, select) { border-radius: 0.65rem; }
+
+.catalog-search-row {
+  display: flex;
+  align-items: end;
+  flex: 2 1 18rem;
+  gap: 0.85rem;
+  min-width: 0;
+}
+.catalog-search-row .catalog-search { flex: 1 1 0; }
+
+.customer-history { width: 100%; }
+.customer-history-header { margin-bottom: 1.4rem; }
+.main-content .customer-history-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+
+.main-content .customer-history-list .purchase-card {
+  display: grid;
+  align-content: start;
+  gap: 0.55rem;
+  margin: 0;
+  padding: clamp(1rem, 3vw, 1.35rem);
+  border-radius: 1.15rem;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.customer-purchase-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.3rem 1rem;
+}
+
+.customer-purchase-heading h2 { min-width: 0; }
+.customer-purchase-heading strong { color: var(--color-btn-dark); white-space: nowrap; }
+.customer-history-list .purchase-card > p { margin: 0; }
+.customer-history-list .purchase-card .customer-purchase-detail {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  width: fit-content;
+  color: var(--color-btn-dark);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.customer-purchase-detail::after { position: absolute; inset: 0; border-radius: 1.15rem; content: ''; }
+
+.customer-history-list .purchase-card:hover,
+.admin-panel--workspace .admin-panel-card:hover {
+  border-color: #bd936f;
+  box-shadow: 0 8px 24px #3e312b0e;
+  transform: translateY(-2px);
+}
+
+.cashier-orders-page.role-workspace {
+  max-width: none;
+  padding: 0;
+  gap: clamp(0.85rem, 2.2vw, 1.4rem);
+}
+
+.cashier-workspace-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.7rem 1.4rem;
+}
+
+.cashier-workspace-links { justify-content: flex-start; }
+.cashier-workspace-tools .cashier-sync-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 0.7rem;
+  transition: background-color 160ms ease;
+}
+
+.role-workspace .cashier-filters-card,
+.role-workspace .cashier-order-card {
+  min-width: 0;
+  border-radius: 1.15rem;
+}
+
+.role-workspace .cashier-orders-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+
+.role-workspace .cashier-filter-group { min-width: min(100%, 13rem); }
+.role-workspace .cashier-filter-actions { flex-wrap: wrap; }
+.role-workspace .cashier-filters-form :is(input, select, button) { min-height: 44px; }
+
+.admin-panel.admin-panel--workspace {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+}
+
+.admin-panel--workspace .admin-panel-header {
+  align-items: center;
+  margin-bottom: 1.4rem;
+}
+
+.admin-panel--workspace .admin-panel-badge {
+  max-width: 100%;
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.7rem;
+  background: #ffffff17;
+  color: var(--color-bg-light);
+  overflow-wrap: anywhere;
+}
+
+.admin-panel-layout {
+  display: grid;
+  grid-template-columns: minmax(11rem, 13rem) minmax(0, 1fr);
+  gap: clamp(1rem, 3vw, 2rem);
+  align-items: start;
+}
+
+.admin-panel-layout .admin-panel-nav {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.45rem;
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  background: #f7efe5;
+}
+
+.admin-panel-layout .admin-panel-nav-link {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  border-radius: 0.65rem;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.admin-panel-layout .admin-panel-nav-link:hover { background: #eee0d1; }
+.admin-panel-layout .admin-panel-nav-link.active {
+  background: var(--color-btn-dark);
+  color: var(--color-bg-light);
+}
+
+.admin-panel-content { min-width: 0; }
+.admin-panel--workspace .admin-panel-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.85rem;
+}
+
+.admin-panel--workspace .admin-panel-card {
+  min-width: 0;
+  gap: 1rem;
+  border-radius: 1.15rem;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.admin-panel--workspace .admin-panel-card h2 { font-size: 1.15rem; }
+.admin-panel--workspace .admin-panel-card p {
+  margin: 0.45rem 0 0;
+  color: var(--color-text-muted);
+  line-height: 1.45;
+}
+
+.admin-panel-card-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.65rem;
+  background: #f5ebe1;
+  color: var(--color-btn-dark);
+  font-size: 0.88rem;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background-color 160ms ease;
+}
+.admin-panel-card-link:hover { background: #eee0d1; }
+
+@keyframes role-content-enter {
+  from { opacity: 0.85; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 880px) {
+  .admin-panel-layout { grid-template-columns: minmax(0, 1fr); }
+  .admin-panel-layout .admin-panel-nav {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  }
+}
+
+@media (max-width: 540px) {
+  .role-banner { padding: 1.2rem; border-radius: 1.15rem; }
+  .role-banner h1,
+  .cashier-orders-header.role-banner h1 { font-size: clamp(1.5rem, 5.7vw, 1.9rem); }
+  .cashier-orders-header.role-banner .role-banner-action { width: 100%; }
+  .main-content .catalog-filters > label { flex: 1 1 40%; }
+  .catalog-search-row { flex-basis: 100%; }
+  .catalog-search-row .btn-primary { padding-inline: 0.9rem; }
+  .cashier-workspace-tools { display: grid; }
+  .cashier-workspace-links,
+  .cashier-workspace-tools .cashier-orders-status-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .cashier-workspace-tools :is(.cashier-sync-button, .cashier-stream-pill) {
+    justify-content: center;
+    text-align: center;
+  }
+  .admin-panel-layout .admin-panel-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-panel--workspace .admin-form-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.75rem), 1fr));
+  }
+}

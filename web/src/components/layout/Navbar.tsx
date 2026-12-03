@@ -1,21 +1,32 @@
-import { useEffect, useState } from 'react';
-import { NavLink, Link, useNavigate } from 'react-router';
-import { useSelectedCampusId } from '../../services/selectedCampus';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router';
 import { useAuth } from '../../hooks/useAuth';
 import { CART_UPDATED_EVENT, readCartItems } from '../../services/catalog';
+import { useSelectedCampusId } from '../../services/selectedCampus';
+import type { UserRole } from '../../utils/jwt';
+import './Navbar.css';
+
+const staffPanels: Partial<Record<UserRole, { path: string; label: string }>> = {
+  CAJERO: { path: '/cajero', label: 'Panel Cajero' },
+  ADMIN_CAFETERIA: { path: '/admin', label: 'Panel Administración' },
+  SUPER_ADMIN: { path: '/superadmin', label: 'Panel Superadministrador' },
+};
+
+function countCartItems() {
+  return readCartItems().reduce((total, item) => total + item.quantity, 0);
+}
 
 export function Navbar() {
   const { isLoggedIn, isLoading, role, logout } = useAuth();
   const navigate = useNavigate();
   const campusId = useSelectedCampusId();
-  const [cartQuantity, setCartQuantity] = useState(() => (
-    readCartItems().reduce((total, item) => total + item.quantity, 0)
-  ));
+  const accountMenu = useRef<HTMLDetailsElement>(null);
+  const accountButton = useRef<HTMLElement>(null);
+  const [cartQuantity, setCartQuantity] = useState(countCartItems);
+  const staffPanel = isLoggedIn && role ? staffPanels[role] : undefined;
 
   useEffect(() => {
-    const refreshCartQuantity = () => {
-      setCartQuantity(readCartItems().reduce((total, item) => total + item.quantity, 0));
-    };
+    const refreshCartQuantity = () => setCartQuantity(countCartItems());
     window.addEventListener(CART_UPDATED_EVENT, refreshCartQuantity);
     window.addEventListener('storage', refreshCartQuantity);
     return () => {
@@ -24,96 +35,73 @@ export function Navbar() {
     };
   }, []);
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
+  function closeAccountMenu() {
+    if (accountMenu.current) accountMenu.current.open = false;
+  }
 
   return (
-    <nav className="navbar">
-      {/* Logo de la aplicación con ícono SVG */}
-      <div className="navbar-brand">
-        <NavLink to="/">
-          <svg
-            width="24" height="24" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
-          >
-            <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
-            <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
-            <line x1="6" y1="1" x2="6" y2="4"></line>
-            <line x1="10" y1="1" x2="10" y2="4"></line>
-            <line x1="14" y1="1" x2="14" y2="4"></line>
-          </svg>
-          CloudCoffee.
-        </NavLink>
-      </div>
+    <header className="site-header">
+      <div className="site-header-inner">
+        <Link className="site-brand" to={staffPanel?.path ?? '/'}>
+          <span className="site-brand-mascot" aria-hidden="true">
+            <img src="/brand/mascota-cafe-mini.webp" alt="" />
+          </span>
+          <span>CloudCoffee<span className="site-brand-period">.</span></span>
+        </Link>
 
-      <div className="navbar-links">
-        <NavLink to={campusId ? '/campus/cambiar' : '/campus'} end className="nav-link campus-nav">
-          <span aria-hidden="true">📍</span> {campusId ? 'Cambiar campus' : 'Elegir campus'}
-        </NavLink>
-        <NavLink
-          to="/catalogo"
-          className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-        >
-          Catálogo
-        </NavLink>
-        <NavLink
-          to="/carrito"
-          className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-          aria-label={`Carrito, ${cartQuantity} ${cartQuantity === 1 ? 'producto' : 'productos'}`}
-        >
-          Carrito ({cartQuantity})
-        </NavLink>
-      </div>
+        <nav className="site-navigation" aria-label="Navegación principal">
+          {staffPanel ? (
+            <NavLink to={staffPanel.path}>{staffPanel.label}</NavLink>
+          ) : (
+            <>
+              <NavLink to="/catalogo">Catálogo</NavLink>
+              {isLoggedIn && role === 'CLIENTE' && <NavLink to="/compras">Mis Compras</NavLink>}
+              <NavLink to="/carrito" aria-label={`Carrito, ${cartQuantity} ${cartQuantity === 1 ? 'producto' : 'productos'}`}>
+                Carrito <span className="site-cart-quantity" aria-hidden="true">{cartQuantity}</span>
+              </NavLink>
+            </>
+          )}
+        </nav>
 
-      {/* Botones de acción derecha según sesión y rol */}
-      <div className="navbar-actions">
-        {isLoggedIn ? (
-          <>
-            {role === 'CAJERO' && (
-              <Link to="/cajero" className="nav-link" style={{ marginRight: '1rem', fontWeight: 600 }}>
-                Panel Cajero
-              </Link>
-            )}
-            {role === 'ADMIN_CAFETERIA' && (
-              <Link to="/admin" className="nav-link" style={{ marginRight: '1rem', fontWeight: 600 }}>
-                Panel Administración
-              </Link>
-            )}
-            {role === 'SUPER_ADMIN' && (
-              <Link to="/superadmin" className="nav-link" style={{ marginRight: '1rem', fontWeight: 600 }}>
-                Panel Superadministrador
-              </Link>
-            )}
-            {role === 'CLIENTE' && (
-              <Link to="/compras" className="nav-link" style={{ marginRight: '1rem', fontWeight: 600 }}>
-                Mis Compras
-              </Link>
-            )}
-            <Link to="/perfil" className="nav-link" style={{ marginRight: '1rem', fontWeight: 600 }}>
-              Mi Perfil
-            </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="btn-primary"
-              style={{ cursor: 'pointer', border: 'none' }}
+        <div className="site-header-actions">
+          {!staffPanel && (
+            <NavLink className="site-campus-link" to={campusId ? '/campus/cambiar' : '/campus'} end>
+              {campusId ? 'Cambiar campus' : 'Elegir campus'}
+            </NavLink>
+          )}
+          {isLoggedIn ? (
+            <details
+              className="site-account"
+              ref={accountMenu}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) closeAccountMenu();
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  closeAccountMenu();
+                  accountButton.current?.focus();
+                }
+              }}
             >
-              Cerrar Sesión
-            </button>
-          </>
-        ) : !isLoading && (
-          <>
-            <Link to="/registro" className="nav-link" style={{ marginRight: '1rem', fontWeight: 600 }}>
-              Registrarse
-            </Link>
-            <Link to="/login" className="btn-primary" style={{ textDecoration: 'none', display: 'inline-block' }}>
-              Iniciar Sesión
-            </Link>
-          </>
-        )}
+              <summary ref={accountButton}>Cuenta</summary>
+              <div className="site-account-links">
+                <Link to="/perfil" onClick={closeAccountMenu}>Mi Perfil</Link>
+                {staffPanel && <Link to="/catalogo" onClick={closeAccountMenu}>Ver catálogo</Link>}
+                <button type="button" onClick={() => {
+                  closeAccountMenu();
+                  logout();
+                  navigate('/login');
+                }}>Cerrar Sesión</button>
+              </div>
+            </details>
+          ) : !isLoading && (
+            <div className="site-session-links">
+              <Link to="/registro" className="site-register-link">Registrarse</Link>
+              <Link to="/login" className="site-sign-in">Iniciar Sesión</Link>
+            </div>
+          )}
+        </div>
       </div>
-    </nav>
+    </header>
   );
 }

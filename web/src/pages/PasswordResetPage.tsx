@@ -1,5 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { AccountPanel } from '../components/AccountPanel';
+import { PasswordInput } from '../components/AuthShell';
 import { ApiRequestError } from '../services/httpClient';
 import { resetPassword } from '../services/passwordRecovery';
 import { extractFieldErrors } from '../utils/formValidation';
@@ -108,10 +110,10 @@ function PasswordResetForm({ token }: { token: string }) {
         aria-busy={state.status === 'loading'}
       >
         <label htmlFor="reset-password">Nueva contraseña</label>
-        <input
+        <PasswordInput
           id="reset-password"
           name="nuevaPassword"
-          type="password"
+          toggleLabel="nueva contraseña"
           autoComplete="new-password"
           minLength={8}
           required
@@ -141,10 +143,10 @@ function PasswordResetForm({ token }: { token: string }) {
         )}
 
         <label htmlFor="reset-confirmation">Confirmar contraseña</label>
-        <input
+        <PasswordInput
           id="reset-confirmation"
           name="confirmation"
-          type="password"
+          toggleLabel="confirmación de contraseña"
           autoComplete="new-password"
           minLength={8}
           required
@@ -168,19 +170,8 @@ function PasswordResetForm({ token }: { token: string }) {
           {state.status === 'loading' ? 'Guardando…' : 'Restablecer contraseña'}
         </button>
       </form>
-      {state.status === 'loading' && (
-        <p className="password-message" role="status">
-          Actualizando la contraseña…
-        </p>
-      )}
-      {state.status === 'error' && (
-        <p className="password-message password-message--error" role="alert">
-          {state.message}
-        </p>
-      )}
-      <Link className="password-link" to="/login">
-        Volver a iniciar sesión
-      </Link>
+      {state.status === 'loading' && <p className="password-message" role="status">Actualizando la contraseña…</p>}
+      {state.status === 'error' && <p className="password-message password-message--error" role="alert">{state.message}</p>}
     </>
   );
 }
@@ -203,13 +194,10 @@ export function PasswordResetPage() {
   const token = searchParams.get('token')?.trim() ?? '';
 
   return (
-    <section className="password-page" aria-labelledby="reset-title">
-      <h1 id="reset-title">Restablecer contraseña</h1>
-      {token ? (
-        <PasswordResetForm key={token} token={token} />
-      ) : (
-        <RecoveryLink message="Falta el token de recuperación. Abre el enlace recibido por correo o solicita uno nuevo." />
-      )}
-    </section>
+    <AccountPanel title="Restablecer contraseña">
+      {token
+        ? <PasswordResetForm key={token} token={token} />
+        : <RecoveryLink message="Falta el token de recuperación. Abre el enlace recibido por correo o solicita uno nuevo." />}
+    </AccountPanel>
   );
 }

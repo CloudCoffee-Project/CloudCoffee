@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { PaymentCheckout } from '../components/PaymentCheckout';
+import { ProductImage } from '../components/ProductImage';
 import { paymentSessionOwner } from '../services/payments';
 import {
   CART_UPDATED_EVENT,
@@ -44,6 +45,31 @@ const clpFormatter = new Intl.NumberFormat('es-CL', {
 
 function formatPrice(amount: number): string {
   return clpFormatter.format(amount);
+}
+
+function CheckoutProductRow({ name, productId, imageUrl, cafeteria, quantity, subtotal }: {
+  name: string;
+  productId?: string;
+  imageUrl?: string | null;
+  cafeteria?: string;
+  quantity: number;
+  subtotal: number;
+}) {
+  return (
+    <li className="checkout-product">
+      <ProductImage productId={productId} src={imageUrl} name={name} />
+      <div className="checkout-product-details">
+        <strong>{name}</strong>
+        <div className="checkout-product-meta">
+          {cafeteria && <span>{cafeteria}</span>}
+          <span>{quantity} {quantity === 1 ? 'unidad' : 'unidades'}</span>
+        </div>
+      </div>
+      <strong className="checkout-product-subtotal">
+        <span className="visually-hidden">Subtotal </span>{formatPrice(subtotal)}
+      </strong>
+    </li>
+  );
 }
 
 function purchaseErrorMessage(error: unknown): string {
@@ -299,15 +325,13 @@ export function CheckoutPage() {
 
   const canResolveReview = purchase?.estado === 'revision_requerida';
   const canCancel = purchase && ['revision_requerida', 'pendiente_pago'].includes(purchase.estado);
+  const estimatedTotal = cartItems.reduce((total, item) => total + item.price * item.quantity, 0);
 
   return (
     <section className="checkout-page" aria-labelledby="checkout-title">
-      <header className="checkout-header">
-        <div>
-          <h1 id="checkout-title">Checkout</h1>
-          <p>La disponibilidad y el total definitivo se validan en el servidor.</p>
-        </div>
-        {!purchase && <Link to="/carrito">Volver al carrito</Link>}
+      <header className="customer-page-header">
+        <h1 id="checkout-title">Checkout</h1>
+        {!purchase && <Link className="customer-page-link" to="/carrito">Volver al carrito</Link>}
       </header>
 
       {errorMessage && <p className="checkout-error" role="alert">{errorMessage}</p>}
@@ -315,7 +339,7 @@ export function CheckoutPage() {
       {purchase ? (
         <section className="checkout-result" aria-live="polite">
           <h2>Compra {purchase.compraId}</h2>
-          <Link to={`/compras/${encodeURIComponent(purchase.compraId)}`}>Ver detalle de la compra</Link>
+          <Link className="customer-page-link" to={`/compras/${encodeURIComponent(purchase.compraId)}`}>Ver detalle de la compra</Link>
           <p className="checkout-status">Estado: <strong>{purchase.estado.replaceAll('_', ' ')}</strong></p>
           <p className="checkout-server-total">
             Total informado por el servidor: <strong>{formatPrice(purchase.montoTotal)}</strong>
@@ -323,9 +347,24 @@ export function CheckoutPage() {
           <ul className="checkout-orders">
             {purchase.ordenes.map((order) => (
               <li key={order.ordenId}>
-                <span>{order.cafeteriaNombre}</span>
-                <span>{order.estado.replaceAll('_', ' ')}</span>
-                <strong>{formatPrice(order.montoTotal)}</strong>
+                <div className="checkout-order-heading">
+                  <strong>{order.cafeteriaNombre}</strong>
+                  <span>{order.estado.replaceAll('_', ' ')}</span>
+                  <strong>{formatPrice(order.montoTotal)}</strong>
+                </div>
+                {!!order.items?.length && (
+                  <ul className="checkout-products">
+                    {order.items.map((item) => (
+                      <CheckoutProductRow
+                        key={item.ordenItemId}
+                        name={item.productoNombre}
+                        productId={item.productoId}
+                        quantity={item.cantidad}
+                        subtotal={item.subtotal}
+                      />
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>
@@ -354,28 +393,39 @@ export function CheckoutPage() {
         </section>
       ) : cartItems.length === 0 ? (
         <div className="checkout-empty">
-          <p>No hay productos para comprar.</p>
+          <h2>No hay productos para comprar.</h2>
           <Link className="checkout-primary" to="/catalogo">Ir al catálogo</Link>
         </div>
       ) : (
-        <section className="checkout-review">
-          <h2>Productos a solicitar</h2>
-          <ul>
-            {cartItems.map((item) => (
-              <li key={item.offerId}>
-                <span>{item.productName} · {item.cafeteriaName}</span>
-                <span>{item.quantity} unidad{item.quantity === 1 ? '' : 'es'}</span>
-              </li>
-            ))}
-          </ul>
-          <p>Los precios del carrito son referenciales. El total que se mostrará tras crear la compra será el calculado por el servidor.</p>
-          <button type="button" className="checkout-primary" disabled={isSubmitting} onClick={() => void submitPurchase()}>
-            {isSubmitting
-              ? 'Enviando…'
-              : pendingIntent
-                ? 'Reintentar creación'
-                : 'Crear compra'}
-          </button>
+        <section className="checkout-review" aria-labelledby="checkout-review-title">
+          <div className="checkout-review-items">
+            <h2 id="checkout-review-title">Resumen del pedido</h2>
+            <ul className="checkout-products">
+              {cartItems.map((item) => (
+                <CheckoutProductRow
+                  key={item.offerId}
+                  name={item.productName}
+                  productId={item.productId}
+                  imageUrl={item.productImageUrl}
+                  cafeteria={item.cafeteriaName}
+                  quantity={item.quantity}
+                  subtotal={item.price * item.quantity}
+                />
+              ))}
+            </ul>
+          </div>
+          <div className="checkout-estimate">
+            <h3>Total estimado</h3>
+            <strong className="checkout-estimate-total">{formatPrice(estimatedTotal)}</strong>
+            <p>La disponibilidad y el total definitivo se validan al crear la compra.</p>
+            <button type="button" className="checkout-primary" disabled={isSubmitting} onClick={() => void submitPurchase()}>
+              {isSubmitting
+                ? 'Enviando…'
+                : pendingIntent
+                  ? 'Reintentar creación'
+                  : 'Crear compra'}
+            </button>
+          </div>
         </section>
       )}
     </section>

@@ -1,6 +1,5 @@
 import { selectedCampusId, selectCampus } from '../services/selectedCampus';
 import { ProductImage } from '../components/ProductImage';
-import { BrandArt } from '../components/BrandArt';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useInRouterContext } from 'react-router';
 import { ErrorState } from '../components/common/ErrorState';
@@ -83,9 +82,7 @@ export function CatalogPage({ initialCampusId = selectedCampusId(), onCampusChan
   const result = products?.filters === filters ? products.result : { status: 'loading' as const };
 
   return (
-    <section className="catalog" aria-labelledby="catalog-title" aria-busy={options.status === 'loading'}>
-      <header className="catalog-banner"><div><span className="eyebrow">Una pausa en tu día</span><h1 id="catalog-title">Catálogo</h1><p>¿Qué se te antoja hoy? Encuentra productos disponibles en tu campus.</p></div><BrandArt /></header>
-
+    <section className="catalog" aria-label="Catálogo" aria-busy={options.status === 'loading'}>
       {options.status === 'loading' && <div role="status"><LoadingSpinner />Cargando catálogo…</div>}
       {options.status === 'error' && (
         <div role="alert">
@@ -120,12 +117,14 @@ export function CatalogPage({ initialCampusId = selectedCampusId(), onCampusChan
                 {options.data.categories.map((category) => <option key={category.id} value={category.id}>{category.nombre}</option>)}
               </select>
             </label>
-            <label className="catalog-search">
-              Buscar por nombre o descripción
-              <input type="search" disabled={!filters.campusId} value={searchText}
-                placeholder="Ej. café" onChange={(event) => setSearchText(event.target.value)} />
-            </label>
-            <button className="btn-primary" type="submit" disabled={!filters.campusId}>Buscar</button>
+            <div className="catalog-search-row">
+              <label className="catalog-search">
+                Buscar por nombre o descripción
+                <input type="search" disabled={!filters.campusId} value={searchText}
+                  placeholder="Ej. café" onChange={(event) => setSearchText(event.target.value)} />
+              </label>
+              <button className="btn-primary" type="submit" disabled={!filters.campusId}>Buscar</button>
+            </div>
           </form>
 
           {!filters.campusId ? <p role="status">Selecciona un campus para ver sus productos.</p> : (
@@ -139,7 +138,7 @@ export function CatalogPage({ initialCampusId = selectedCampusId(), onCampusChan
               )}
               {result.status === 'success' && (
                 <>
-                  <p role="status">
+                  <p className="catalog-results-status" role="status">
                     {result.data.totalElements === 0 ? 'No se encontraron productos con estos filtros.' :
                       `${result.data.totalElements} ${result.data.totalElements === 1 ? 'producto' : 'productos'} · Página ${result.data.number + 1} de ${result.data.totalPages}`}
                   </p>

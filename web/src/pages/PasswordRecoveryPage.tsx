@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
+import { AccountPanel } from '../components/AccountPanel';
 import { ApiRequestError } from '../services/httpClient';
 import { requestPasswordRecovery } from '../services/passwordRecovery';
 import { EMAIL_REGEX, extractFieldErrors } from '../utils/formValidation';
@@ -63,8 +64,7 @@ export function PasswordRecoveryPage() {
   }
 
   return (
-    <section className="password-page" aria-labelledby="recovery-title">
-      <h1 id="recovery-title">Recuperar contraseña</h1>
+    <AccountPanel title="Recuperar contraseña">
       <p className="password-intro">Te enviaremos un enlace para restablecer tu contraseña.</p>
 
       {state.status === 'success' ? (
@@ -108,19 +108,8 @@ export function PasswordRecoveryPage() {
         </form>
       )}
 
-      {state.status === 'loading' && (
-        <p className="password-message" role="status">
-          Enviando la solicitud…
-        </p>
-      )}
-      {state.status === 'error' && (
-        <p className="password-message password-message--error" role="alert">
-          {state.message}
-        </p>
-      )}
-      <Link className="password-link" to="/login">
-        Volver a iniciar sesión
-      </Link>
-    </section>
+      {state.status === 'loading' && <p className="password-message" role="status">Enviando la solicitud…</p>}
+      {state.status === 'error' && <p className="password-message password-message--error" role="alert">{state.message}</p>}
+    </AccountPanel>
   );
 }

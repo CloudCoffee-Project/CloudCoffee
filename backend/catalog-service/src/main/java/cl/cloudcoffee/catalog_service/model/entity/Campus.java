@@ -17,6 +17,8 @@ public class Campus {
 
     private String name;
     private String location;
+    @Column(name = "image_url")
+    private String imageUrl;
     @Column(nullable = false)
     private boolean active = true;
     private Instant bajaAt;

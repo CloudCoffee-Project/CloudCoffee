@@ -5,15 +5,13 @@ import { Footer } from './Footer';
 export function MainLayout() {
   return (
     <div className="layout-wrapper">
-      {/* 1. Navegacion siempre arriba */}
+      <a className="site-skip-link" href="#contenido-principal">Ir al contenido</a>
       <Navbar />
 
-      {/* 2. El contenido dinámico de cada página (Catalogo, Login, etc.) va aqui */}
-      <main className="main-content">
+      <main className="main-content" id="contenido-principal" tabIndex={-1}>
         <Outlet />
       </main>
 
-      {/* 3. Pie de pagina siempre abajo */}
       <Footer />
     </div>
   );

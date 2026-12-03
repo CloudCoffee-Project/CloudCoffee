@@ -466,21 +466,26 @@ export function CashierOrdersPage() {
     !accessRevoked && Boolean(cafeteriaId) && (!role || role === 'CAJERO');
 
   return (
-    <main className="cashier-orders-page">
-      <header className="cashier-orders-header">
+    <section className="cashier-orders-page role-workspace" aria-labelledby="cashier-workspace-title">
+      <header className="cashier-orders-header role-banner">
         <div>
-          <span className="cashier-orders-badge">Operación de Cafetería</span>
-          <h1>Panel de Cajero</h1>
+          <h1 id="cashier-workspace-title">Panel de Cajero</h1>
           <p className="cashier-orders-subtitle">
-            Visualización y seguimiento en tiempo real de pedidos de tu cafetería autorizada.
+            Prepara pedidos y confirma su entrega desde un mismo lugar.
           </p>
         </div>
-
         {hasOperationalAccess && (
-          <div className="cashier-orders-status-bar">
-            <Link className="cashier-sync-button" to="/cajero/validar-retiro">Validar QR / código</Link>
+          <Link className="role-banner-action" to="/cajero/validar-retiro">Validar QR / código</Link>
+        )}
+      </header>
+
+      {hasOperationalAccess && (
+        <div className="cashier-workspace-tools">
+          <nav className="cashier-orders-status-bar" aria-label="Operación de caja">
             <Link className="cashier-sync-button" to="/cajero/no-retirados">Pedidos no retirados</Link>
             <Link className="cashier-sync-button" to="/cajero/inventario">Inventario y stock</Link>
+          </nav>
+          <div className="cashier-orders-status-bar">
             <span
               className={`cashier-stream-pill cashier-stream-pill--${streamState}`}
               role="status"
@@ -499,8 +504,8 @@ export function CashierOrdersPage() {
               Sincronizar ahora
             </button>
           </div>
-        )}
-      </header>
+        </div>
+      )}
 
       {hasOperationalAccess && lastSyncMessage && (
         <output className="cashier-sync-banner" aria-live="polite">
@@ -737,6 +742,6 @@ export function CashierOrdersPage() {
           </nav>
         </>
       )}
-    </main>
+    </section>
   );
 }

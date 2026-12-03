@@ -1,6 +1,8 @@
 package cl.cloudcoffee.catalog_service.images;
 
+import cl.cloudcoffee.catalog_service.dto.CampusAdminResponse;
 import cl.cloudcoffee.catalog_service.model.entity.Product;
+import cl.cloudcoffee.catalog_service.repository.CampusRepository;
 import cl.cloudcoffee.catalog_service.repository.ProductRepository;
 import cl.cloudcoffee.errors.BusinessException;
 import io.swagger.v3.oas.annotations.Operation;
@@ -8,6 +10,8 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.net.URI;
 import java.time.Duration;
 import java.util.*;
+import java.util.function.Function;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.*;
@@ -19,12 +23,17 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
-public class ProductImageController {
+public class CatalogImageController {
     private final ProductRepository products;
+    private final CampusRepository campuses;
     private final ProductImageStorage storage;
     private final TransactionTemplate tx;
-    public ProductImageController(ProductRepository products, ProductImageStorage storage, PlatformTransactionManager manager) {
-        this.products = products; this.storage = storage; tx = new TransactionTemplate(manager);
+    public CatalogImageController(ProductRepository products, CampusRepository campuses, ProductImageStorage storage,
+                                 PlatformTransactionManager manager) {
+        this.products = products;
+        this.campuses = campuses;
+        this.storage = storage;
+        tx = new TransactionTemplate(manager);
     }
     public record ImageProduct(UUID id, String nombre, String imagenUrl, String estado) {
         static ImageProduct from(Product product) { return new ImageProduct(product.getId(), product.getName(), product.getImageUrl(), product.getStatus().name()); }
@@ -43,15 +52,41 @@ public class ProductImageController {
     public ResponseEntity<ImageProduct> upload(@PathVariable UUID id, @RequestPart("imagen") MultipartFile file, @AuthenticationPrincipal Jwt jwt) {
         admin(jwt);
         if (!products.existsById(id)) throw productMissing();
-        var stored = storage.store(file);
+        ImageProduct result = publish(file, url -> {
+            var product = products.findById(id).orElseThrow(CatalogImageController::productMissing);
+            product.setImageUrl(url);
+            return ImageProduct.from(products.saveAndFlush(product));
+        });
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+    }
+
+    @PostMapping(path = "/catalog/admin/campus/{id}/imagen", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Cargar una fotografía del campus (SUPER_ADMIN)", security = @SecurityRequirement(name = "bearerAuth"))
+    public ResponseEntity<CampusAdminResponse> uploadCampus(@PathVariable UUID id, @RequestPart("imagen") MultipartFile file,
+                                                           @AuthenticationPrincipal Jwt jwt) {
+        admin(jwt);
+        if (!campuses.existsById(id)) throw campusMissing();
         try {
-            ImageProduct result = tx.execute(status -> {
-                var product = products.findById(id).orElseThrow(ProductImageController::productMissing);
-                product.setImageUrl("/v1/catalog/imagenes/" + stored.key());
-                return ImageProduct.from(products.saveAndFlush(product));
+            CampusAdminResponse result = publish(file, url -> {
+                var campus = campuses.findById(id).orElseThrow(CatalogImageController::campusMissing);
+                campus.setImageUrl(url);
+                return CampusAdminResponse.from(campuses.saveAndFlush(campus));
             });
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
-        } catch (RuntimeException error) { storage.discard(stored.key()); throw error; }
+        } catch (OptimisticLockingFailureException error) {
+            throw new BusinessException(HttpStatus.CONFLICT, URI.create("/problems/version-conflicto"),
+                    "Campus actualizado", "El campus cambió durante la carga. Vuelve a intentar.", "VERSION_CONFLICTO");
+        }
+    }
+
+    private <T> T publish(MultipartFile file, Function<String, T> update) {
+        var stored = storage.store(file);
+        try {
+            return tx.execute(status -> update.apply("/v1/catalog/imagenes/" + stored.key()));
+        } catch (RuntimeException error) {
+            storage.discard(stored.key());
+            throw error;
+        }
     }
     @GetMapping(path="/catalog/imagenes/{key}", produces=MediaType.IMAGE_PNG_VALUE)
     @Operation(summary="Leer una imagen pública persistida")
@@ -64,4 +99,8 @@ public class ProductImageController {
                 URI.create("/problems/rol-no-permitido"), "Rol no permitido", "Solo SUPER_ADMIN puede gestionar imágenes del catálogo.", "ROL_NO_PERMITIDO");
     }
     private static BusinessException productMissing() { return new BusinessException(HttpStatus.NOT_FOUND, URI.create("/problems/producto-no-encontrado"), "Producto no encontrado", "El producto no existe.", "PRODUCT_NOT_FOUND"); }
+    private static BusinessException campusMissing() {
+        return new BusinessException(HttpStatus.NOT_FOUND, URI.create("/problems/campus-no-encontrado"),
+                "Campus no encontrado", "El campus no existe.", "CAMPUS_NOT_FOUND");
+    }
 }

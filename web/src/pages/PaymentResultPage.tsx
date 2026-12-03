@@ -74,16 +74,32 @@ export function PaymentResultPage() {
     };
   }, [compraId, attempt]);
 
-  return <section className="checkout-page checkout-result">
-    <h1>Resultado del pago</h1>
-    <p>Mercado Pago Sandbox · entorno de pruebas</p>
-    {error ? <><p role="alert">{error}</p><button onClick={() => setAttempt(value => value + 1)}>Reintentar consulta</button></>
-      : !data ? <p role="status">Consultando estado en el servidor…</p> : <>
-        <h2>{data.payment ? labels[data.payment.estado] ?? 'Estado de pago desconocido' : data.reconciling ? 'Pago en conciliación' : 'Pago aún no iniciado'}</h2>
-        <p>Compra {data.purchase.compraId}: {data.purchase.estado.replaceAll('_', ' ')}</p>
-        {data.payment?.estado === 'pendiente' && <p>Estamos esperando la confirmación del pago. Puedes volver a consultarlo desde Mis compras.</p>}
-        {data.purchase.estado === 'pendiente_pago' && !data.reconciling && (!data.payment || (data.payment.estado === 'pendiente' && Boolean(data.payment.initPoint))) && <PaymentCheckout key={compraId} compraId={compraId} />}
-      </>}
-    <p><Link to="/compras">Mis compras</Link> · <Link to="/checkout">Volver al checkout</Link></p>
-  </section>;
+  return (
+    <section className="checkout-page payment-result" aria-labelledby="payment-title">
+      <header className="customer-page-header">
+        <div><h1 id="payment-title">Resultado del pago</h1><p>Mercado Pago Sandbox · entorno de pruebas</p></div>
+      </header>
+      <div className="checkout-result">
+        {error ? (
+          <div>
+            <p className="checkout-error" role="alert">{error}</p>
+            <button className="btn-outline" onClick={() => setAttempt(value => value + 1)}>Reintentar consulta</button>
+          </div>
+        ) : !data ? <p role="status">Consultando estado en el servidor…</p> : (
+          <>
+            <div className="payment-result-state" data-payment-state={data.payment?.estado ?? 'pendiente'}>
+              <h2>{data.payment ? labels[data.payment.estado] ?? 'Estado de pago desconocido' : data.reconciling ? 'Pago en conciliación' : 'Pago aún no iniciado'}</h2>
+              <p>Compra {data.purchase.compraId}: {data.purchase.estado.replaceAll('_', ' ')}</p>
+              {data.payment?.estado === 'pendiente' && <p>Estamos esperando la confirmación del pago. Puedes volver a consultarlo desde Mis compras.</p>}
+            </div>
+            {data.purchase.estado === 'pendiente_pago' && !data.reconciling && (!data.payment || (data.payment.estado === 'pendiente' && Boolean(data.payment.initPoint))) && <PaymentCheckout key={compraId} compraId={compraId} />}
+          </>
+        )}
+        <div className="customer-actions">
+          <Link className="btn-outline" to="/compras">Mis compras</Link>
+          <Link className="customer-page-link" to="/checkout">Volver al checkout</Link>
+        </div>
+      </div>
+    </section>
+  );
 }

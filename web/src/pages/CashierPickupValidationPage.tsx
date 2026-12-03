@@ -38,31 +38,21 @@ export function CashierPickupValidationPage() {
   const accessRevoked = revokedSessionKey === sessionKey;
 
   return (
-    <section className="cashier-orders-page">
-      <header className="cashier-orders-header">
+    <section className="cashier-orders-page role-workspace" aria-labelledby="cashier-pickup-title">
+      <header className="cashier-orders-header role-banner">
         <div>
-          <span className="cashier-orders-badge">Operación de Cafetería</span>
-          <h1>Validar retiro por QR o código</h1>
-          <p className="cashier-orders-subtitle">
-            Consulta la autenticidad, vigencia y pertenencia a tu cafetería y confirma la entrega
-            del pedido.
-          </p>
+          <h1 id="cashier-pickup-title">Validar retiro por QR o código</h1>
+          <p className="cashier-orders-subtitle">Escanea el QR o ingresa el código para confirmar la entrega.</p>
         </div>
-
-        {!accessRevoked && (
-          <div className="cashier-orders-status-bar">
-            <Link className="cashier-sync-button" to="/cajero">
-              Volver al panel de cajero
-            </Link>
-            <Link className="cashier-sync-button" to="/cajero/no-retirados">
-              Pedidos no retirados
-            </Link>
-            <Link className="cashier-sync-button" to="/cajero/inventario">
-              Inventario y stock
-            </Link>
-          </div>
-        )}
+        {!accessRevoked && <Link className="role-banner-action" to="/cajero">Volver al panel de cajero</Link>}
       </header>
+
+      {!accessRevoked && (
+        <nav className="cashier-workspace-tools cashier-workspace-links" aria-label="Operación de caja">
+          <Link className="cashier-sync-button" to="/cajero/no-retirados">Pedidos no retirados</Link>
+          <Link className="cashier-sync-button" to="/cajero/inventario">Inventario y stock</Link>
+        </nav>
+      )}
 
       <PickupValidationPanel
         key={sessionKey}

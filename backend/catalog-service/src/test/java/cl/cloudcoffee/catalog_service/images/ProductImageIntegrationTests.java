@@ -1,6 +1,7 @@
 package cl.cloudcoffee.catalog_service.images;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -34,6 +35,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @ActiveProfiles("dev")
 class ProductImageIntegrationTests extends JwtTestSupport {
     private static final String PRODUCT = "33333333-3333-4333-8333-333333333333";
+    private static final String CAMPUS = "11111111-1111-4111-8111-111111111111";
     private static final Path DIRECTORY = temporaryDirectory();
     @Autowired MockMvc mvc;
     @Autowired ProductRepository products;
@@ -65,6 +67,32 @@ class ProductImageIntegrationTests extends JwtTestSupport {
                 .header("Authorization", bearer(role))).andExpect(status().isForbidden());
         mvc.perform(get("/catalog/admin/imagenes/productos").header("Authorization", bearer(role)))
                 .andExpect(status().isForbidden());
+        mvc.perform(multipart("/catalog/admin/campus/{id}/imagen", CAMPUS)
+                .file(png("campus.png", "image/png")).header("Authorization", bearer(role)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void campusPhotoPersistsAndCanBeReplacedFromSuperAdmin() throws Exception {
+        String path = "/catalog/admin/campus/{id}/imagen";
+        mvc.perform(multipart(path, CAMPUS).file(png("campus.png", "image/png")))
+                .andExpect(status().isUnauthorized());
+        String original = uploadCampusPhoto(path);
+        String updated = uploadCampusPhoto(path);
+        assertThat(updated).isNotEqualTo(original).matches("/v1/catalog/imagenes/[a-f0-9-]{36}\\.png");
+
+        mvc.perform(get("/catalog/campus")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '" + CAMPUS + "')].imagenUrl").value(hasItem(updated)));
+        mvc.perform(get("/catalog/admin/campus").header("Authorization", bearer("SUPER_ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.campusId == '" + CAMPUS + "')].imagenUrl").value(hasItem(updated)));
+        mvc.perform(get(updated.substring(3))).andExpect(status().isOk()).andExpect(content().contentType("image/png"));
+    }
+
+    private String uploadCampusPhoto(String path) throws Exception {
+        var result = mvc.perform(multipart(path, CAMPUS).file(png("campus.png", "image/png"))
+                .header("Authorization", bearer("SUPER_ADMIN"))).andExpect(status().isOk()).andReturn();
+        return com.jayway.jsonpath.JsonPath.read(result.getResponse().getContentAsString(), "$.imagenUrl");
     }
 
     @Test

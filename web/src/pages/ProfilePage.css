@@ -1,107 +1,150 @@
 .profile-page {
-  width: min(100%, 560px);
-  margin: 0 auto;
-  padding: 2rem;
+  max-width: 65rem;
+  margin-inline: auto;
+}
+
+.profile-columns {
+  display: grid;
+  grid-template-columns: minmax(13rem, 0.42fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(0.85rem, 3vw, 1.6rem);
+}
+
+.profile-identity,
+.profile-editor,
+.profile-delete {
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 1.75rem);
   border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: #fff;
+  border-radius: 1.35rem;
+  background: white;
 }
 
-.profile-page h1,
-.profile-intro {
-  text-align: center;
+.profile-identity {
+  display: grid;
+  gap: 0.85rem;
+  background: #f7efe5;
 }
 
-.profile-intro,
-.profile-hint {
-  color: var(--color-text-muted);
-  margin-bottom: 1.5rem;
-}
-
-.profile-form,
-.profile-form fieldset,
-.profile-field {
+.profile-identity-name {
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
 }
+
+.profile-identity h2 {
+  font-size: 1.2rem;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+
+.profile-security-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid #e4d6c8;
+  border-radius: 0.72rem;
+  background: #fffcf8;
+  color: var(--color-btn-dark);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.profile-security-link:hover { background: white; }
 
 .profile-form {
-  gap: 1rem;
+  display: grid;
+  gap: 0.9rem;
 }
 
 .profile-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
   min-width: 0;
   border: 0;
-  gap: 1rem;
 }
 
 .profile-form legend {
-  font-weight: 600;
-  margin-bottom: 1rem;
+  margin-bottom: 0.85rem;
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
 }
 
-.profile-hint {
+.profile-field {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.profile-field label {
   font-size: 0.9rem;
-  margin-bottom: 0;
+  font-weight: 650;
 }
 
 .profile-field input {
   width: 100%;
-  padding: 0.75rem;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #ded3c8;
+  border-radius: 0.75rem;
+  background: var(--color-bg-light);
   color: var(--color-text-main);
   font: inherit;
 }
 
 .profile-field input[readonly] {
-  background: var(--color-bg-light);
+  background: #f6f1eb;
   color: var(--color-text-muted);
 }
 
-.profile-field input[aria-invalid='true'] {
-  border-color: #991b1b;
+.profile-field input[aria-invalid='true'] { border-color: #991b1b; }
+.profile-field-error { color: #991b1b; font-size: 0.88rem; }
+.profile-hint { color: var(--color-text-muted); font-size: 0.88rem; }
+
+.profile-form-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.95rem;
 }
 
-.profile-field-error {
-  color: #991b1b;
-  font-size: 0.9rem;
-}
-
-.profile-page input:focus-visible,
-.profile-page button:focus-visible {
-  outline: 3px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
-.profile-page button:disabled {
-  cursor: wait;
-  opacity: 0.7;
-}
+.profile-page .btn-primary, .profile-page .btn-outline { border-radius: 0.75rem; }
 
 .profile-message {
-  padding: 0.875rem 1rem;
+  padding: 0.7rem 0.9rem;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 0.7rem;
   overflow-wrap: anywhere;
 }
 
-.profile-message--error {
-  color: #991b1b;
-  background: #fee2e2;
-  border-color: #fecaca;
-  margin-bottom: 1rem;
+.profile-message--error { color: #991b1b; background: #fee2e2; border-color: #fecaca; }
+.profile-editor > .profile-message--error { margin-bottom: 1rem; }
+.profile-message--success { color: #166534; background: #dcfce7; border-color: #bbf7d0; }
+
+.profile-delete {
+  display: grid;
+  justify-items: start;
+  gap: 0.65rem;
+  margin-top: 1.2rem;
 }
 
-.profile-message--success {
-  color: #166534;
-  background: #dcfce7;
-  border-color: #bbf7d0;
+.profile-delete h2 { font-size: 1.1rem; }
+.profile-delete form { max-width: 35rem; }
+.profile-delete-action { color: #8c342b; }
+
+@media (max-width: 760px) {
+  .profile-columns { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 480px) {
-  .profile-page {
-    padding: 1.25rem;
-  }
+  .profile-form fieldset { grid-template-columns: minmax(0, 1fr); }
+  .profile-form-actions .btn-primary { width: 100%; }
 }

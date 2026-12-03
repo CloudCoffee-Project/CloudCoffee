@@ -1,7 +1,6 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { AuthShell } from '../components/AuthShell';
-import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { AuthShell, PasswordInput } from '../components/AuthShell';
 import { ApiRequestError, request } from '../services/httpClient';
 import {
   collectUnmappedErrorMessages,
@@ -87,8 +86,6 @@ function validateRegisterForm(formData: RegisterFormData): RegisterFieldErrors {
 export function RegisterPage() {
   const [formData, setFormData] = useState<RegisterFormData>(INITIAL_FORM_DATA);
   const [fieldErrors, setFieldErrors] = useState<RegisterFieldErrors>({});
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [registeredEmail, setRegisteredEmail] = useState('');
@@ -170,12 +167,10 @@ export function RegisterPage() {
 
   return (
     <AuthShell register>
-      <h2 style={{ marginBottom: '1.5rem', textAlign: 'left' }}>Crear una cuenta</h2>
-
       {successMsg && (
-        <div className="auth-alert auth-alert--success" role="status">
+        <div className="auth-message auth-message--success" role="status">
           {successMsg}
-          <p style={{ marginTop: '0.75rem' }}>
+          <p>
             ¿No recibiste el correo?{' '}
             <Link to={`/verificar-correo?email=${encodeURIComponent(registeredEmail)}`}>
               Solicitar un nuevo enlace
@@ -185,16 +180,16 @@ export function RegisterPage() {
       )}
 
       {errorMsg && (
-        <div className="auth-alert auth-alert--error" role="alert">
+        <div className="auth-message auth-message--error" role="alert">
           {errorMsg}
         </div>
       )}
 
       {!successMsg && (
-        <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <div style={{ display: 'flex', gap: '1rem' }}>
-            <div style={{ flex: 1 }}>
-              <label htmlFor="firstName" style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>
+        <form onSubmit={handleSubmit} noValidate className="auth-form">
+          <div className="auth-name-fields">
+            <div className="auth-field">
+              <label htmlFor="firstName">
                 Nombre *
               </label>
               <input
@@ -208,7 +203,6 @@ export function RegisterPage() {
                 required
                 aria-invalid={Boolean(fieldErrors.firstName)}
                 aria-describedby={fieldErrors.firstName ? 'register-firstName-error' : undefined}
-                style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', outline: 'none' }}
               />
               {fieldErrors.firstName && (
                 <p id="register-firstName-error" className="auth-field-error" role="alert">
@@ -216,8 +210,8 @@ export function RegisterPage() {
                 </p>
               )}
             </div>
-            <div style={{ flex: 1 }}>
-              <label htmlFor="lastName" style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>
+            <div className="auth-field">
+              <label htmlFor="lastName">
                 Apellido *
               </label>
               <input
@@ -231,7 +225,6 @@ export function RegisterPage() {
                 required
                 aria-invalid={Boolean(fieldErrors.lastName)}
                 aria-describedby={fieldErrors.lastName ? 'register-lastName-error' : undefined}
-                style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', outline: 'none' }}
               />
               {fieldErrors.lastName && (
                 <p id="register-lastName-error" className="auth-field-error" role="alert">
@@ -241,8 +234,8 @@ export function RegisterPage() {
             </div>
           </div>
 
-          <div>
-            <label htmlFor="email" style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>
+          <div className="auth-field">
+            <label htmlFor="email">
               Correo Institucional *
             </label>
             <input
@@ -256,7 +249,6 @@ export function RegisterPage() {
               placeholder="ejemplo@alu.uct.cl"
               aria-invalid={Boolean(fieldErrors.email)}
               aria-describedby={fieldErrors.email ? 'register-email-error' : undefined}
-              style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', outline: 'none' }}
             />
             {fieldErrors.email && (
               <p id="register-email-error" className="auth-field-error" role="alert">
@@ -265,8 +257,8 @@ export function RegisterPage() {
             )}
           </div>
 
-          <div>
-            <label htmlFor="phone" style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>
+          <div className="auth-field">
+            <label htmlFor="phone">
               Teléfono *
             </label>
             <input
@@ -280,7 +272,6 @@ export function RegisterPage() {
               placeholder="+56 9 1234 5678"
               aria-invalid={Boolean(fieldErrors.phone)}
               aria-describedby={fieldErrors.phone ? 'register-phone-error' : 'register-phone-hint'}
-              style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', outline: 'none' }}
             />
             <p id="register-phone-hint" className="auth-field-hint">
               Ej. +56 9 1234 5678
@@ -292,33 +283,21 @@ export function RegisterPage() {
             )}
           </div>
 
-          <div>
-            <label htmlFor="password" style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>
+          <div className="auth-field">
+            <label htmlFor="password">
               Contraseña *
             </label>
-            <div className="auth-password-field">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                id="password"
-                name="password"
-                autoComplete="new-password"
-                value={formData.password}
-                onChange={handleChange}
-                required
-                minLength={8}
-                aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={fieldErrors.password ? 'register-password-error' : 'register-password-hint'}
-                style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', outline: 'none' }}
-              />
-              <button
-                type="button"
-                className="auth-password-toggle"
-                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                onClick={() => setShowPassword((visible) => !visible)}
-              >
-                {showPassword ? 'Ocultar' : 'Mostrar'}
-              </button>
-            </div>
+            <PasswordInput
+              id="password"
+              name="password"
+              autoComplete="new-password"
+              value={formData.password}
+              onChange={handleChange}
+              required
+              minLength={8}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? 'register-password-error' : 'register-password-hint'}
+            />
             <p id="register-password-hint" className="auth-field-hint">
               Usa al menos 8 caracteres.
             </p>
@@ -329,33 +308,22 @@ export function RegisterPage() {
             )}
           </div>
 
-          <div>
-            <label htmlFor="confirmPassword" style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>
+          <div className="auth-field">
+            <label htmlFor="confirmPassword">
               Confirmar contraseña *
             </label>
-            <div className="auth-password-field">
-              <input
-                type={showConfirmPassword ? 'text' : 'password'}
-                id="confirmPassword"
-                name="confirmPassword"
-                autoComplete="new-password"
-                value={formData.confirmPassword}
-                onChange={handleChange}
-                required
-                minLength={8}
-                aria-invalid={Boolean(fieldErrors.confirmPassword)}
-                aria-describedby={fieldErrors.confirmPassword ? 'register-confirmPassword-error' : undefined}
-                style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', outline: 'none' }}
-              />
-              <button
-                type="button"
-                className="auth-password-toggle"
-                aria-label={showConfirmPassword ? 'Ocultar confirmación de contraseña' : 'Mostrar confirmación de contraseña'}
-                onClick={() => setShowConfirmPassword((visible) => !visible)}
-              >
-                {showConfirmPassword ? 'Ocultar' : 'Mostrar'}
-              </button>
-            </div>
+            <PasswordInput
+              id="confirmPassword"
+              name="confirmPassword"
+              autoComplete="new-password"
+              value={formData.confirmPassword}
+              onChange={handleChange}
+              required
+              minLength={8}
+              aria-invalid={Boolean(fieldErrors.confirmPassword)}
+              aria-describedby={fieldErrors.confirmPassword ? 'register-confirmPassword-error' : undefined}
+              toggleLabel="confirmación de contraseña"
+            />
             {fieldErrors.confirmPassword && (
               <p id="register-confirmPassword-error" className="auth-field-error" role="alert">
                 {fieldErrors.confirmPassword}
@@ -363,24 +331,9 @@ export function RegisterPage() {
             )}
           </div>
 
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={isLoading}
-            style={{ marginTop: '0.5rem', opacity: isLoading ? 0.7 : 1, display: 'flex', justifyContent: 'center' }}
-          >
-            {isLoading ? (
-              <span style={{ transform: 'scale(0.5)', height: '24px', margin: '-24px 0' }}>
-                <LoadingSpinner />
-              </span>
-            ) : (
-              'Registrarse'
-            )}
+          <button type="submit" className="btn-primary auth-submit" disabled={isLoading}>
+            {isLoading ? 'Creando cuenta…' : 'Registrarse'}
           </button>
-
-          <p className="auth-footer-link">
-            ¿Ya tienes cuenta? <Link to="/login">Inicia sesión</Link>
-          </p>
         </form>
       )}
     </AuthShell>

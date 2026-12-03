@@ -35,6 +35,7 @@ const item: CartItem = {
   offerId: 'offer-1',
   productId: 'product-1',
   productName: 'Café americano',
+  productImageUrl: '/americano.webp',
   cafeteriaId: 'cafeteria-1',
   cafeteriaName: 'Cafetería Central',
   price: 2500,
@@ -87,6 +88,59 @@ afterEach(() => {
 });
 
 describe('checkout web (INT2-88)', () => {
+  it('muestra miniaturas, cantidades y subtotales en el resumen del carrito', () => {
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify([
+      item,
+      {
+        ...item,
+        offerId: 'offer-2',
+        productId: 'product-2',
+        productName: 'Medialuna',
+        productImageUrl: '/medialuna.webp',
+        price: 1800,
+        quantity: 1,
+      },
+    ]));
+    renderCheckout();
+
+    const americano = screen.getByRole('img', { name: 'Café americano' });
+    expect(americano.getAttribute('src')).toBe('/americano.webp');
+    expect(americano.closest('li')?.textContent).toContain('2 unidades');
+    expect(americano.closest('li')?.textContent).toContain('$5.000');
+    expect(screen.getByRole('img', { name: 'Medialuna' }).getAttribute('src')).toBe('/medialuna.webp');
+    expect(screen.getByText('Total estimado')).toBeTruthy();
+    expect(screen.getByText('$6.800')).toBeTruthy();
+  });
+
+  it('muestra las fotos y subtotales del pedido devuelto por el servidor', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ imagenUrl: '/americano.webp' }),
+      { headers: { 'Content-Type': 'application/json' } },
+    )));
+    vi.mocked(createPurchase).mockResolvedValue({
+      ...reviewPurchase,
+      ordenes: [{
+        ...reviewPurchase.ordenes[0],
+        items: [{
+          ordenItemId: 'item-1',
+          productoId: item.productId,
+          productoNombre: item.productName,
+          cantidad: 2,
+          precioUnitario: 2400,
+          subtotal: 4800,
+        }],
+      }],
+    });
+    renderCheckout();
+    fireEvent.click(screen.getByRole('button', { name: 'Crear compra' }));
+
+    await screen.findByText('Compra purchase-1');
+    const photo = await screen.findByRole('img', { name: 'Café americano' });
+    expect(photo.getAttribute('src')).toBe('/americano.webp');
+    expect(photo.closest('li')?.textContent).toContain('$4.800');
+    expect(screen.queryByText('Total estimado')).toBeNull();
+  });
+
   it('muestra el total recibido del servidor y permite confirmar la compra en revisión', async () => {
     vi.mocked(createPurchase).mockResolvedValue(reviewPurchase);
     vi.mocked(confirmPurchase).mockResolvedValue(confirmedPurchase);

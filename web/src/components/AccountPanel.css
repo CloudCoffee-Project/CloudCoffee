@@ -1,0 +1,88 @@
+.account-panel {
+  display: grid;
+  gap: 0.9rem;
+  width: min(100%, 35rem);
+  margin: 0 auto;
+  padding: clamp(1.1rem, 5vw, 2.7rem);
+  border: 1px solid var(--color-border);
+  border-radius: clamp(1.25rem, 4vw, 1.85rem);
+  background: white;
+  box-shadow: 0 12px 40px #3e312b0a;
+  animation: entry-rise 260ms ease-out both;
+}
+
+.account-panel-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+}
+
+.account-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  color: var(--color-btn-dark);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.account-back-link:hover { text-decoration: underline; }
+
+.account-mark {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #f3e4d4;
+  object-fit: contain;
+}
+
+.account-panel h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 5vw, 2.7rem);
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.account-panel .btn-primary {
+  display: inline-grid;
+  min-height: 46px;
+  place-items: center;
+  border-radius: 0.8rem;
+  text-align: center;
+}
+
+.account-panel :is(.password-form, .verification-form) {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.account-panel :is(.password-form, .verification-form) > .btn-primary { margin-top: 0.55rem; }
+
+.account-panel :is(.password-form, .verification-form, .profile-form) label {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.account-panel :is(.password-form, .verification-form, .profile-form) input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  border: 1px solid #ded3c8;
+  border-radius: 0.75rem;
+  background: var(--color-bg-light);
+  font: inherit;
+}
+
+.account-panel :is(.password-intro, .verification-intro, .profile-intro) {
+  margin: 0;
+  color: var(--color-text-muted);
+  text-align: start;
+}
+
+.account-panel .profile-form fieldset { display: grid; grid-template-columns: minmax(0, 1fr); }
+.account-panel :is(.profile-form, .password-form) .auth-password input { padding-inline-end: 5.45rem; }

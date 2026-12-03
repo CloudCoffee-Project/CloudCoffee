@@ -70,12 +70,15 @@ function PurchaseDetail({ compraId }: { compraId: string }) {
   const selectedOrder = purchase?.ordenes.find(order => order.ordenId === selectedOrderId) ?? purchase?.ordenes[0];
   const statusLabel = (status: string) => status.replaceAll('_', ' ');
   return <section className="checkout-page orders-page" aria-labelledby="purchase-title">
-    <Link className="orders-back" to="/compras">← Volver a mis compras</Link>
-    <span className="eyebrow">☕ Seguimiento de tu pedido</span>
-    <h1 id="purchase-title">Detalle de compra</h1>
-    {error && <p role="alert">{error}</p>}
+    <Link className="customer-page-link" to="/compras"><span aria-hidden="true">←&nbsp;</span>Volver a mis compras</Link>
+    <header className="customer-page-header">
+      <div>
+        <h1 id="purchase-title">Detalle de compra</h1>
+        {purchase && <p>{purchaseDate(purchase.creadoAt)} · {purchase.ordenes.length} orden{purchase.ordenes.length === 1 ? '' : 'es'} por cafetería</p>}
+      </div>
+    </header>
+    {error && <p className="checkout-error" role="alert">{error}</p>}
     {!purchase ? error ? <button className="btn-primary" onClick={() => setAttempt(v => v + 1)}>Reintentar</button> : <p role="status">Cargando compra…</p> : <>
-      <p className="orders-intro">{purchaseDate(purchase.creadoAt)} · {purchase.ordenes.length} orden{purchase.ordenes.length === 1 ? '' : 'es'} por cafetería</p>
       <div className="orders-layout">
         <aside className="orders-sidebar"><h2>Selecciona una orden</h2>
           <div className="order-tabs" role="group" aria-label="Órdenes de la compra">
@@ -90,7 +93,10 @@ function PurchaseDetail({ compraId }: { compraId: string }) {
         </aside>
         <div className="orders-content">
           {selectedOrder && <article className="order-detail" id={`orden-${selectedOrder.ordenId}`} aria-label={`Detalle de orden ${selectedOrder.codigoOrden ?? selectedOrder.ordenId}`}>
-            <header className="order-detail-header"><div><span className="eyebrow">📍 Retiro en cafetería</span><h2>{selectedOrder.cafeteriaNombre}</h2></div><span className={`order-status status-${selectedOrder.estado}`}>{statusLabel(selectedOrder.estado)}</span></header>
+            <header className="order-detail-header">
+              <h2>{selectedOrder.cafeteriaNombre}</h2>
+              <span className={`order-status status-${selectedOrder.estado}`}>{statusLabel(selectedOrder.estado)}</span>
+            </header>
             <div className="order-folio"><span>Folio de tu orden</span><strong>{selectedOrder.codigoOrden ?? selectedOrder.ordenId}</strong></div>
             <h3>Productos comprados</h3>
             {selectedOrder.items?.length ? <ul className="order-products">{selectedOrder.items.map(item => <li key={item.ordenItemId}>

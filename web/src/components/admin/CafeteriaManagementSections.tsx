@@ -20,6 +20,7 @@ import {
 } from '../../services/cafeteriaAdmin';
 import { ApiRequestError } from '../../services/httpClient';
 import { collectUnmappedErrorMessages, extractFieldErrors } from '../../utils/formValidation';
+import { CampusImageManager } from '../ProductImageManager';
 import { ErrorState } from '../common/ErrorState';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 
@@ -301,6 +302,7 @@ export function SuperAdminCafeteriasSection() {
 
   return (
     <div className="admin-cafeterias-section">
+      <CampusImageManager />
       {feedbackMessage && (
         <p role="status" className="admin-feedback-success">
           {feedbackMessage}
