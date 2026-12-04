@@ -35,6 +35,25 @@ export function Navbar() {
     };
   }, []);
 
+  useEffect(() => {
+    const menu = accountMenu.current;
+    if (!isLoggedIn || !menu) return;
+
+    // Al hacer clic, algunos navegadores quitan el foco sin enfocar la acción elegida.
+    const dismissFromOutside = (event: Event) => {
+      if (menu.open && event.target instanceof Node && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    };
+
+    document.addEventListener('pointerdown', dismissFromOutside);
+    document.addEventListener('focusin', dismissFromOutside);
+    return () => {
+      document.removeEventListener('pointerdown', dismissFromOutside);
+      document.removeEventListener('focusin', dismissFromOutside);
+    };
+  }, [isLoggedIn]);
+
   function closeAccountMenu() {
     if (accountMenu.current) accountMenu.current.open = false;
   }
@@ -73,9 +92,6 @@ export function Navbar() {
             <details
               className="site-account"
               ref={accountMenu}
-              onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) closeAccountMenu();
-              }}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
                   closeAccountMenu();
