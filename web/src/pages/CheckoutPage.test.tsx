@@ -9,6 +9,8 @@ import {
   getPurchase,
   confirmPurchase,
   createPurchase,
+  readSavedPurchase,
+  savePurchase,
   type Purchase,
 } from '../services/purchases';
 import { CheckoutPage } from './CheckoutPage';
@@ -78,6 +80,7 @@ beforeEach(() => {
   vi.mocked(createPurchase).mockReset();
   vi.mocked(confirmPurchase).mockReset();
   vi.mocked(cancelPurchase).mockReset();
+  vi.mocked(getPurchase).mockReset();
 });
 
 afterEach(() => {
@@ -88,6 +91,100 @@ afterEach(() => {
 });
 
 describe('checkout web (INT2-88)', () => {
+  it('usa el carrito actual aunque haya una compra anterior guardada en revisión', async () => {
+    savePurchase(reviewPurchase);
+    vi.mocked(getPurchase).mockResolvedValue(reviewPurchase);
+    vi.mocked(createPurchase).mockResolvedValue({ ...reviewPurchase, compraId: 'purchase-2' });
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify([
+      { ...item, offerId: 'offer-water', productName: 'Agua mineral', quantity: 1 },
+    ]));
+
+    renderCheckout();
+
+    expect(screen.getByRole('heading', { name: 'Resumen del pedido' })).toBeTruthy();
+    expect(screen.getByText('Agua mineral')).toBeTruthy();
+    expect(getPurchase).not.toHaveBeenCalled();
+    expect(readSavedPurchase()).toEqual(reviewPurchase);
+    fireEvent.click(screen.getByRole('button', { name: 'Crear compra' }));
+
+    expect(createPurchase).toHaveBeenCalledWith([{ ofertaId: 'offer-water', cantidad: 1 }], 'stable-key-1');
+    expect(await screen.findByText('Compra purchase-2')).toBeTruthy();
+  });
+
+  it('no vuelve a abrir la compra anterior si su consulta termina después de elegir Nueva compra', async () => {
+    localStorage.removeItem(CART_STORAGE_KEY);
+    savePurchase(reviewPurchase);
+    let finishLookup!: (purchase: Purchase) => void;
+    vi.mocked(getPurchase).mockReturnValue(new Promise((resolve) => { finishLookup = resolve; }));
+
+    renderCheckout();
+    expect(getPurchase).toHaveBeenCalledWith('purchase-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva compra' }));
+    await act(async () => finishLookup(reviewPurchase));
+
+    expect(screen.getByRole('heading', { name: 'No hay productos para comprar.' })).toBeTruthy();
+    expect(readSavedPurchase()).toBeNull();
+  });
+
+  it.each([
+    ['Confirmar disponibilidad', confirmPurchase, confirmedPurchase],
+    ['Cancelar compra', cancelPurchase, cancelledPurchase],
+  ] as const)('mantiene el carrito si termina tarde la acción «%s» de la compra anterior', async (label, action, response) => {
+    localStorage.removeItem(CART_STORAGE_KEY);
+    savePurchase(reviewPurchase);
+    vi.mocked(getPurchase).mockResolvedValue(reviewPurchase);
+    let finishAction!: (purchase: Purchase) => void;
+    vi.mocked(action).mockReturnValue(new Promise((resolve) => { finishAction = resolve; }));
+
+    renderCheckout();
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify([item]));
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva compra' }));
+    await act(async () => finishAction(response));
+
+    expect(screen.getByRole('heading', { name: 'Resumen del pedido' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Crear compra' })).toBeTruthy();
+    expect(readSavedPurchase()).toBeNull();
+  });
+
+  it('conserva la compra nueva cuando termina la confirmación de un checkout que se dejó atrás', async () => {
+    localStorage.removeItem(CART_STORAGE_KEY);
+    savePurchase(reviewPurchase);
+    vi.mocked(getPurchase).mockResolvedValue(reviewPurchase);
+    let finishConfirmation!: (purchase: Purchase) => void;
+    vi.mocked(confirmPurchase).mockReturnValue(new Promise((resolve) => { finishConfirmation = resolve; }));
+
+    const oldCheckout = renderCheckout();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar disponibilidad' }));
+    oldCheckout.unmount();
+
+    const newPurchase = { ...reviewPurchase, compraId: 'purchase-2' };
+    vi.mocked(createPurchase).mockResolvedValue(newPurchase);
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify([item]));
+    renderCheckout();
+    fireEvent.click(screen.getByRole('button', { name: 'Crear compra' }));
+    await screen.findByText('Compra purchase-2');
+    await act(async () => finishConfirmation(confirmedPurchase));
+
+    expect(readSavedPurchase()).toEqual(newPurchase);
+  });
+
+  it('explica que una reserva vencida requiere una compra nueva', async () => {
+    localStorage.removeItem(CART_STORAGE_KEY);
+    savePurchase(reviewPurchase);
+    vi.mocked(getPurchase).mockResolvedValue(reviewPurchase);
+    vi.mocked(confirmPurchase).mockRejectedValue(new ApiRequestError(
+      409, 'Revisión', 'No se pudo confirmar; se liberaron solo las reservas nuevas de este intento.',
+      null, null, [], 'RESERVA_VENCIDA',
+    ));
+
+    renderCheckout();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar disponibilidad' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('El plazo de esta reserva venció');
+    expect(screen.getByRole('button', { name: 'Nueva compra' })).toBeTruthy();
+  });
+
   it('muestra miniaturas, cantidades y subtotales en el resumen del carrito', () => {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify([
       item,
@@ -175,6 +272,7 @@ describe('checkout web (INT2-88)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Crear compra' }));
     await screen.findByRole('button', { name: 'Reintentar creación' });
     checkout.unmount();
+    savePurchase(reviewPurchase);
     renderCheckout();
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar creación' }));
 
@@ -184,6 +282,25 @@ describe('checkout web (INT2-88)', () => {
     );
     expect(vi.mocked(createPurchase).mock.calls[0][1]).toBe('stable-key-1');
     expect(await screen.findByText('Total informado por el servidor:')).toBeTruthy();
+  });
+
+  it('recupera una creación que respondió después de salir del checkout con la misma clave', async () => {
+    let finishCreation!: (purchase: Purchase) => void;
+    vi.mocked(createPurchase)
+      .mockReturnValueOnce(new Promise((resolve) => { finishCreation = resolve; }))
+      .mockResolvedValueOnce(reviewPurchase);
+    const oldCheckout = renderCheckout();
+    fireEvent.click(screen.getByRole('button', { name: 'Crear compra' }));
+    oldCheckout.unmount();
+    await act(async () => finishCreation(reviewPurchase));
+
+    expect(readSavedPurchase()).toBeNull();
+    renderCheckout();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar creación' }));
+
+    expect(vi.mocked(createPurchase).mock.calls).toHaveLength(2);
+    expect(vi.mocked(createPurchase).mock.calls[0]).toEqual(vi.mocked(createPurchase).mock.calls[1]);
+    expect(await screen.findByText('Compra purchase-1')).toBeTruthy();
   });
 
   it('permite cancelar la compra que quedó en revisión', async () => {
