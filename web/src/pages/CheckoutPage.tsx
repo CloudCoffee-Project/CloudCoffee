@@ -121,6 +121,7 @@ export function CheckoutPage() {
   );
   const previousUserIdRef = useRef<string | null>(sessionUserId);
   const purchaseRef = useRef<Purchase | null>(purchase);
+  const mountedRef = useRef(false);
   purchaseRef.current = purchase;
 
   const reconcileActivePurchaseByHttp = useCallback(async (compraId: string) => {
@@ -128,13 +129,13 @@ export function CheckoutPage() {
     try {
       const freshPurchase = await getPurchase(compraId);
       const current = purchaseRef.current;
-      if (owner !== paymentSessionOwner() || current?.compraId !== compraId) return;
+      if (!mountedRef.current || owner !== paymentSessionOwner() || current?.compraId !== compraId) return;
       const reconciled = reconcilePurchaseFromHttp(current, freshPurchase);
       purchaseRef.current = reconciled;
       savePurchase(reconciled);
       setPurchase(reconciled);
     } catch (cause) {
-      if (owner !== paymentSessionOwner() || purchaseRef.current?.compraId !== compraId) return;
+      if (!mountedRef.current || owner !== paymentSessionOwner() || purchaseRef.current?.compraId !== compraId) return;
       if (cause instanceof ApiRequestError && [401, 403, 404].includes(cause.status ?? 0)) {
         purchaseRef.current = null;
         clearSavedPurchase();
@@ -223,8 +224,10 @@ export function CheckoutPage() {
   }, [sessionUserId, activeCompraId, activeOrdenIdsKey, reconcileActivePurchaseByHttp]);
 
   useEffect(() => {
+    mountedRef.current = true;
     const saved = purchaseRef.current;
     if (saved) void reconcileActivePurchaseByHttp(saved.compraId);
+    return () => { mountedRef.current = false; };
   }, [reconcileActivePurchaseByHttp]);
 
   const checkoutCafeteriaIdsKey = !purchase
@@ -268,7 +271,8 @@ export function CheckoutPage() {
       }
 
       const createdPurchase = await createPurchase(intent.items, intent.idempotencyKey);
-      if (owner !== paymentSessionOwner()) return;
+      if (!mountedRef.current || owner !== paymentSessionOwner()) return;
+      purchaseRef.current = createdPurchase;
       savePurchase(createdPurchase);
       clearPendingPurchaseCreation();
       clearCart();
@@ -276,14 +280,14 @@ export function CheckoutPage() {
       setCartItems([]);
       setPurchase(createdPurchase);
     } catch (error) {
-      if (owner !== paymentSessionOwner()) return;
+      if (!mountedRef.current || owner !== paymentSessionOwner()) return;
       if (!shouldReuseIdempotencyKey(error)) {
         clearPendingPurchaseCreation();
         setPendingIntent(null);
       }
       setErrorMessage(purchaseErrorMessage(error));
     } finally {
-      setIsSubmitting(false);
+      if (mountedRef.current) setIsSubmitting(false);
     }
   }
 
@@ -293,20 +297,25 @@ export function CheckoutPage() {
     setErrorMessage('');
     const owner = paymentSessionOwner();
     const key = getPurchaseActionKey(purchase.compraId, action);
+    const isActivePurchase = () => mountedRef.current
+      && owner === paymentSessionOwner()
+      && purchaseRef.current?.compraId === purchase.compraId;
 
     try {
       const updatedPurchase = action === 'confirmar'
         ? await confirmPurchase(purchase.compraId, key)
         : await cancelPurchase(purchase.compraId, key);
-      if (owner !== paymentSessionOwner()) return;
+      if (!isActivePurchase()) return;
+      purchaseRef.current = updatedPurchase;
       savePurchase(updatedPurchase);
       clearPurchaseActionKey(purchase.compraId, action);
       setPurchase(updatedPurchase);
     } catch (error) {
-      if (owner !== paymentSessionOwner()) return;
+      if (!isActivePurchase()) return;
       if (error instanceof ApiRequestError && error.code === 'PRECIO_CAMBIO') {
         const updatedPurchase = error.extensions.compra;
         if (isPurchase(updatedPurchase)) {
+          purchaseRef.current = updatedPurchase;
           savePurchase(updatedPurchase);
           setPurchase(updatedPurchase);
         }
@@ -316,7 +325,7 @@ export function CheckoutPage() {
       }
       setErrorMessage(purchaseErrorMessage(error));
     } finally {
-      setIsSubmitting(false);
+      if (mountedRef.current) setIsSubmitting(false);
     }
   }
 
