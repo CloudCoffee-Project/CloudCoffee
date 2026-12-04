@@ -1,4 +1,4 @@
-import type { SpringPage } from './cafeteriaAdmin';
+import { getAssignedCafeteria, type SpringPage } from './cafeteriaAdmin';
 import type { UserRole } from '../utils/jwt';
 import { request } from './httpClient';
 import { getProfile, type Profile } from './profile';
@@ -36,6 +36,7 @@ export interface VerifiedAdminContext {
   profile: Profile;
   role: 'ADMIN_CAFETERIA' | 'SUPER_ADMIN';
   cafeteriaId: string | null;
+  cafeteriaName: string | null;
   inventoryCount: number | null;
   permissions: AdminNavItem[];
 }
@@ -151,6 +152,7 @@ export async function verifyAdminContext(
       profile,
       role: 'SUPER_ADMIN',
       cafeteriaId: null,
+      cafeteriaName: null,
       inventoryCount: null,
       permissions: SUPER_ADMIN_NAV_ITEMS,
     };
@@ -162,23 +164,25 @@ export async function verifyAdminContext(
       profile,
       role: 'ADMIN_CAFETERIA',
       cafeteriaId: null,
+      cafeteriaName: null,
       inventoryCount: null,
       permissions: [],
     };
   }
 
-  const offers = await request<SpringPage<CafeteriaInventorySummaryItem> | CafeteriaInventorySummaryItem[]>(
-    `/v1/catalog/cafeterias/${encodeURIComponent(trimmedCafeteriaId)}/ofertas`,
-    {
-      method: 'GET',
-      signal,
-    },
-  );
+  const [offers, cafeteria] = await Promise.all([
+    request<SpringPage<CafeteriaInventorySummaryItem> | CafeteriaInventorySummaryItem[]>(
+      `/v1/catalog/cafeterias/${encodeURIComponent(trimmedCafeteriaId)}/ofertas`,
+      { method: 'GET', signal },
+    ),
+    getAssignedCafeteria(trimmedCafeteriaId, signal).catch(() => null),
+  ]);
 
   return {
     profile,
     role: 'ADMIN_CAFETERIA',
     cafeteriaId: trimmedCafeteriaId,
+    cafeteriaName: cafeteria?.cafeteriaId === trimmedCafeteriaId ? cafeteria.nombre : null,
     inventoryCount: Array.isArray(offers) ? offers.length : offers.totalElements,
     permissions: ADMIN_CAFETERIA_NAV_ITEMS,
   };

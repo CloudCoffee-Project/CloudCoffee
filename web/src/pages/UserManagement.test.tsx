@@ -20,6 +20,7 @@ vi.mock('../services/httpClient', async (importOriginal) => ({
 const currentUserId = '99999999-9999-4999-8999-999999999999';
 const cafeteriaId = '44444444-4444-4444-8444-444444444444';
 const secondCafeteriaId = '55555555-5555-4555-8555-555555555555';
+const inactiveCafeteriaId = '66666666-6666-4666-8666-666666666666';
 const cashierId = '22222222-2222-4222-8222-222222222222';
 
 function createTestJwt(role: UserRole, assignedCafeteriaId?: string): string {
@@ -84,7 +85,15 @@ afterEach(() => {
 describe('gestión administrativa de usuarios (INT2-132)', () => {
   it('SUPER_ADMIN busca, invita, reasigna y desactiva con confirmación y actualización del listado', async () => {
     localStorage.setItem('accessToken', createTestJwt('SUPER_ADMIN'));
-    let users = [cashier()];
+    let users = [
+      cashier(),
+      cashier({
+        usuarioId: 'admin-retirada',
+        rol: 'ADMIN_CAFETERIA',
+        email: 'admin.retirada@cloudcoffee.cl',
+        cafeteriaId: inactiveCafeteriaId,
+      }),
+    ];
 
     vi.mocked(request).mockImplementation((path: string, options?: RequestInit) => {
       const method = options?.method ?? 'GET';
@@ -99,18 +108,15 @@ describe('gestión administrativa de usuarios (INT2-132)', () => {
         });
       }
       if (path.startsWith('/v1/catalog/admin/cafeterias?')) {
-        return Promise.resolve({
-          content: [
-            { cafeteriaId, campusId: 'campus-1', nombre: 'Central', estadoOperativo: 'OPEN', activa: true, bajaAt: null, version: 1 },
-            { cafeteriaId: secondCafeteriaId, campusId: 'campus-1', nombre: 'Norte', estadoOperativo: 'OPEN', activa: true, bajaAt: null, version: 1 },
-          ],
-          number: 0,
-          size: 100,
-          totalElements: 2,
-          totalPages: 1,
-          first: true,
-          last: true,
-        });
+        const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+        const content = page === 0 ? [
+          { cafeteriaId, campusId: 'campus-1', nombre: 'Central', estadoOperativo: 'OPEN', activa: true, bajaAt: null, version: 1 },
+          { cafeteriaId: secondCafeteriaId, campusId: 'campus-1', nombre: 'Norte', estadoOperativo: 'OPEN', activa: true, bajaAt: null, version: 1 },
+        ] : [
+          { cafeteriaId: inactiveCafeteriaId, campusId: 'campus-1', nombre: 'Antigua', estadoOperativo: 'CLOSED', activa: false, bajaAt: '2026-11-27', version: 2 },
+        ];
+        return Promise.resolve({ content, number: page, size: 100, totalElements: 3,
+          totalPages: 2, first: page === 0, last: page === 1 });
       }
       if (path.startsWith('/v1/auth/admin/usuarios?')) return Promise.resolve(pageOf(users));
       if (path === '/v1/auth/admin/personal' && method === 'POST') {
@@ -134,6 +140,10 @@ describe('gestión administrativa de usuarios (INT2-132)', () => {
 
     renderAt('/superadmin/usuarios');
     expect(await screen.findByText('cajera@cloudcoffee.cl')).toBeTruthy();
+    expect(await screen.findByText('Cafetería: Central')).toBeTruthy();
+    expect(screen.getByText('Cafetería: Antigua')).toBeTruthy();
+    expect(screen.queryByText(`Cafetería: ${cafeteriaId}`)).toBeNull();
+    expect(screen.queryByText(`Cafetería: ${inactiveCafeteriaId}`)).toBeNull();
 
     fireEvent.change(screen.getByLabelText('Buscar por nombre o correo'), { target: { value: 'Ana' } });
     fireEvent.change(screen.getByLabelText('Rol'), { target: { value: 'CAJERO' } });
@@ -143,6 +153,7 @@ describe('gestión administrativa de usuarios (INT2-132)', () => {
     ));
 
     fireEvent.click(screen.getByRole('button', { name: 'Invitar personal' }));
+    expect(screen.queryByRole('option', { name: 'Antigua' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: 'nuevo@cloudcoffee.cl' } });
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Nuevo' } });
     fireEvent.change(screen.getByLabelText('Apellido'), { target: { value: 'Cajero' } });
@@ -155,6 +166,7 @@ describe('gestión administrativa de usuarios (INT2-132)', () => {
     fireEvent.change(screen.getByLabelText('Nueva cafetería'), { target: { value: secondCafeteriaId } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar reasignación' }));
     expect(await screen.findByText(/sesiones anteriores fueron revocadas/)).toBeTruthy();
+    expect(await screen.findByText('Cafetería: Norte')).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Desactivar' })[0]);
     expect(screen.getByRole('heading', { name: '¿Desactivar esta cuenta?' })).toBeTruthy();
@@ -171,6 +183,9 @@ describe('gestión administrativa de usuarios (INT2-132)', () => {
         return Promise.resolve({ id: currentUserId, email: 'admin@cloudcoffee.cl', nombre: 'Admin', apellido: 'Central', telefono: null, rol: 'ADMIN_CAFETERIA' });
       }
       if (path === `/v1/catalog/cafeterias/${cafeteriaId}/ofertas`) return Promise.resolve([]);
+      if (path === `/v1/catalog/cafeterias/${cafeteriaId}`) {
+        return Promise.resolve({ cafeteriaId, nombre: 'Central' });
+      }
       if (path.startsWith('/v1/auth/admin/usuarios?')) {
         expect(path).toContain('rol=CAJERO');
         expect(path).toContain(`cafeteriaId=${cafeteriaId}`);
@@ -184,11 +199,15 @@ describe('gestión administrativa de usuarios (INT2-132)', () => {
 
     renderAt('/admin/personal');
     expect(await screen.findByRole('heading', { name: 'Cajeros de mi cafetería' })).toBeTruthy();
+    expect(screen.getByText('Cafetería asignada: Central · 0 ofertas')).toBeTruthy();
+    expect(await screen.findByText('Cafetería: Central')).toBeTruthy();
+    expect(screen.queryByText(new RegExp(cafeteriaId))).toBeNull();
     expect(screen.queryByLabelText('Rol')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Dar de baja' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Cambiar cafetería' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Invitar personal' }));
+    expect(screen.getByDisplayValue('Central').getAttribute('readonly')).not.toBeNull();
     fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: 'duplicado@cloudcoffee.cl' } });
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
     fireEvent.change(screen.getByLabelText('Apellido'), { target: { value: 'Duplicada' } });

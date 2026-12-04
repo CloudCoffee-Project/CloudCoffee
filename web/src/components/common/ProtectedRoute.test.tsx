@@ -225,6 +225,9 @@ describe('navegación y rutas de ADMIN_CAFETERIA y SUPER_ADMIN (INT2-130)', () =
           ),
         );
       }
+      if (url.endsWith(`/v1/catalog/cafeterias/${cafeteriaId}`)) {
+        return Promise.resolve(Response.json({ cafeteriaId: cafeteriaId, nombre: 'Cafetería Central' }));
+      }
       if (url.endsWith(`/v1/catalog/cafeterias/${cafeteriaId}/ofertas`)) {
         return Promise.resolve(
           new Response(
@@ -248,7 +251,7 @@ describe('navegación y rutas de ADMIN_CAFETERIA y SUPER_ADMIN (INT2-130)', () =
     renderAppAt('/admin');
 
     expect(screen.getByRole('link', { name: 'Panel Administración' })).toBeTruthy();
-    expect(await screen.findByText(/Cafetería asignada: 44444444-4444-4444-8444-444444444444 · 1 ofertas/)).toBeTruthy();
+    expect(await screen.findByText('Cafetería asignada: Cafetería Central · 1 ofertas')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Mi Cafetería' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Personal (Cajeros)' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Ofertas y Precios' })).toBeTruthy();
@@ -350,6 +353,9 @@ describe('navegación y rutas de ADMIN_CAFETERIA y SUPER_ADMIN (INT2-130)', () =
           ),
         );
       }
+      if (url.endsWith(`/v1/catalog/cafeterias/${cafA}`)) {
+        return Promise.resolve(Response.json({ cafeteriaId: cafA, nombre: 'Cafetería Central' }));
+      }
       if (url.endsWith(`/v1/catalog/cafeterias/${cafA}/ofertas`)) {
         return Promise.resolve(new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }));
       }
@@ -371,7 +377,7 @@ describe('navegación y rutas de ADMIN_CAFETERIA y SUPER_ADMIN (INT2-130)', () =
     });
 
     renderAppAt('/admin');
-    expect(await screen.findByText(/Cafetería asignada: 44444444-4444-4444-8444-444444444444/)).toBeTruthy();
+    expect(await screen.findByText(/Cafetería asignada: Cafetería Central/)).toBeTruthy();
 
     // Simular cambio de token a una cafetería revocada (403)
     await act(async () => {
@@ -389,7 +395,7 @@ describe('navegación y rutas de ADMIN_CAFETERIA y SUPER_ADMIN (INT2-130)', () =
       expect(screen.getByRole('heading', { name: 'Asignación o permiso no autorizado' })).toBeTruthy();
     });
     expect(screen.getByText('Tu asignación a esta cafetería fue revocada.')).toBeTruthy();
-    expect(screen.queryByText(/Cafetería asignada: 44444444-4444-4444-8444-444444444444/)).toBeNull();
+    expect(screen.queryByText(/Cafetería asignada: Cafetería Central/)).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Secciones de administración' })).toBeNull();
   });
 });

@@ -18,7 +18,7 @@ import {
   resendAdminUserInvitation,
   updateAdminUser,
 } from '../../services/adminUsers';
-import { type CafeteriaAdminItem, listAdminCafeterias } from '../../services/cafeteriaAdmin';
+import { type CafeteriaAdminItem, listCafeteriasForPersonnel } from '../../services/cafeteriaAdmin';
 import {
   collectUnmappedErrorMessages,
   EMAIL_REGEX,
@@ -31,6 +31,7 @@ interface UserManagementSectionProps {
   panelRole: 'ADMIN_CAFETERIA' | 'SUPER_ADMIN';
   currentUserId: string | null;
   cafeteriaId: string | null;
+  cafeteriaName: string | null;
 }
 
 interface Filters {
@@ -112,6 +113,7 @@ export function UserManagementSection({
   panelRole,
   currentUserId,
   cafeteriaId,
+  cafeteriaName,
 }: UserManagementSectionProps) {
   const isSuperAdmin = panelRole === 'SUPER_ADMIN';
   const [draftFilters, setDraftFilters] = useState<Filters>({ q: '', rol: '', estado: '' });
@@ -141,6 +143,11 @@ export function UserManagementSection({
   const [assigningUser, setAssigningUser] = useState<AdminUser | null>(null);
   const [assignmentCafeteriaId, setAssignmentCafeteriaId] = useState('');
   const feedbackRef = useRef<HTMLDivElement>(null);
+  const activeCafeterias = cafeterias.filter((item) => item.activa);
+  const cafeteriaNames = new Map(isSuperAdmin
+    ? cafeterias.map((item) => [item.cafeteriaId, item.nombre])
+    : []);
+  if (cafeteriaId && cafeteriaName) cafeteriaNames.set(cafeteriaId, cafeteriaName);
 
   const reload = useCallback(() => setReloadCount((count) => count + 1), []);
 
@@ -150,9 +157,9 @@ export function UserManagementSection({
       return;
     }
     const controller = new AbortController();
-    listAdminCafeterias({ activo: true, page: 0, size: 100 }, controller.signal)
-      .then((response) => {
-        if (!controller.signal.aborted) setCafeterias(response.content);
+    listCafeteriasForPersonnel(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setCafeterias(items);
       })
       .catch(() => {
         if (!controller.signal.aborted) setCafeterias([]);
@@ -572,12 +579,12 @@ export function UserManagementSection({
                     }}
                   >
                     <option value="">Selecciona una cafetería</option>
-                    {cafeterias.map((item) => (
+                    {activeCafeterias.map((item) => (
                       <option key={item.cafeteriaId} value={item.cafeteriaId}>{item.nombre}</option>
                     ))}
                   </select>
                 ) : (
-                  <input value={cafeteriaId ?? ''} readOnly aria-readonly="true" />
+                  <input value={cafeteriaName ?? 'Nombre no disponible'} readOnly aria-readonly="true" />
                 )}
               </label>
               {createFieldErrors.cafeteriaId ? (
@@ -687,7 +694,7 @@ export function UserManagementSection({
             Nueva cafetería
             <select value={assignmentCafeteriaId} onChange={(event) => setAssignmentCafeteriaId(event.target.value)} required>
               <option value="">Selecciona una cafetería</option>
-              {cafeterias.map((item) => (
+              {activeCafeterias.map((item) => (
                 <option key={item.cafeteriaId} value={item.cafeteriaId}>{item.nombre}</option>
               ))}
             </select>
@@ -803,7 +810,11 @@ export function UserManagementSection({
                 <span className={`admin-user-status admin-user-status-${user.estado}`}>
                   {ADMIN_USER_STATE_LABELS[user.estado]}
                 </span>
-                <span>Cafetería: {user.cafeteriaId ?? 'Sin asignación'}</span>
+                <span>
+                  Cafetería: {user.cafeteriaId
+                    ? cafeteriaNames.get(user.cafeteriaId) ?? 'Nombre no disponible'
+                    : 'Sin asignación'}
+                </span>
                 <span>Actualizada: {formatDate(user.actualizadoAt)}</span>
                 {user.usuarioId === currentUserId ? <strong>Tu cuenta</strong> : null}
               </div>
