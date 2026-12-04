@@ -80,6 +80,9 @@ function purchaseErrorMessage(error: unknown): string {
   if (error.code === 'STOCK_INSUFICIENTE') {
     return 'El stock cambió y no se pudo confirmar la compra. Puedes volver a intentarlo o cancelarla.';
   }
+  if (error.code === 'RESERVA_VENCIDA') {
+    return 'El plazo de esta reserva venció. Elige Nueva compra para volver al carrito actual.';
+  }
   if (error.code === 'PRECIO_CAMBIO') {
     return 'El precio cambió. Revisa el total actualizado antes de volver a confirmar.';
   }
@@ -105,10 +108,12 @@ export function CheckoutPage() {
   const [pendingIntent, setPendingIntent] = useState<PendingPurchaseCreation | null>(
     () => readPendingPurchaseCreation(),
   );
-  const [purchase, setPurchase] = useState<Purchase | null>(() => readSavedPurchase());
   const [cartItems, setCartItems] = useState<CartItem[]>(
     () => pendingIntent?.cartSnapshot ?? readCartItems(),
   );
+  const [purchase, setPurchase] = useState<Purchase | null>(() => (
+    pendingIntent || cartItems.length > 0 ? null : readSavedPurchase()
+  ));
   const [errorMessage, setErrorMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sessionUserId, setSessionUserId] = useState<string | null>(
@@ -122,16 +127,18 @@ export function CheckoutPage() {
     const owner = paymentSessionOwner();
     try {
       const freshPurchase = await getPurchase(compraId);
-      if (owner !== paymentSessionOwner()) return;
-      setPurchase((current) => {
-        const reconciled = reconcilePurchaseFromHttp(current, freshPurchase);
-        savePurchase(reconciled);
-        return reconciled;
-      });
+      const current = purchaseRef.current;
+      if (owner !== paymentSessionOwner() || current?.compraId !== compraId) return;
+      const reconciled = reconcilePurchaseFromHttp(current, freshPurchase);
+      purchaseRef.current = reconciled;
+      savePurchase(reconciled);
+      setPurchase(reconciled);
     } catch (cause) {
-      if (owner !== paymentSessionOwner()) return;
+      if (owner !== paymentSessionOwner() || purchaseRef.current?.compraId !== compraId) return;
       if (cause instanceof ApiRequestError && [401, 403, 404].includes(cause.status ?? 0)) {
-        clearSavedPurchase(); setPurchase(null);
+        purchaseRef.current = null;
+        clearSavedPurchase();
+        setPurchase(null);
       }
       // Conservar último estado válido si falla la relectura puntual
     }
@@ -216,7 +223,7 @@ export function CheckoutPage() {
   }, [sessionUserId, activeCompraId, activeOrdenIdsKey, reconcileActivePurchaseByHttp]);
 
   useEffect(() => {
-    const saved = readSavedPurchase();
+    const saved = purchaseRef.current;
     if (saved) void reconcileActivePurchaseByHttp(saved.compraId);
   }, [reconcileActivePurchaseByHttp]);
 
@@ -314,6 +321,7 @@ export function CheckoutPage() {
   }
 
   function startNewPurchase() {
+    purchaseRef.current = null;
     clearSavedPurchase();
     clearPendingPurchaseCreation();
     setPurchase(null);
