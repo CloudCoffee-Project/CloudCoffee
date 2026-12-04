@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 
-import { httpClient } from './httpClient';
+import { getAccessToken, httpClient } from './httpClient';
 import {
   DEVICE_TOKEN_ENDPOINT,
   eliminarRegistroPush,
@@ -14,6 +14,14 @@ import {
   suscribirRoladoDeToken,
   urlDeNotificacion,
 } from './notificacionesPush';
+
+jest.mock('./httpClient', () => {
+  const actual = jest.requireActual('./httpClient');
+  return {
+    ...actual,
+    getAccessToken: jest.fn(() => 'test-token'),
+  };
+});
 
 // AsyncStorage no existe como módulo nativo en Jest; se mockea su superficie.
 jest.mock(
@@ -52,7 +60,7 @@ const cuerpoEsperado = (token: string) => ({
   tipoToken: tipoTokenEsperado,
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.clearAllMocks();
   (AsyncStorage.getItem as jest.Mock).mockImplementation(async () => null);
   (Notifications.getPermissionsAsync as unknown as jest.Mock).mockResolvedValue({
@@ -63,6 +71,8 @@ beforeEach(() => {
     data: 'token-fcm',
     type: 'android',
   });
+  (getAccessToken as jest.Mock).mockReturnValue('test-token');
+  await eliminarRegistroPush();
 });
 
 describe('urlDeNotificacion', () => {
