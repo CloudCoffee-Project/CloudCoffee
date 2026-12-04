@@ -6,8 +6,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import cl.cloudcoffee.catalog_service.repository.CampusRepository;
 import cl.cloudcoffee.catalog_service.repository.ProductRepository;
 import cl.cloudcoffee.errors.BusinessException;
 import cl.cloudcoffee.security.testing.JwtTestSupport;
@@ -45,12 +47,14 @@ import org.springframework.test.web.servlet.MockMvc;
 class ProductImageS3StorageTests extends JwtTestSupport {
 
     private static final String PRODUCT = "33333333-3333-4333-8333-333333333333";
+    private static final String CAMPUS = "11111111-1111-4111-8111-111111111111";
     private static final Map<String, byte[]> BUCKET_OBJECTS = new ConcurrentHashMap<>();
     private static final Map<String, String> LAST_AUTH = new ConcurrentHashMap<>();
     private static final HttpServer S3_SERVER = startMockS3();
 
     @Autowired MockMvc mvc;
     @Autowired ProductRepository products;
+    @Autowired CampusRepository campuses;
 
     @DynamicPropertySource
     static void registerS3(DynamicPropertyRegistry registry) {
@@ -95,6 +99,27 @@ class ProductImageS3StorageTests extends JwtTestSupport {
                 .andExpect(content().bytes(storedBytes))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));
         assertThat(LAST_AUTH.get("GET")).startsWith("AWS4-HMAC-SHA256 Credential=minio-test-key/");
+    }
+
+    @Test
+    void campusUploadStoresImageInS3AndExposesItThroughCatalog() throws Exception {
+        var result = mvc.perform(multipart("/catalog/admin/campus/{id}/imagen", CAMPUS)
+                        .file(png("campus.png"))
+                        .header("Authorization", bearer("SUPER_ADMIN")))
+                .andExpect(status().isOk());
+
+        String url = campuses.findById(UUID.fromString(CAMPUS)).orElseThrow().getImageUrl();
+        assertThat(url).matches("/v1/catalog/imagenes/[a-f0-9-]{36}\\.png");
+        result.andExpect(jsonPath("$.imagenUrl").value(url));
+
+        byte[] storedBytes = BUCKET_OBJECTS.get("/cloudcoffee-images/catalog/" + url.substring(url.lastIndexOf('/') + 1));
+        assertThat(storedBytes).isNotEmpty();
+        assertThat(ImageIO.read(new ByteArrayInputStream(storedBytes)).getWidth()).isEqualTo(8);
+
+        mvc.perform(get(url.substring(3)))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"))
+                .andExpect(content().bytes(storedBytes));
     }
 
     @Test
