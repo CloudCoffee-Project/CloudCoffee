@@ -100,6 +100,8 @@ public class DiarioCreacion {
             payload.put("ordenId", grupo.ordenId);
             payload.put("clienteId", registro.usuario());
             payload.put("cafeteriaId", grupo.cafeteriaId);
+            payload.put("codigoOrden", codigo);
+            payload.put("cafeteriaNombre", grupo.cafeteriaNombre);
             payload.put("estadoAnterior", null);
             payload.put("estado", estado);
             payload.put("version", 1);

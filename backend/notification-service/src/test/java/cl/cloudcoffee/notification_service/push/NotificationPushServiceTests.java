@@ -81,7 +81,9 @@ class NotificationPushServiceTests {
         DeviceToken device = fcmDevice(UUID.randomUUID(), buyerId, "fcm-secret");
         when(deviceTokenRepository.findAllByUserIdAndTokenType(buyerId, DeviceTokenType.FCM))
                 .thenReturn(List.of(device));
-        CloudCoffeeEvent event = event("order.compra.creada.v1", Map.of("clienteId", buyerId.toString()));
+        CloudCoffeeEvent event = event("order.orden.estado-cambiado.v1", Map.of(
+                "clienteId", buyerId.toString(),
+                "estado", "listo_para_retiro"));
         when(deliveryRepository.existsByEventIdAndChannelAndDeviceTokenId(
                 event.eventId(), "FCM", device.getId())).thenReturn(true);
 
