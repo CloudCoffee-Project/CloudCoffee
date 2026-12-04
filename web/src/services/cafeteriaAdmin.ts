@@ -154,6 +154,16 @@ export function listAdminCafeterias(
   );
 }
 
+export async function listCafeteriasForPersonnel(signal: AbortSignal): Promise<CafeteriaAdminItem[]> {
+  const firstPage = await listAdminCafeterias({ page: 0, size: 100 }, signal);
+  const cafeterias = [...firstPage.content];
+  for (let page = 1; page < firstPage.totalPages; page += 1) {
+    const result = await listAdminCafeterias({ page, size: 100 }, signal);
+    cafeterias.push(...result.content);
+  }
+  return cafeterias;
+}
+
 export function createAdminCafeteria(
   input: CreateCafeteriaInput,
   idempotencyKey: string,

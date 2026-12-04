@@ -37,6 +37,9 @@ function setup(role: UserRole, assignment: string | null = cafeteria, route?: st
 }
 
 function handleRead(url: string) {
+  if (url === '/v1/catalog/campus') {
+    return [{ id: 'campus', nombre: 'Campus', cafeterias: [{ id: cafeteria, nombre: 'Cafetería Central' }] }];
+  }
   if (url === '/v1/auth/users/me') return { id: 'usuario', email: 'personal@test.cl' };
   if (url === path || url.startsWith(path + '?')) {
     const q = new URL(url, 'http://test').searchParams.get('q');
@@ -85,6 +88,31 @@ it.each(['CAJERO', 'ADMIN_CAFETERIA'] as const)('permite consultar y ajustar sol
   expect(JSON.parse(String(posts()[0][1]?.body))).toEqual({ cantidad: -2, motivo: 'REPOSICION', version: 3 });
   expect((posts()[0][1]?.headers as Record<string, string>)['Idempotency-Key']).toMatch(/^[\da-f-]{36}$/i);
   expect(stream.cafeteriaIds).toEqual([cafeteria]);
+});
+
+it('muestra la cafetería asignada en el inventario del cajero', async () => {
+  setup('CAJERO');
+  expect(await screen.findByText('Cafetería asignada: Cafetería Central')).toBeTruthy();
+});
+
+it('abre y enfoca el ajuste de stock mientras el inventario se actualiza', async () => {
+  setup('CAJERO');
+  const adjust = await screen.findByRole<HTMLButtonElement>('button', { name: 'Ajustar Café' });
+  vi.mocked(request).mockImplementationOnce(() => new Promise(() => {}));
+  act(() => stream.onReconnect());
+
+  expect(adjust.disabled).toBe(false);
+  adjust.focus();
+  fireEvent.click(adjust);
+  expect(adjust.getAttribute('aria-expanded')).toBe('true');
+  const form = screen.getByRole('form', { name: 'Ajustar stock de Café' });
+  expect(form.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByLabelText('Cantidad a sumar o restar'));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  expect(screen.queryByRole('form', { name: 'Ajustar stock de Café' })).toBeNull();
+  expect(adjust.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(adjust);
 });
 
 it.each(['CLIENTE', 'SUPER_ADMIN'] as const)('restringe la ruta para %s', async role => {

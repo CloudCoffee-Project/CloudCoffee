@@ -184,7 +184,7 @@ export function AdminPanelPage({ panelRole, section }: AdminPanelPageProps) {
         <div>
           {panelRole === 'ADMIN_CAFETERIA' && context.cafeteriaId ? (
             <span className="admin-panel-badge">
-              Cafetería asignada: {context.cafeteriaId}
+              Cafetería asignada: {context.cafeteriaName ?? 'Nombre no disponible'}
               {context.inventoryCount !== null ? ` · ${context.inventoryCount} ofertas` : ''}
             </span>
           ) : (
@@ -235,6 +235,7 @@ export function AdminPanelPage({ panelRole, section }: AdminPanelPageProps) {
                 panelRole={panelRole}
                 currentUserId={userId}
                 cafeteriaId={context.cafeteriaId}
+                cafeteriaName={context.cafeteriaName}
               />
             ) : (
               <section className="admin-panel-notice" aria-labelledby="admin-section-heading">

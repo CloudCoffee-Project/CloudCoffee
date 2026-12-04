@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { CashierCafeteriaName } from '../components/cashier/CashierCafeteriaName';
 import { PickupValidationPanel } from '../components/cashier/PickupValidationPanel';
 import { useAuth } from '../hooks/useAuth';
 import { formatSantiagoDateTime } from '../services/cafeteriaSales';
@@ -470,6 +471,7 @@ export function CashierOrdersPage() {
       <header className="cashier-orders-header role-banner">
         <div>
           <h1 id="cashier-workspace-title">Panel de Cajero</h1>
+          {hasOperationalAccess && cafeteriaId && <CashierCafeteriaName cafeteriaId={cafeteriaId} />}
           <p className="cashier-orders-subtitle">
             Prepara pedidos y confirma su entrega desde un mismo lugar.
           </p>
