@@ -34,14 +34,20 @@ function storeSession(role: UserRole = 'CLIENTE', exp = Math.floor(Date.now() / 
   return accessToken;
 }
 
-function renderProfile() {
+function renderProfile(path = '/perfil') {
   return render(
     <StrictMode>
-      <MemoryRouter initialEntries={['/perfil']}>
+      <MemoryRouter initialEntries={[path]}>
         <AuthProvider><App /></AuthProvider>
       </MemoryRouter>
     </StrictMode>,
   );
+}
+
+function openAccountMenu() {
+  const summary = screen.getByText('Cuenta', { selector: 'summary' });
+  fireEvent.click(summary);
+  return summary;
 }
 
 function input(label: string) {
@@ -68,6 +74,53 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.unstubAllGlobals();
+});
+
+describe('acciones del menú Cuenta', () => {
+  it('abre Mi Perfil aunque el navegador no enfoque el enlace al hacer clic', async () => {
+    renderProfile('/perfil/cambiar-contrasena');
+    const summary = openAccountMenu();
+    const menu = summary.closest('details');
+
+    fireEvent.focusOut(summary, { relatedTarget: null });
+    expect(menu?.open).toBe(true);
+    fireEvent.click(screen.getByRole('link', { name: 'Mi Perfil' }));
+
+    expect(await screen.findByRole('form', { name: 'Datos del perfil' })).toBeTruthy();
+    expect(menu?.open).toBe(false);
+  });
+
+  it('cierra la sesión aunque el navegador no enfoque el botón al hacer clic', async () => {
+    renderProfile('/perfil/cambiar-contrasena');
+    const summary = openAccountMenu();
+
+    fireEvent.focusOut(summary, { relatedTarget: null });
+    expect(summary.closest('details')?.open).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar Sesión' }));
+
+    expect(await screen.findByRole('heading', { name: 'Iniciar Sesión' })).toBeTruthy();
+    expect(localStorage.getItem('accessToken')).toBeNull();
+    expect(localStorage.getItem('refreshToken')).toBeNull();
+  });
+
+  it('cierra el menú al pulsar fuera, mover el foco fuera o apretar Escape', () => {
+    renderProfile('/perfil/cambiar-contrasena');
+    const summary = openAccountMenu();
+    const menu = summary.closest('details');
+    const outside = screen.getByRole('heading', { name: 'Cambiar contraseña' });
+
+    fireEvent.pointerDown(outside);
+    expect(menu?.open).toBe(false);
+
+    fireEvent.click(summary);
+    fireEvent.focusIn(outside);
+    expect(menu?.open).toBe(false);
+
+    fireEvent.click(summary);
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Mi Perfil' }), { key: 'Escape' });
+    expect(menu?.open).toBe(false);
+    expect(document.activeElement).toBe(summary);
+  });
 });
 
 describe('perfil propio en web (INT2-47)', () => {
