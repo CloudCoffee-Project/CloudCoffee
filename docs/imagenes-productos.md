@@ -28,8 +28,9 @@ Cuando el catálogo esté desplegado, las fotos se pueden cargar con una cuenta 
 desde la sección de catálogo del panel de administración web (`/superadmin/catalogo`)
 o ejecutando `python3 scripts/load-dev-product-images.py --base-url https://api-cloudcoffee.inf.uct.cl`.
 
-En `/superadmin/catalogo`, el SUPER_ADMIN selecciona un producto existente y
-sube JPEG/PNG de hasta 5 MB. El servidor verifica el formato real y limita la
+En `/superadmin/catalogo`, el SUPER_ADMIN abre **Editar** en el producto,
+selecciona un archivo JPEG o PNG de hasta 5 MB en **Foto del producto** y
+pulsa **Guardar cambios del producto**. El servidor verifica el formato real y limita la
 decodificación a 4096 px por lado y cuatro millones de píxeles. Recodifica a PNG,
 genera un UUID y guarda la ruta pública en el campo existente `Product.imageUrl`.
 Una carga fallida conserva la imagen anterior. Las imágenes anteriores se
@@ -38,6 +39,8 @@ conservan para no romper enlaces ya publicados; no se ejecuta una purga automát
 API a través del Gateway:
 
 - `GET /v1/catalog/admin/imagenes/productos?page=0`: SUPER_ADMIN, 100 por página.
+- `PATCH /v1/catalog/admin/productos/{id}`: SUPER_ADMIN, multipart con
+  `producto` (JSON con la versión y los datos de edición) e `imagen` (archivo).
 - `POST /v1/catalog/productos/{id}/imagen`: SUPER_ADMIN, multipart con campo `imagen`.
 - `GET /v1/catalog/imagenes/{uuid}.png`: público, PNG, caché inmutable.
 

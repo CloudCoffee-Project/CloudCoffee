@@ -253,14 +253,25 @@ describe('administración del catálogo maestro desde el panel web (INT2-133)', 
         return Promise.resolve(created);
       }
       if (path === `/v1/catalog/admin/productos/${prodNuevo}` && method === 'PATCH') {
-        const body = JSON.parse(String(options?.body ?? '{}')) as {
-          nombre: string;
-          version: number;
-        };
-        productsDb = productsDb.map((p) =>
-          p.productoId === prodNuevo ? { ...p, nombre: body.nombre, version: body.version + 1 } : p,
-        );
-        return Promise.resolve(productsDb.find((p) => p.productoId === prodNuevo));
+        const form = options?.body;
+        expect(form).toBeInstanceOf(FormData);
+        const parts = form as FormData;
+        const image = parts.get('imagen') as File;
+        expect(image.name).toBe('latte.png');
+        expect(image.type).toBe('image/png');
+        const productPart = parts.get('producto') as File;
+        const reader = new FileReader();
+        return new Promise((resolve) => {
+          reader.onload = () => {
+            const body = JSON.parse(String(reader.result)) as { nombre: string; version: number };
+            expect(body).toEqual({ nombre: 'Latte Caramelo Grande', version: 1 });
+            productsDb = productsDb.map((p) => p.productoId === prodNuevo
+              ? { ...p, nombre: body.nombre, version: body.version + 1, imagenUrl: '/v1/catalog/imagenes/latte.png' }
+              : p);
+            resolve(productsDb.find((p) => p.productoId === prodNuevo));
+          };
+          reader.readAsText(productPart);
+        });
       }
       if (path === `/v1/catalog/admin/productos/${prodNuevo}/baja` && method === 'POST') {
         productsDb = productsDb.map((p) =>
@@ -299,22 +310,13 @@ describe('administración del catálogo maestro desde el panel web (INT2-133)', 
       expect(seenQueries.some((q) => q.includes('page=1'))).toBe(true);
     });
 
-    // Validación por campo en creación: nombre vacío e imagen no HTTPS
-    fireEvent.change(screen.getByLabelText('URL de imagen (HTTPS, opcional)'), {
-      target: { value: 'http://inseguro.cl/foto.jpg' },
-    });
+    expect(screen.queryByRole('tab', { name: 'Imágenes de productos' })).toBeNull();
+    expect(screen.queryByLabelText(/URL de imagen/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Crear producto' }));
     expect(screen.getByText('El nombre del producto es obligatorio.')).toBeTruthy();
-    expect(
-      screen.getByText('La imagen debe ser una URL HTTPS válida de hasta 255 caracteres.'),
-    ).toBeTruthy();
 
-    // Crear producto válido
     fireEvent.change(screen.getByLabelText('Nombre del producto'), {
       target: { value: 'Latte Caramelo' },
-    });
-    fireEvent.change(screen.getByLabelText('URL de imagen (HTTPS, opcional)'), {
-      target: { value: 'https://cdn.cloudcoffee.cl/latte.jpg' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear producto' }));
 
@@ -326,10 +328,23 @@ describe('administración del catálogo maestro desde el panel web (INT2-133)', 
     fireEvent.change(screen.getByLabelText('Nombre al editar producto'), {
       target: { value: 'Latte Caramelo Grande' },
     });
+    expect(screen.queryByLabelText(/URL de imagen/)).toBeNull();
+    const fileInput = screen.getByLabelText('Foto del producto');
+    fireEvent.change(fileInput, {
+      target: { files: [new File(['svg'], 'latte.svg', { type: 'image/svg+xml' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios del producto' }));
+    expect(screen.getByText('Selecciona una imagen JPEG o PNG de hasta 5 MB.')).toBeTruthy();
+    expect(vi.mocked(request).mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+    fireEvent.change(fileInput, {
+      target: { files: [new File(['png'], 'latte.png', { type: 'image/png' })] },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios del producto' }));
     expect(
       await screen.findByText('Producto "Latte Caramelo Grande" actualizado a la versión 2.'),
     ).toBeTruthy();
+    expect((await screen.findByAltText('Latte Caramelo Grande')).getAttribute('src'))
+      .toBe('http://localhost:18080/v1/catalog/imagenes/latte.png');
 
     // Dar de baja lógica con confirmación
     const deactivateButtons = screen.getAllByRole('button', { name: 'Dar de baja' });
