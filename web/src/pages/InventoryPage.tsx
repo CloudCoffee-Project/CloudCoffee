@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../hooks/useAuth';
 import { connectCatalogStockStream } from '../services/catalog';
@@ -35,6 +35,8 @@ function Inventory({ cafeteriaId }: { cafeteriaId: string }) {
   const [editing, setEditing] = useState<InventoryOffer | null>(null);
   const [saving, setSaving] = useState(false);
   const currentRead = useRef<AbortController | null>(null);
+  const adjustmentTrigger = useRef<HTMLButtonElement | null>(null);
+  const adjustmentId = useId();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -110,29 +112,11 @@ function Inventory({ cafeteriaId }: { cafeteriaId: string }) {
     {loading && <p role="status">Consultando inventario…</p>}
     {readError && <p role="alert" className="admin-feedback-error">{readError}</p>}
     {feedback && <p role="status">{feedback}</p>}
-    {data && (data.content.length === 0 ? <p>{query ? 'Sin coincidencias para la búsqueda.' : 'La cafetería aún no tiene ofertas.'}</p> : <>
-      <div className="admin-sales-table-wrapper">
-        <table className="admin-sales-table" aria-label="Ofertas de la cafetería">
-          <thead><tr>{['Producto', 'Estado', 'Disponibles', 'Reservadas', 'Total', 'Versión', 'Ajuste'].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
-          <tbody>{data.content.map(offer => (
-            <tr key={offer.id}>
-              <th scope="row">{offer.productoNombre}</th>
-              <td>{!offer.activa ? 'Retirada' : offer.stock ? 'Disponible' : 'Agotada'}</td>
-              <td>{offer.stock}</td><td>{offer.reservadas}</td><td>{offer.stock + offer.reservadas}</td><td>{offer.version}</td>
-              <td><button type="button" className="admin-btn-secondary" disabled={loading || saving} aria-label={`Ajustar ${offer.productoNombre}`}
-                onClick={() => { setEditing(offer); setFeedback(''); }}>Ajustar</button></td>
-            </tr>
-          ))}</tbody>
-        </table>
-      </div>
-      {data.totalPages > 1 && <nav className="admin-pagination" aria-label="Páginas de inventario">
-        <button disabled={page === 0 || loading || saving} onClick={() => { setEditing(null); setPage(page - 1); }}>Anterior</button>
-        <span>Página {page + 1} de {data.totalPages}</span>
-        <button disabled={page + 1 >= data.totalPages || loading || saving} onClick={() => { setEditing(null); setPage(page + 1); }}>Siguiente</button>
-      </nav>}
-    </>)}
-    {editing && <AdjustmentForm key={`${editing.id}/${editing.version}`} offer={editing} cafeteriaId={cafeteriaId}
-      saving={saving} setSaving={setSaving} onCancel={() => setEditing(null)}
+    {editing && <AdjustmentForm key={`${editing.id}/${editing.version}`} id={adjustmentId} offer={editing} cafeteriaId={cafeteriaId}
+      saving={saving} setSaving={setSaving} onCancel={() => {
+        setEditing(null);
+        adjustmentTrigger.current?.focus();
+      }}
       onDone={message => { setEditing(null); setFeedback(message); refresh(); }}
       onForbidden={message => {
         currentRead.current?.abort();
@@ -144,10 +128,39 @@ function Inventory({ cafeteriaId }: { cafeteriaId: string }) {
         setLoading(false);
       }}
     />}
+    {data && (data.content.length === 0 ? <p>{query ? 'Sin coincidencias para la búsqueda.' : 'La cafetería aún no tiene ofertas.'}</p> : <>
+      <div className="admin-sales-table-wrapper">
+        <table className="admin-sales-table" aria-label="Ofertas de la cafetería">
+          <thead><tr>{['Producto', 'Estado', 'Disponibles', 'Reservadas', 'Total', 'Versión', 'Ajuste'].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
+          <tbody>{data.content.map(offer => (
+            <tr key={offer.id}>
+              <th scope="row">{offer.productoNombre}</th>
+              <td>{!offer.activa ? 'Retirada' : offer.stock ? 'Disponible' : 'Agotada'}</td>
+              <td>{offer.stock}</td><td>{offer.reservadas}</td><td>{offer.stock + offer.reservadas}</td><td>{offer.version}</td>
+              <td><button type="button" className="admin-btn-secondary" disabled={saving}
+                aria-label={`Ajustar ${offer.productoNombre}`}
+                aria-expanded={editing?.id === offer.id}
+                aria-controls={editing?.id === offer.id ? adjustmentId : undefined}
+                onClick={event => {
+                  adjustmentTrigger.current = event.currentTarget;
+                  setEditing(current => current?.id === offer.id ? null : offer);
+                  setFeedback('');
+                }}>Ajustar</button></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      {data.totalPages > 1 && <nav className="admin-pagination" aria-label="Páginas de inventario">
+        <button disabled={page === 0 || loading || saving} onClick={() => { setEditing(null); setPage(page - 1); }}>Anterior</button>
+        <span>Página {page + 1} de {data.totalPages}</span>
+        <button disabled={page + 1 >= data.totalPages || loading || saving} onClick={() => { setEditing(null); setPage(page + 1); }}>Siguiente</button>
+      </nav>}
+    </>)}
   </>;
 }
 
 interface AdjustmentFormProps {
+  id: string;
   offer: InventoryOffer;
   cafeteriaId: string;
   saving: boolean;
@@ -157,12 +170,14 @@ interface AdjustmentFormProps {
   onForbidden: (message: string) => void;
 }
 
-function AdjustmentForm({ offer, cafeteriaId, saving, setSaving, onCancel, onDone, onForbidden }: AdjustmentFormProps) {
+function AdjustmentForm({ id, offer, cafeteriaId, saving, setSaving, onCancel, onDone, onForbidden }: AdjustmentFormProps) {
   const [quantity, setQuantity] = useState('');
   const [reason, setReason] = useState<AdjustmentReason>('REPOSICION');
   const [error, setError] = useState('');
   const intent = useRef<{ cantidad: number; motivo: AdjustmentReason; key: string } | null>(null);
   const pending = useRef<AbortController | null>(null);
+  const quantityInput = useRef<HTMLInputElement>(null);
+  useEffect(() => { quantityInput.current?.focus(); }, []);
   useEffect(() => () => {
     if (pending.current) {
       pending.current.abort();
@@ -217,16 +232,17 @@ function AdjustmentForm({ offer, cafeteriaId, saving, setSaving, onCancel, onDon
     }
   }
 
-  return <form className="admin-form-grid" aria-label={`Ajustar stock de ${offer.productoNombre}`} noValidate onSubmit={submit}>
+  return <form id={id} className="admin-form-grid admin-panel-notice" aria-label={`Ajustar stock de ${offer.productoNombre}`}
+    noValidate onSubmit={submit}>
     <p><strong>{offer.productoNombre}</strong> · {offer.stock} disponibles · Versión {offer.version}</p>
-    <label>Cantidad a sumar o restar<input type="number" min="-10000" max="10000" step="1"
+    <label>Cantidad a sumar o restar<input ref={quantityInput} type="number" min="-10000" max="10000" step="1"
       aria-invalid={Boolean(error)} aria-describedby={error ? 'inventory-adjust-error' : undefined}
       disabled={saving} value={quantity} onChange={e => { setQuantity(e.target.value); setError(''); }} /></label>
     <label>Motivo<select value={reason} onChange={e => { setReason(e.target.value as AdjustmentReason); setError(''); }} disabled={saving}>
       {Object.entries(adjustmentReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select></label>
     <div className="admin-form-actions">
-      <button className="btn-primary" disabled={saving}>{saving ? 'Guardando…' : 'Guardar ajuste'}</button>
+      <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Guardando…' : 'Guardar ajuste'}</button>
       <button type="button" className="admin-btn-secondary" disabled={saving} onClick={onCancel}>Cancelar</button>
     </div>
     {error && <p id="inventory-adjust-error" className="admin-feedback-error" role="alert">{error}</p>}

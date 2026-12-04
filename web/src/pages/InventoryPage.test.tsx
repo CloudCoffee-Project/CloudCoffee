@@ -87,6 +87,26 @@ it.each(['CAJERO', 'ADMIN_CAFETERIA'] as const)('permite consultar y ajustar sol
   expect(stream.cafeteriaIds).toEqual([cafeteria]);
 });
 
+it('abre y enfoca el ajuste de stock mientras el inventario se actualiza', async () => {
+  setup('CAJERO');
+  const adjust = await screen.findByRole<HTMLButtonElement>('button', { name: 'Ajustar Café' });
+  vi.mocked(request).mockImplementationOnce(() => new Promise(() => {}));
+  act(() => stream.onReconnect());
+
+  expect(adjust.disabled).toBe(false);
+  adjust.focus();
+  fireEvent.click(adjust);
+  expect(adjust.getAttribute('aria-expanded')).toBe('true');
+  const form = screen.getByRole('form', { name: 'Ajustar stock de Café' });
+  expect(form.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByLabelText('Cantidad a sumar o restar'));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  expect(screen.queryByRole('form', { name: 'Ajustar stock de Café' })).toBeNull();
+  expect(adjust.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(adjust);
+});
+
 it.each(['CLIENTE', 'SUPER_ADMIN'] as const)('restringe la ruta para %s', async role => {
   setup(role, cafeteria, '/cajero/inventario');
   await waitFor(() => expect(screen.queryByText('Consultando inventario…')).toBeNull());
