@@ -149,10 +149,11 @@ export default function ResultadoPagoScreen() {
       const resultado = estadoDelPago
         ? resultadoDeEstadoPago(estadoDelPago)
         : resultadoDeCompra(actual);
-      if (resultado === 'aprobado') {
-        vaciar();
-      }
+      // Pendiente también vacía: la compra ya fue creada y el carrito no debe
+      // quedar armado mientras el pago se confirma. Rechazado/cancelado/vencido
+      // conservan el carrito para reintentar.
       if (resultado === 'aprobado' || resultado === 'pendiente') {
+        vaciar();
         const activas = actual.ordenes.filter((orden) => orden.estado !== 'cancelado');
         if (activas.length === 1) {
           router.replace({
