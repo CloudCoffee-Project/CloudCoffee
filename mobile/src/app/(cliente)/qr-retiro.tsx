@@ -11,7 +11,7 @@
 // (el enlace histórico desde seguimientos y Mis compras). Al ganar foco vuelve
 // a consultar: recargar o reabrir refleja el estado real del backend.
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ErrorBackend } from '../../components/ErrorBackend';
 import { Presionable } from '../../components/Presionable';
@@ -24,6 +24,7 @@ import { obtenerCompra } from '../../services/compras';
 import { ApiProblem, toApiError } from '../../services/httpClient';
 import { obtenerOrden, obtenerQrRetiro } from '../../services/ordenes';
 import { serializarQrRetiro } from '../../services/qrRetiro';
+import { useOrdenEstado } from '../../hooks/useOrdenEstado';
 import { esCodigoRetiroValido, esEstadoOrden } from '../../types/domain';
 import { etiquetaEstadoOrden, visualEstadoOrden } from '../../utils/estadosOrden';
 import type { EstadoOrden, Orden, QrRetiro, QrRetiroBackend } from '../../types/domain';
@@ -56,6 +57,22 @@ export default function QrRetiroScreen() {
   const [cargando, setCargando] = useState(true);
   // INT4-132: se guarda el error original y la tarjeta compartida lo normaliza.
   const [error, setError] = useState<unknown>(null);
+  const estadoEnVivo = useOrdenEstado(orden?.ordenId ?? ordenParam);
+
+  // Si el cajero valida el QR y la orden pasa a entregado, redirigir al
+  // seguimiento para que el cliente vea el estado final actualizado.
+  useEffect(() => {
+    const estadoActual = estadoEnVivo ?? orden?.estado;
+    if (estadoActual === 'entregado') {
+      router.replace({
+        pathname: '/(cliente)/seguimientos',
+        params: {
+          ...(compraId ? { compraId } : {}),
+          ...((orden?.ordenId ?? ordenParam) ? { ordenId: orden?.ordenId ?? ordenParam } : {}),
+        },
+      });
+    }
+  }, [estadoEnVivo, orden?.estado, orden?.ordenId, ordenParam, compraId, router]);
 
   const recargar = useCallback(async (): Promise<void> => {
     setCargando(true);
@@ -113,11 +130,8 @@ export default function QrRetiroScreen() {
     }, [recargar])
   );
 
-  const estadoBase: EstadoOrden | null = orden
-    ? orden.estado
-    : esEstadoOrden(estadoParam)
-      ? estadoParam
-      : null;
+  const estadoBase: EstadoOrden | null =
+    estadoEnVivo ?? (orden ? orden.estado : esEstadoOrden(estadoParam) ? estadoParam : null);
   const estado: EstadoOrden = estadoBase ?? 'listo_para_retiro';
   const visual = visualEstadoOrden(estado);
 

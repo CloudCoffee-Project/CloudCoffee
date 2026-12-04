@@ -22,7 +22,7 @@
 // validar, navega a la misma pantalla de confirmación de entrega que el QR
 // (confirmacion-entrega.tsx) o muestra el motivo del rechazo en la tarjeta.
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -36,6 +36,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Presionable } from '../../components/Presionable';
 import { useFocusEffect, useRouter } from 'expo-router';
+
+import { useAuth } from '../../context/AuthContext';
+import { subscribeToTopic, topicCafeteriaOrdenes } from '../../services/websocket';
 
 import { fetchPedidosEntrantes, marcarOrdenListaParaRetiro } from '../../services/ordenes';
 import { ApiError, getAccessToken, toApiError } from '../../services/httpClient';
@@ -287,6 +290,8 @@ function ChipFiltro({ activo, etiqueta, onPress, testID }: PropsChipFiltro) {
 
 export default function PedidosEntrantesScreen() {
   const router = useRouter();
+  const { sesion } = useAuth();
+  const refrescoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pedidos, setPedidos] = useState<Orden[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -333,6 +338,41 @@ export default function PedidosEntrantesScreen() {
       void cargarPedidos();
     }, [cargarPedidos])
   );
+
+  // Recarga silenciosa para eventos WS: actualiza la cola sin spinner ni
+  // limpiar pedidos ante un fallo transitorio.
+  const cargarPedidosSilencioso = useCallback(async (): Promise<void> => {
+    try {
+      const data = await fetchPedidosEntrantes(getAccessToken() ?? '');
+      setPedidos(data);
+      setError(null);
+    } catch {
+      // Conserva la cola actual; el próximo foco/refresco manual reintenta.
+    }
+  }, []);
+
+  // Nuevos pedidos/cambios de la cafetería en tiempo real. El backend publica
+  // eventos de orden a /topic/cafeteria/{cafeteriaId}/ordenes; ante cualquier
+  // mensaje refrescamos la cola con debounce para evitar ráfagas.
+  useEffect(() => {
+    const cafeteriaId = sesion?.cafeteriaId;
+    if (!cafeteriaId) return;
+
+    const unsubscribe = subscribeToTopic(topicCafeteriaOrdenes(cafeteriaId), () => {
+      if (refrescoTimer.current) clearTimeout(refrescoTimer.current);
+      refrescoTimer.current = setTimeout(() => {
+        void cargarPedidosSilencioso();
+      }, 700);
+    });
+
+    return () => {
+      if (refrescoTimer.current) {
+        clearTimeout(refrescoTimer.current);
+        refrescoTimer.current = null;
+      }
+      unsubscribe();
+    };
+  }, [sesion?.cafeteriaId, cargarPedidosSilencioso]);
 
   // Valida el folio ingresado y navega a la confirmación de entrega (misma
   // ruta que el QR escaneado en escaner.tsx), o muestra el motivo del rechazo

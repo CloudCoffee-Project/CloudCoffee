@@ -73,7 +73,8 @@ function esCancelacionPicker(error: unknown): boolean {
  */
 export async function guardarBoletaEnDispositivo(
   ordenId: string,
-  bytes: Uint8Array
+  bytes: Uint8Array,
+  folio?: string
 ): Promise<ResultadoGuardadoBoleta> {
   let directorio: Directory;
   try {
@@ -85,18 +86,29 @@ export async function guardarBoletaEnDispositivo(
     throw error;
   }
 
-  const archivo = new File(directorio, nombreBoleta(ordenId));
-  if (archivo.exists) {
-    archivo.delete();
+  const nombre = nombreBoleta(folio ?? ordenId);
+  // En SAF (content://) no se puede usar new File()+create(); el nativo lanza:
+  // "File.create function does not work with SAF content:// uris, use
+  // `Directory.createFile` instead". Se usa createFile y se elimina copia
+  // previa para evitar duplicados ("boleta (1).pdf").
+  try {
+    for (const entrada of directorio.list()) {
+      if (entrada instanceof File && entrada.name === nombre) {
+        entrada.delete();
+      }
+    }
+  } catch {
+    // Si el listado falla, igual intentamos crear el archivo.
   }
-  archivo.create({ intermediates: true, overwrite: true });
+
+  const archivo = directorio.createFile(nombre, 'application/pdf');
   archivo.write(bytes);
   return { estado: 'guardada', uri: archivo.uri };
 }
 
 // Compatibilidad para pruebas/código que aún importe la escritura local.
-export function guardarBoletaPdf(ordenId: string, bytes: Uint8Array): string {
-  const archivo = new File(Paths.document, nombreBoleta(ordenId));
+export function guardarBoletaPdf(ordenId: string, bytes: Uint8Array, folio?: string): string {
+  const archivo = new File(Paths.document, nombreBoleta(folio ?? ordenId));
   if (archivo.exists) {
     archivo.delete();
   }

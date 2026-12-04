@@ -364,7 +364,7 @@ describe('INT4-129: recorrido de compra sin pantallas huérfanas', () => {
     expect(mockConsultarPago).toHaveBeenCalledWith(COMPRA_ID);
     expect(routerMock.replace).toHaveBeenLastCalledWith({
       pathname: '/(cliente)/seguimientos',
-      params: { compraId: COMPRA_ID },
+      params: { compraId: COMPRA_ID, ordenId: 'orden-1' },
     });
     desmontar(resultado);
 

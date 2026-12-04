@@ -7,6 +7,9 @@ import { WS_BASE_URL } from '../config/api';
 // Topics STOMP del dominio de pedidos y stock (notification-service).
 export const topicOrdenEstado = (ordenId: string): string => `/topic/orden/${ordenId}/estado`;
 
+export const topicCafeteriaOrdenes = (cafeteriaId: string): string =>
+  `/topic/cafeteria/${cafeteriaId}/ordenes`;
+
 export const topicCafeteriaStock = (cafeteriaId: string): string =>
   `/topic/cafeteria/${cafeteriaId}/stock`;
 

@@ -273,6 +273,7 @@ httpClient.interceptors.response.use(
 
     // Sin red o sin config (timeout, DNS): rechazar tal cual.
     if (!config || !response) {
+      console.warn('[http] sin respuesta:', config?.method, config?.url, error.code, error.message);
       return Promise.reject(toApiError(error));
     }
 

@@ -126,7 +126,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
     expect(mockObtenerCompra).toHaveBeenCalledWith('compra-123');
     expect(routerMock.replace).toHaveBeenCalledWith({
       pathname: '/(cliente)/seguimientos',
-      params: { compraId: 'compra-123' },
+      params: { compraId: 'compra-123', ordenId: 'orden-1' },
     });
     // Ya no hay botón "Ver QR": la pantalla navega directo a seguimientos.
 
@@ -222,7 +222,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
     expect(mockObtenerCompra).toHaveBeenCalledTimes(2);
     expect(routerMock.replace).toHaveBeenCalledWith({
       pathname: '/(cliente)/seguimientos',
-      params: { compraId: 'compra-123' },
+      params: { compraId: 'compra-123', ordenId: 'orden-1' },
     });
 
     desmontar(tree);
@@ -321,7 +321,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
     expect(mockObtenerCompra).toHaveBeenCalledWith('compra-123');
     expect(routerMock.replace).toHaveBeenCalledWith({
       pathname: '/(cliente)/seguimientos',
-      params: { compraId: 'compra-123' },
+      params: { compraId: 'compra-123', ordenId: 'orden-1' },
     });
 
     desmontar(tree);
@@ -342,7 +342,7 @@ describe('INT4-129: salidas de resultado-pago sin pantallas huérfanas', () => {
     // La pantalla navegó a seguimientos al ganar foco.
     expect(routerMock.replace).toHaveBeenCalledWith({
       pathname: '/(cliente)/seguimientos',
-      params: { compraId: 'compra-123' },
+      params: { compraId: 'compra-123', ordenId: 'orden-1' },
     });
 
     desmontar(tree);
@@ -359,7 +359,7 @@ describe('INT4-129: salidas de resultado-pago sin pantallas huérfanas', () => {
 
     expect(routerMock.replace).toHaveBeenCalledWith({
       pathname: '/(cliente)/seguimientos',
-      params: { compraId: 'compra-123' },
+      params: { compraId: 'compra-123', ordenId: 'orden-1' },
     });
 
     desmontar(tree);

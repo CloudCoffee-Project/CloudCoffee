@@ -41,6 +41,15 @@ jest.mock('../hooks/useOrdenEstado', () => ({
   useOrdenEstado: jest.fn(() => null),
 }));
 
+jest.mock('../context/AuthContext', () => ({
+  useAuth: jest.fn(() => ({ sesion: { cafeteriaId: 'caf-1' } })),
+}));
+
+jest.mock('../services/websocket', () => ({
+  subscribeToTopic: jest.fn(() => jest.fn()),
+  topicCafeteriaOrdenes: jest.fn((id: string) => `/topic/cafeteria/${id}/ordenes`),
+}));
+
 const mockGetAccessToken = getAccessToken as unknown as jest.Mock;
 const mockFetchPedidos = fetchPedidosEntrantes as unknown as jest.Mock;
 const mockMarcarListo = marcarOrdenListaParaRetiro as unknown as jest.Mock;

@@ -106,7 +106,8 @@ export default function DetalleOrdenScreen() {
 
     try {
       const bytes = await descargarBoleta(ordenId);
-      const resultado = await guardarBoletaEnDispositivo(ordenId, bytes);
+      const folio = orden?.codigoOrden?.trim() || ordenId;
+      const resultado = await guardarBoletaEnDispositivo(ordenId, bytes, folio);
       if (resultado.estado === 'cancelada') {
         setMensajeExito(null);
         return;
@@ -150,8 +151,6 @@ export default function DetalleOrdenScreen() {
             <View style={styles.badge}>
               <Text style={styles.badgeText}>BOLETA</Text>
             </View>
-            <Text style={styles.title}>Tu boleta</Text>
-            <Text style={styles.subtitle}>La boleta se genera en PDF al confirmarse el pago.</Text>
 
             {orden ? (
               <View style={styles.card}>
@@ -187,9 +186,9 @@ export default function DetalleOrdenScreen() {
               </View>
             ) : (
               <View style={styles.card}>
-                <Text style={styles.orderLabel}>N° DE PEDIDO</Text>
+                <Text style={styles.orderLabel}>FOLIO</Text>
                 <Text style={styles.orderId} numberOfLines={1} ellipsizeMode="middle">
-                  #{ordenId}
+                  Cargando…
                 </Text>
                 <View style={styles.divider} />
                 <View style={styles.detailRow}>
