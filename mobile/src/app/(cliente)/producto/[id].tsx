@@ -41,7 +41,7 @@
 // acentos amarillos y bordes cálidos) replicada del mockup web.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Presionable } from '../../../components/Presionable';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -52,6 +52,7 @@ import {
   listarCategorias,
   obtenerProducto,
   ordenarOfertasPorPrecio,
+  resolverImagenProducto,
 } from '../../../services/catalog';
 import { ApiProblem, toApiError } from '../../../services/httpClient';
 import {
@@ -76,6 +77,23 @@ function estaAgotada(oferta: Oferta | null): boolean {
 
 // Cuánto queda en pantalla el aviso de "agregado al carrito" antes de irse solo.
 const AVISO_MS = 2000;
+
+function ImagenDetalleProducto({ imagenUrl }: { imagenUrl: string | null }) {
+  const [fallo, setFallo] = useState(false);
+  const uri = resolverImagenProducto(imagenUrl);
+  if (!uri || fallo) return null;
+  return (
+    <View style={styles.imagenDetalleContenedor}>
+      <Image
+        source={{ uri }}
+        style={styles.imagenDetalle}
+        resizeMode="cover"
+        onError={() => setFallo(true)}
+        accessibilityIgnoresInvertColors
+      />
+    </View>
+  );
+}
 
 export default function DetalleProductoScreen() {
   const router = useRouter();
@@ -403,6 +421,7 @@ export default function DetalleProductoScreen() {
         showsVerticalScrollIndicator={false}
         testID="producto-detalle-scroll"
       >
+        <ImagenDetalleProducto imagenUrl={producto?.imagenUrl ?? null} />
         <View style={styles.categoriaFila}>
           {nombreCategoria ? (
             <View style={styles.categoriaPill}>
@@ -649,6 +668,19 @@ const styles = StyleSheet.create({
   },
   esqueletoLinea: {
     marginTop: tokens.espaciado.xxs,
+  },
+  imagenDetalleContenedor: {
+    width: '100%',
+    height: 190,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: '#F3EEE5',
+    borderWidth: 1,
+    borderColor: '#EFE9DE',
+  },
+  imagenDetalle: {
+    width: '100%',
+    height: '100%',
   },
   categoriaFila: {
     flexDirection: 'row',

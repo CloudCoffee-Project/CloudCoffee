@@ -20,6 +20,7 @@ import type { AxiosError } from 'axios';
 
 import { ErrorBackend } from '../../components/ErrorBackend';
 import { Presionable } from '../../components/Presionable';
+import { useCarrito } from '../../context/CarritoContext';
 import { obtenerCompra } from '../../services/compras';
 import { ApiProblem, toApiError } from '../../services/httpClient';
 import { consultarPago } from '../../services/pagos';
@@ -106,6 +107,7 @@ export default function ResultadoPagoScreen() {
   // Se guarda el error original: la tarjeta compartida lo normaliza con
   // toApiError, para que un cambio de formato se arregle en un solo lugar.
   const [error, setError] = useState<unknown>(null);
+  const { vaciar } = useCarrito();
 
   const recargar = useCallback(async (): Promise<void> => {
     if (!compraId) {
@@ -147,6 +149,9 @@ export default function ResultadoPagoScreen() {
       const resultado = estadoDelPago
         ? resultadoDeEstadoPago(estadoDelPago)
         : resultadoDeCompra(actual);
+      if (resultado === 'aprobado') {
+        vaciar();
+      }
       if (resultado === 'aprobado' || resultado === 'pendiente') {
         const activas = actual.ordenes.filter((orden) => orden.estado !== 'cancelado');
         if (activas.length === 1) {
@@ -166,7 +171,7 @@ export default function ResultadoPagoScreen() {
     } finally {
       setCargando(false);
     }
-  }, [compraId]);
+  }, [compraId, vaciar]);
 
   useFocusEffect(
     useCallback(() => {

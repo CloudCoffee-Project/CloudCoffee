@@ -298,7 +298,11 @@ function configurarConsulta(estado: EstadoPago, pagoId: string, estadoOrden: Est
 async function renderizarResultado(params: ParamsResultado): Promise<ReactTestRenderer> {
   limpiarRouter();
   mockUseLocalSearchParams.mockReturnValue(params);
-  return renderizarConFoco(<ResultadoPagoScreen />);
+  return renderizarConFoco(
+    <CarritoProvider>
+      <ResultadoPagoScreen />
+    </CarritoProvider>
+  );
 }
 
 async function renderizarQr(params: Record<string, string>): Promise<ReactTestRenderer> {

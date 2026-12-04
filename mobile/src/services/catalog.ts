@@ -40,6 +40,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { API_BASE_URL } from '../config/api';
 import { ApiError, httpClient } from './httpClient';
 import { CAMPUS_STORAGE_KEY } from './campus';
 import type { Campus, Categoria, Oferta, Producto } from '../types/domain';
@@ -79,16 +80,16 @@ interface PaginaSpring<T> {
   content: T[];
 }
 
-// ProductResponse del catalog-service. `imagenUrl` y `estado` los manda el
-// backend pero no están en Producto del dominio: la app no muestra la foto del
-// producto (usa un ícono neutro) ni cambia el estilo por su estado, así que no
-// se leen. El estado lo aplica el backend en la propia consulta (solo devuelve
-// productos con oferta disponible en cafetería abierta del campus).
+// ProductResponse del catalog-service. `imagenUrl` la expone el backend como
+// ruta relativa (/v1/catalog/imagenes/{key}.png) o null; `estado` lo aplica el
+// backend en la consulta (solo devuelve productos con oferta disponible en
+// cafetería abierta del campus) y no se mapea al dominio.
 interface ProductoResponse {
   id: string;
   categoriaId: string;
   nombre: string;
   descripcion: string;
+  imagenUrl?: string | null;
 }
 
 // ProductOfferResponse del catalog-service.
@@ -120,12 +121,23 @@ function mapearOferta(dto: OfertaResponse): Oferta {
   };
 }
 
+// Resuelve la URL de imagen del catálogo a una URL absoluta del gateway.
+// El backend la guarda como ruta relativa (/v1/catalog/imagenes/{key}.png).
+export function resolverImagenProducto(imagenUrl: string | null | undefined): string | null {
+  if (!imagenUrl) return null;
+  if (/^https?:\/\//i.test(imagenUrl)) return imagenUrl;
+  const base = API_BASE_URL.replace(/\/+$/, '');
+  const ruta = imagenUrl.startsWith('/') ? imagenUrl : `/${imagenUrl}`;
+  return `${base}${ruta}`;
+}
+
 function mapearProducto(dto: ProductoResponse): Producto {
   return {
     id: dto.id,
     nombre: dto.nombre,
     descripcion: dto.descripcion,
     categoriaId: dto.categoriaId,
+    imagenUrl: dto.imagenUrl ?? null,
   };
 }
 
