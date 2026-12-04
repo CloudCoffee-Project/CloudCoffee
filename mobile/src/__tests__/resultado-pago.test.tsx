@@ -149,6 +149,7 @@ describe('pantalla resultado-pago (estado real de Order)', () => {
 
     const tree = await renderizarResultado();
 
+    expect(mockVaciar).toHaveBeenCalledTimes(1);
     expect(routerMock.replace).toHaveBeenCalledWith({
       pathname: '/(cliente)/seguimientos',
       params: { compraId: 'compra-123', ordenId: 'orden-1' },
