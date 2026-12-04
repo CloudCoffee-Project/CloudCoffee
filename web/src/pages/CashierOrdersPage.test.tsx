@@ -149,6 +149,29 @@ describe('CashierOrdersPage (INT2-62)', () => {
     globalThis.WebSocket = originalWebSocket;
   });
 
+  it('muestra la cafetería asignada aunque todavía no tenga pedidos', async () => {
+    localStorage.setItem('accessToken', createJwt({
+      sub: 'cajero-1',
+      role: 'CAJERO',
+      cafeteriaId: 'caf-1',
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    }));
+    vi.mocked(httpClient.request).mockImplementation(async (path) => {
+      if (path === '/v1/catalog/campus') {
+        return [{ id: 'campus-1', nombre: 'Campus', cafeterias: [
+          { id: 'caf-2', nombre: 'Cafetería Norte' },
+          { id: 'caf-1', nombre: 'Cafetería Central' },
+        ] }];
+      }
+      return { ...sampleOrdersPage, content: [], totalElements: 0, totalPages: 0, empty: true };
+    });
+
+    renderCashierRoute();
+
+    expect(await screen.findByText('Cafetería asignada: Cafetería Central')).toBeTruthy();
+    expect(screen.queryByText(/Cafetería Norte/)).toBeNull();
+  });
+
   it('lista los pedidos de la cafetería autorizada y permite filtrar por estado y código', async () => {
     const token = createJwt({
       sub: 'cajero-1',

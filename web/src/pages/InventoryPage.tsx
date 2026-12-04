@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { CashierCafeteriaName } from '../components/cashier/CashierCafeteriaName';
 import { useAuth } from '../hooks/useAuth';
 import { connectCatalogStockStream } from '../services/catalog';
 import { type SpringPage } from '../services/cafeteriaAdmin';
@@ -16,12 +17,13 @@ export function InventoryPage() {
   return (
     <section className={role === 'CAJERO' ? 'admin-panel' : 'admin-panel-notice'}>
       {role === 'CAJERO' && <Link to="/cajero">Volver a pedidos</Link>}
-      <Inventory key={JSON.stringify([role, userId, cafeteriaId])} cafeteriaId={cafeteriaId} />
+      <Inventory key={JSON.stringify([role, userId, cafeteriaId])} cafeteriaId={cafeteriaId}
+        showCafeteria={role === 'CAJERO'} />
     </section>
   );
 }
 
-function Inventory({ cafeteriaId }: { cafeteriaId: string }) {
+function Inventory({ cafeteriaId, showCafeteria }: { cafeteriaId: string; showCafeteria: boolean }) {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -103,6 +105,7 @@ function Inventory({ cafeteriaId }: { cafeteriaId: string }) {
 
   return <>
     <h2>Inventario y stock</h2>
+    {showCafeteria && authorized && <CashierCafeteriaName cafeteriaId={cafeteriaId} />}
     <p>El total suma las unidades disponibles y las reservadas. Cada ajuste suma o resta unidades disponibles y conserva las reservas.</p>
     <form className="admin-filters-bar" onSubmit={applySearch}>
       <label>Buscar producto<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
