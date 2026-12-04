@@ -280,7 +280,11 @@ export default function SeguimientosScreen() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 16 }]}>
       <View style={styles.header}>
-        <Presionable onPress={() => router.back()} hitSlop={12} style={styles.backButton}>
+        <Presionable
+          onPress={() => router.replace('/(cliente)/mis-compras')}
+          hitSlop={12}
+          style={styles.backButton}
+        >
           <Text style={styles.backText}>← Volver</Text>
         </Presionable>
         <Text style={styles.headerTitle}>Seguimiento</Text>

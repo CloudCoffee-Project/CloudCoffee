@@ -278,6 +278,9 @@ export interface Producto {
   nombre: string;
   descripcion: string;
   categoriaId: string;
+  // URL relativa que entrega el catálogo (p. ej. /v1/catalog/imagenes/{key}.png),
+  // o null cuando el producto no tiene foto. El cliente la resuelve contra el gateway.
+  imagenUrl: string | null;
   // Ofertas del producto en las cafeterias del campus consultado. El backend
   // las agrupa desde Offer (que tiene la FK product_id) y acota el resultado al
   // campus del parametro: lo que llega aca pertenece a la sede activa.

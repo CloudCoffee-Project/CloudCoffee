@@ -4,8 +4,8 @@
 // NO confía en params de retorno: consulta PRIMERO
 // GET /v1/compras/{compraId}/pago y después GET /v1/compras/{compraId}.
 // Decide con el estado real del backend:
-//   - aprobado  → /(cliente)/qr-retiro con el compraId (el QR lo habilita Order).
-//   - pendiente → /(cliente)/seguimientos (orden en vivo con GET + WebSocket).
+//   - aprobado/pendiente con 1 orden activa → /(cliente)/seguimientos (orden en vivo).
+//   - aprobado/pendiente con varias órdenes  → /(cliente)/mis-compras (compra multi-cafetería).
 //   - rechazado → esta misma vista ofrece volver al carrito, que NO se vació.
 //   - sin pago / error → vista de "no pudimos confirmar" con reintento.
 //
@@ -20,6 +20,7 @@ import type { AxiosError } from 'axios';
 
 import { ErrorBackend } from '../../components/ErrorBackend';
 import { Presionable } from '../../components/Presionable';
+import { useCarrito } from '../../context/CarritoContext';
 import { obtenerCompra } from '../../services/compras';
 import { ApiProblem, toApiError } from '../../services/httpClient';
 import { consultarPago } from '../../services/pagos';
@@ -106,6 +107,7 @@ export default function ResultadoPagoScreen() {
   // Se guarda el error original: la tarjeta compartida lo normaliza con
   // toApiError, para que un cambio de formato se arregle en un solo lugar.
   const [error, setError] = useState<unknown>(null);
+  const { vaciar } = useCarrito();
 
   const recargar = useCallback(async (): Promise<void> => {
     if (!compraId) {
@@ -142,20 +144,24 @@ export default function ResultadoPagoScreen() {
 
       // Navegación por estado REAL, no por el params con el que se abrió la
       // pantalla. replace para que volver atrás no reabra el checkout.
+      // Si la compra tiene más de una orden activa (multi-cafetería), se va a
+      // Mis Compras para no forzar el seguimiento de una sola orden.
       const resultado = estadoDelPago
         ? resultadoDeEstadoPago(estadoDelPago)
         : resultadoDeCompra(actual);
       if (resultado === 'aprobado') {
-        router.replace({
-          pathname: '/(cliente)/seguimientos',
-          params: { compraId },
-        });
-      } else if (resultado === 'pendiente') {
-        const ordenId = actual.ordenes.find((orden) => orden.estado !== 'cancelado')?.ordenId;
-        router.replace({
-          pathname: '/(cliente)/seguimientos',
-          params: ordenId ? { compraId, ordenId } : { compraId },
-        });
+        vaciar();
+      }
+      if (resultado === 'aprobado' || resultado === 'pendiente') {
+        const activas = actual.ordenes.filter((orden) => orden.estado !== 'cancelado');
+        if (activas.length === 1) {
+          router.replace({
+            pathname: '/(cliente)/seguimientos',
+            params: { compraId, ordenId: activas[0].ordenId },
+          });
+        } else {
+          router.replace('/(cliente)/mis-compras');
+        }
       }
     } catch (thrown) {
       const apiError = toApiError(thrown as AxiosError<ApiProblem>);
@@ -165,7 +171,7 @@ export default function ResultadoPagoScreen() {
     } finally {
       setCargando(false);
     }
-  }, [compraId]);
+  }, [compraId, vaciar]);
 
   useFocusEffect(
     useCallback(() => {
@@ -272,15 +278,24 @@ export default function ResultadoPagoScreen() {
           {estado === 'pendiente' && (
             <Presionable
               style={[styles.boton, { backgroundColor: contenido.color }]}
-              onPress={() =>
-                router.replace({
-                  pathname: '/(cliente)/seguimientos',
-                  params: { compraId },
-                })
-              }
+              onPress={() => {
+                const activas = (compra?.ordenes ?? []).filter((o) => o.estado !== 'cancelado');
+                if (activas.length === 1) {
+                  router.replace({
+                    pathname: '/(cliente)/seguimientos',
+                    params: { compraId, ordenId: activas[0].ordenId },
+                  });
+                } else {
+                  router.replace('/(cliente)/mis-compras');
+                }
+              }}
               testID="resultado-ir-seguimiento"
             >
-              <Text style={styles.botonTexto}>Seguir mi pedido</Text>
+              <Text style={styles.botonTexto}>
+                {(compra?.ordenes ?? []).filter((o) => o.estado !== 'cancelado').length === 1
+                  ? 'Seguir mi pedido'
+                  : 'Ver mis compras'}
+              </Text>
             </Presionable>
           )}
 

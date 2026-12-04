@@ -91,7 +91,7 @@ describe('pantalla de detalle de orden (boleta)', () => {
     await act(async () => {});
 
     expect(mockDescargarBoleta).toHaveBeenCalledWith('orden-1');
-    expect(mockGuardarBoleta).toHaveBeenCalledWith('orden-1', bytesDePdf);
+    expect(mockGuardarBoleta).toHaveBeenCalledWith('orden-1', bytesDePdf, 'orden-1');
 
     const exito = tree.root.findByProps({ testID: 'boleta-exito' });
     expect(textoDe(exito)).toContain('Boleta descargada en tu dispositivo');

@@ -29,7 +29,7 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { httpClient } from './httpClient';
+import { getAccessToken, httpClient } from './httpClient';
 
 // En Expo Go (Android, SDK 53+) importar expo-notifications lanza
 // "Android Push notifications was removed from Expo Go" y tumbaría toda la app
@@ -105,6 +105,7 @@ export function configurarManejadorNotificaciones(): void {
 
 // Android 8+ exige un canal por notificación; Android 13+ además pide crear
 // al menos un canal ANTES de solicitar el token. Es un no-op en iOS.
+
 export async function crearCanalPedidos(
   onAndroid: boolean = Platform.OS === 'android'
 ): Promise<void> {
@@ -167,6 +168,9 @@ export async function registrarPush(
         mensaje: 'Push no disponible: requiere un development build (no funciona en Expo Go).',
       };
     }
+    if (!getAccessToken()) {
+      return { permiso: false, token: null, mensaje: 'Sin sesión activa: registro push omitido.' };
+    }
 
     await crearCanalPedidos(onAndroid);
 
@@ -195,6 +199,9 @@ export async function registrarPush(
 //   Body: { "token": "...", "plataforma": "android" | "ios", "tipoToken": "FCM" | "APNS" }
 // Responde 204. Repetir el alta es idempotente (upsert por hash del token), así
 // que un segundo login o un reinicio con sesión guardada no duplica el registro.
+let ultimoRegistrado: string | null = null;
+let altaEnCurso: { token: string; promesa: Promise<void> } | null = null;
+
 export async function registrarTokenEnBackend(token: string): Promise<void> {
   const cuerpo = cuerpoDeviceToken(token);
   if (!cuerpo) {
@@ -202,13 +209,22 @@ export async function registrarTokenEnBackend(token: string): Promise<void> {
     return;
   }
 
-  try {
-    await httpClient.post(DEVICE_TOKEN_ENDPOINT, cuerpo);
-  } catch (error) {
-    // El registro local ya quedó guardado: una falla de red no puede impedir
-    // el login. El próximo arranque con sesión reintentará el alta.
-    console.warn('[push] No se pudo registrar el device token en el backend:', error);
-  }
+  if (token === ultimoRegistrado) return;
+  if (altaEnCurso?.token === token) return altaEnCurso.promesa;
+
+  const promesa = (async () => {
+    try {
+      await httpClient.post(DEVICE_TOKEN_ENDPOINT, cuerpo);
+      ultimoRegistrado = token;
+    } catch (error) {
+      console.warn('[push] No se pudo registrar el device token en el backend:', error);
+    } finally {
+      altaEnCurso = null;
+    }
+  })();
+
+  altaEnCurso = { token, promesa };
+  return promesa;
 }
 
 // Elimina el registro del dispositivo en el backend vía el API Gateway.
@@ -240,6 +256,7 @@ export async function eliminarRegistroPush(): Promise<void> {
     await eliminarTokenEnBackend(token);
   }
   await limpiarTokenGuardado();
+  ultimoRegistrado = null;
 }
 
 // Persiste el token localmente para re-registrarlo sin depender de la sesión.

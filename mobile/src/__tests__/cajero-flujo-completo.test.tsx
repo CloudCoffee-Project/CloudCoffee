@@ -54,6 +54,15 @@ jest.mock('../hooks/useOrdenEstado', () => ({
   useOrdenEstado: jest.fn(() => null),
 }));
 
+jest.mock('../context/AuthContext', () => ({
+  useAuth: jest.fn(() => ({ sesion: { cafeteriaId: 'caf-1' } })),
+}));
+
+jest.mock('../services/websocket', () => ({
+  subscribeToTopic: jest.fn(() => jest.fn()),
+  topicCafeteriaOrdenes: jest.fn((id: string) => `/topic/cafeteria/${id}/ordenes`),
+}));
+
 jest.mock('expo-router', () => {
   const base = jest.requireActual('../test-utils').expoRouterMock;
   const React = jest.requireActual('react');

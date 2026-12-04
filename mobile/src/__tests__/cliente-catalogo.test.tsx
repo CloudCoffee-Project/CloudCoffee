@@ -91,6 +91,7 @@ function producto(id: string, over: Partial<Producto> = {}): Producto {
     nombre: `Producto ${id}`,
     descripcion: `Descripción ${id}`,
     categoriaId: 'cat-bebidas',
+    imagenUrl: null,
     // ofertaId derivado del producto para que cada fila tenga su propio testID.
     offers: [oferta({ ofertaId: `oferta-${id}` })],
     ...over,

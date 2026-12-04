@@ -31,7 +31,7 @@
 // colores y medidas salen de src/theme/tokens.ts (INT4-107).
 
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Presionable } from '../../components/Presionable';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -45,6 +45,7 @@ import {
   listarCategorias,
   listarProductos,
   ordenarOfertasPorPrecio,
+  resolverImagenProducto,
 } from '../../services/catalog';
 import { ApiProblem, toApiError } from '../../services/httpClient';
 import { useCarrito } from '../../context/CarritoContext';
@@ -130,6 +131,23 @@ function formatearDisponibilidad(oferta: Oferta, enCarrito: number): string {
     return `${oferta.stock} en tu carrito`;
   }
   return `${restante} disp.`;
+}
+
+function ImagenProducto({ imagenUrl }: { imagenUrl: string | null }) {
+  const [fallo, setFallo] = useState(false);
+  const uri = resolverImagenProducto(imagenUrl);
+  if (!uri || fallo) {
+    return <Text style={styles.productIconText}>🍴</Text>;
+  }
+  return (
+    <Image
+      source={{ uri }}
+      style={styles.productImage}
+      resizeMode="cover"
+      onError={() => setFallo(true)}
+      accessibilityIgnoresInvertColors
+    />
+  );
 }
 
 export default function CatalogoProductosScreen() {
@@ -370,7 +388,7 @@ export default function CatalogoProductosScreen() {
             >
               <View style={styles.productHeader}>
                 <View style={styles.productIconContainer}>
-                  <Text style={styles.productIconText}>🍴</Text>
+                  <ImagenProducto imagenUrl={item.imagenUrl} />
                 </View>
                 <View style={styles.productDetails}>
                   <Text style={styles.productTitle}>{item.nombre}</Text>
@@ -669,9 +687,14 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radios.md,
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
   },
   productIconText: {
     fontSize: tokens.tipografia.tamano.subtitulo,
+  },
+  productImage: {
+    width: '100%',
+    height: '100%',
   },
   productDetails: {
     flex: 1,

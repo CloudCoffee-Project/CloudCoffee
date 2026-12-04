@@ -298,7 +298,11 @@ function configurarConsulta(estado: EstadoPago, pagoId: string, estadoOrden: Est
 async function renderizarResultado(params: ParamsResultado): Promise<ReactTestRenderer> {
   limpiarRouter();
   mockUseLocalSearchParams.mockReturnValue(params);
-  return renderizarConFoco(<ResultadoPagoScreen />);
+  return renderizarConFoco(
+    <CarritoProvider>
+      <ResultadoPagoScreen />
+    </CarritoProvider>
+  );
 }
 
 async function renderizarQr(params: Record<string, string>): Promise<ReactTestRenderer> {
@@ -364,7 +368,7 @@ describe('INT4-129: recorrido de compra sin pantallas huérfanas', () => {
     expect(mockConsultarPago).toHaveBeenCalledWith(COMPRA_ID);
     expect(routerMock.replace).toHaveBeenLastCalledWith({
       pathname: '/(cliente)/seguimientos',
-      params: { compraId: COMPRA_ID },
+      params: { compraId: COMPRA_ID, ordenId: 'orden-1' },
     });
     desmontar(resultado);
 

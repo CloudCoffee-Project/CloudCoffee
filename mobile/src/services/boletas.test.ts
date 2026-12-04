@@ -5,7 +5,45 @@ import { httpClient } from './httpClient';
 import { ORDENES_ENDPOINT } from './ordenes';
 import { descargarBoleta, guardarBoletaEnDispositivo, guardarBoletaPdf } from './boletas';
 
-const mockArchivosCreados: mockArchivoFalso[] = [];
+jest.mock('expo-file-system', () => {
+  const mockArchivosCreados: any[] = [];
+  const MockFileCtor: any = jest.fn((...segmentos: (string | { uri: string })[]) => {
+    const partes = segmentos.map((s) => (typeof s === 'string' ? s : s.uri));
+    const obj: any = {
+      exists: false,
+      uri: partes.join('/'),
+      escrito: null,
+      borrado: false,
+      get name() {
+        const p = this.uri.split('/');
+        return p[p.length - 1] ?? '';
+      },
+      create() {
+        this.exists = true;
+      },
+      delete() {
+        this.exists = false;
+        this.borrado = true;
+      },
+      write(c: Uint8Array) {
+        this.escrito = c;
+      },
+    };
+    Object.setPrototypeOf(obj, MockFileCtor.prototype);
+    mockArchivosCreados.push(obj);
+    return obj;
+  });
+  return {
+    File: MockFileCtor,
+    Directory: { pickDirectoryAsync: jest.fn() },
+    Paths: { document: { uri: 'file:///documentos' }, cache: { uri: 'file:///cache' } },
+    __mockArchivosCreados: mockArchivosCreados,
+  };
+});
+
+const { Directory, __mockArchivosCreados } = jest.requireMock('expo-file-system') as any;
+const mockArchivosCreados: any[] = __mockArchivosCreados;
+const mockPickDirectoryAsync = Directory.pickDirectoryAsync as jest.Mock;
 
 class mockArchivoFalso {
   exists = false;
@@ -17,6 +55,11 @@ class mockArchivoFalso {
     const partes = segmentos.map((s) => (typeof s === 'string' ? s : s.uri));
     this.uri = partes.join('/');
     mockArchivosCreados.push(this);
+  }
+
+  get name(): string {
+    const partes = this.uri.split('/');
+    return partes[partes.length - 1] ?? '';
   }
 
   create(): void {
@@ -32,16 +75,6 @@ class mockArchivoFalso {
     this.escrito = contenido;
   }
 }
-
-const mockPickDirectoryAsync = jest.fn();
-
-jest.mock('expo-file-system', () => ({
-  File: jest.fn((...segmentos: (string | { uri: string })[]) => new mockArchivoFalso(...segmentos)),
-  Directory: {
-    pickDirectoryAsync: (...args: unknown[]) => mockPickDirectoryAsync(...args),
-  },
-  Paths: { document: { uri: 'file:///documentos' }, cache: { uri: 'file:///cache' } },
-}));
 
 const bytesDePdf = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // "%PDF"
 
@@ -153,17 +186,27 @@ describe('guardarBoletaEnDispositivo', () => {
     jest.restoreAllMocks();
   });
 
-  it('guarda el PDF en la carpeta elegida por el usuario', async () => {
-    mockPickDirectoryAsync.mockResolvedValue({ uri: 'content://descargas' });
+  it('guarda el PDF en la carpeta elegida por el usuario usando el folio (SAF createFile)', async () => {
+    const directorioMock = {
+      uri: 'content://descargas',
+      list: jest.fn(() => []),
+      createFile: jest.fn((name: string, _mime: string | null) => {
+        const archivo = new mockArchivoFalso('content://descargas', name);
+        archivo.exists = true;
+        return archivo;
+      }),
+    };
+    mockPickDirectoryAsync.mockResolvedValue(directorioMock);
 
-    const resultado = await guardarBoletaEnDispositivo('orden-1', bytesDePdf);
+    const resultado = await guardarBoletaEnDispositivo('orden-1', bytesDePdf, 'CC-9801');
 
     expect(mockPickDirectoryAsync).toHaveBeenCalled();
+    expect(directorioMock.createFile).toHaveBeenCalledWith('boleta-CC-9801.pdf', 'application/pdf');
     expect(resultado).toEqual({
       estado: 'guardada',
-      uri: 'content://descargas/boleta-orden-1.pdf',
+      uri: 'content://descargas/boleta-CC-9801.pdf',
     });
-    const archivo = mockArchivosCreados[0];
+    const archivo = mockArchivosCreados[mockArchivosCreados.length - 1];
     expect(archivo.escrito).toEqual(bytesDePdf);
   });
 

@@ -99,6 +99,7 @@ function producto(offers: Oferta[]): Producto {
     nombre: 'Café Americano 12oz',
     descripcion: 'Espresso doble con agua caliente.',
     categoriaId: 'cat-bebidas',
+    imagenUrl: null,
     offers,
   };
 }

@@ -53,6 +53,7 @@ const productoMock: Producto = {
   nombre: 'Café Americano 12oz',
   descripcion: 'Espresso doble con agua caliente.',
   categoriaId: 'cat-1',
+  imagenUrl: null,
   offers: [ofertaMock],
 };
 
@@ -197,7 +198,7 @@ describe('listarProductos', () => {
     ]);
   });
 
-  it('no deja pasar los campos que el dominio no tiene', async () => {
+  it('mapea imagenUrl y no deja pasar campos que el dominio no tiene', async () => {
     getPorRuta({
       [PRODUCTOS_ENDPOINT]: paginaDeProductos,
       [`${PRODUCTOS_ENDPOINT}/prod-1/ofertas`]: [ofertaDto],
@@ -205,7 +206,7 @@ describe('listarProductos', () => {
 
     const [producto] = await listarProductos('campus-1');
 
-    expect(producto).not.toHaveProperty('imagenUrl');
+    expect(producto.imagenUrl).toBeNull();
     expect(producto).not.toHaveProperty('estado');
   });
 

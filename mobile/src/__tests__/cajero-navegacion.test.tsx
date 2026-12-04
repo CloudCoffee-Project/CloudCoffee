@@ -59,6 +59,15 @@ jest.mock('../hooks/useOrdenEstado', () => ({
   useOrdenEstado: jest.fn(() => null),
 }));
 
+jest.mock('../context/AuthContext', () => ({
+  useAuth: jest.fn(() => ({ sesion: { cafeteriaId: 'caf-1' } })),
+}));
+
+jest.mock('../services/websocket', () => ({
+  subscribeToTopic: jest.fn(() => jest.fn()),
+  topicCafeteriaOrdenes: jest.fn((id: string) => `/topic/cafeteria/${id}/ordenes`),
+}));
+
 type NavigatorDoble = jest.Mock & { Screen: () => null };
 const { Stack, Tabs } = jest.requireMock('expo-router') as {
   Stack: NavigatorDoble;
