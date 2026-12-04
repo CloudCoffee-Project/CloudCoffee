@@ -1,12 +1,16 @@
 package cl.cloudcoffee.catalog_service.images;
 
 import cl.cloudcoffee.catalog_service.dto.CampusAdminResponse;
+import cl.cloudcoffee.catalog_service.dto.EditarProductoRequest;
+import cl.cloudcoffee.catalog_service.dto.ProductAdminResponse;
 import cl.cloudcoffee.catalog_service.model.entity.Product;
 import cl.cloudcoffee.catalog_service.repository.CampusRepository;
 import cl.cloudcoffee.catalog_service.repository.ProductRepository;
+import cl.cloudcoffee.catalog_service.service.CatalogAdministrationService;
 import cl.cloudcoffee.errors.BusinessException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.validation.Valid;
 import java.net.URI;
 import java.time.Duration;
 import java.util.*;
@@ -15,6 +19,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.*;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -27,12 +32,14 @@ public class CatalogImageController {
     private final ProductRepository products;
     private final CampusRepository campuses;
     private final ProductImageStorage storage;
+    private final CatalogAdministrationService administration;
     private final TransactionTemplate tx;
     public CatalogImageController(ProductRepository products, CampusRepository campuses, ProductImageStorage storage,
-                                 PlatformTransactionManager manager) {
+                                 CatalogAdministrationService administration, PlatformTransactionManager manager) {
         this.products = products;
         this.campuses = campuses;
         this.storage = storage;
+        this.administration = administration;
         tx = new TransactionTemplate(manager);
     }
     public record ImageProduct(UUID id, String nombre, String imagenUrl, String estado) {
@@ -57,6 +64,17 @@ public class CatalogImageController {
             product.setImageUrl(url);
             return ImageProduct.from(products.saveAndFlush(product));
         });
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+    }
+
+    @PatchMapping(path = "/catalog/admin/productos/{productoId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(operationId = "editarProducto", summary = "Editar un producto y cargar su fotografía (SUPER_ADMIN)",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    public ResponseEntity<ProductAdminResponse> editProductWithImage(
+            @PathVariable UUID productoId, @Valid @RequestPart("producto") EditarProductoRequest request,
+            @RequestPart("imagen") MultipartFile file, @AuthenticationPrincipal Jwt jwt, Authentication auth) {
+        admin(jwt);
+        ProductAdminResponse result = publish(file, url -> administration.editarProducto(productoId, request, auth, url));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
     }
 

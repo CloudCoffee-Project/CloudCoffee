@@ -20,7 +20,7 @@ import {
 } from '../../services/cafeteriaAdmin';
 import { ApiRequestError } from '../../services/httpClient';
 import { collectUnmappedErrorMessages, extractFieldErrors } from '../../utils/formValidation';
-import { CampusImageManager } from '../ProductImageManager';
+import { CampusImageManager } from '../CampusImageManager';
 import { ErrorState } from '../common/ErrorState';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 

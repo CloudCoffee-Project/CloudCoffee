@@ -1,17 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { listAdminCampuses, uploadCampusImage, type CampusAdminItem } from '../services/cafeteriaAdmin';
 import { ApiRequestError } from '../services/httpClient';
-import { catalogImageUrl, listImageProducts, uploadProductImage } from '../services/productImages';
+import { CATALOG_IMAGE_TYPES, catalogImageUrl, isUploadableCatalogImage } from '../services/productImages';
 
 type ImageItem = { id: string; nombre: string; imagenUrl?: string | null };
 type ImageList = { content: ImageItem[]; totalPages: number };
-
-interface ImageManagerProps {
-  title: string;
-  resource: 'Producto' | 'Campus';
-  load: (page: number, signal: AbortSignal) => Promise<ImageList>;
-  save: (id: string, file: File, signal: AbortSignal) => Promise<ImageItem>;
-}
 
 function campusImageItem({ campusId, nombre, imagenUrl }: CampusAdminItem): ImageItem {
   return { id: campusId, nombre, imagenUrl };
@@ -26,15 +19,7 @@ async function saveCampusImage(id: string, file: File, signal: AbortSignal): Pro
   return campusImageItem(await uploadCampusImage(id, file, signal));
 }
 
-export function ProductImageManager() {
-  return <ImageManager title="Imágenes de productos" resource="Producto" load={listImageProducts} save={uploadProductImage} />;
-}
-
 export function CampusImageManager() {
-  return <ImageManager title="Fotos de campus" resource="Campus" load={loadCampusImages} save={saveCampusImage} />;
-}
-
-function ImageManager({ title, resource, load, save }: ImageManagerProps) {
   const titleId = useId();
   const [page, setPage] = useState(0);
   const [data, setData] = useState<ImageList | null>(null);
@@ -46,7 +31,6 @@ function ImageManager({ title, resource, load, save }: ImageManagerProps) {
   const [retry, setRetry] = useState(0);
   const upload = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const plural = resource === 'Campus' ? 'campus' : 'productos';
 
   useEffect(() => () => upload.current?.abort(), []);
 
@@ -57,24 +41,24 @@ function ImageManager({ title, resource, load, save }: ImageManagerProps) {
     setData(null);
     setSelected('');
     setFile(null);
-    void load(page, controller.signal).then(value => {
+    void loadCampusImages(page, controller.signal).then(value => {
       if (controller.signal.aborted) return;
       setData(value);
       setSelected(value.content[0]?.id ?? '');
     }).catch(cause => {
       if (!controller.signal.aborted) {
-        setError(cause instanceof ApiRequestError ? cause.detail : `No se pudieron cargar los ${plural}.`);
+        setError(cause instanceof ApiRequestError ? cause.detail : 'No se pudieron cargar los campus.');
       }
     });
     return () => controller.abort();
-  }, [load, page, plural, retry]);
+  }, [page, retry]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (upload.current || !file || !selected) return;
     setError('');
     setMessage('');
-    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 5 * 1024 * 1024 || file.size === 0) {
+    if (!isUploadableCatalogImage(file)) {
       setError('Selecciona una imagen JPEG o PNG de hasta 5 MB.');
       return;
     }
@@ -83,7 +67,7 @@ function ImageManager({ title, resource, load, save }: ImageManagerProps) {
     upload.current = controller;
     setBusy(true);
     try {
-      const updated = await save(selected, file, controller.signal);
+      const updated = await saveCampusImage(selected, file, controller.signal);
       if (controller.signal.aborted) return;
       setData(old => old && { ...old, content: old.content.map(item => item.id === updated.id ? updated : item) });
       setMessage('Imagen guardada correctamente.');
@@ -103,19 +87,19 @@ function ImageManager({ title, resource, load, save }: ImageManagerProps) {
   const currentUrl = catalogImageUrl(current?.imagenUrl);
   return (
     <section className="image-manager" aria-labelledby={titleId}>
-      <h2 id={titleId}>{title}</h2>
-      <p>{resource === 'Campus' ? 'La foto se muestra al seleccionar o cambiar de campus. ' : ''}JPEG o PNG, hasta 5 MB.</p>
+      <h2 id={titleId}>Fotos de campus</h2>
+      <p>La foto se muestra al seleccionar o cambiar de campus. JPEG o PNG, hasta 5 MB.</p>
       {error && <p role="alert">{error}</p>}
       {!data ? (
         error ? <button className="btn-primary" type="button" onClick={() => setRetry(value => value + 1)}>Reintentar imágenes</button>
-          : <p role="status">Cargando {plural}…</p>
+          : <p role="status">Cargando campus…</p>
       ) : (
         <>
-          {data.content.length === 0 ? <p>No hay {plural} en esta página.</p> : (
+          {data.content.length === 0 ? <p>No hay campus en esta página.</p> : (
             <form onSubmit={event => void submit(event)}>
               <label>
-                {resource}
-                <select aria-label={`${resource} para imagen`} value={selected} disabled={busy} onChange={event => {
+                Campus
+                <select aria-label="Campus para imagen" value={selected} disabled={busy} onChange={event => {
                   setSelected(event.target.value);
                   setFile(null);
                   setError('');
@@ -128,7 +112,7 @@ function ImageManager({ title, resource, load, save }: ImageManagerProps) {
               {currentUrl && <img className="image-manager-preview" src={currentUrl} alt={`Imagen actual de ${current?.nombre}`} />}
               <label>
                 Fotografía
-                <input ref={input} type="file" accept="image/jpeg,image/png" disabled={busy} onChange={event => {
+                <input ref={input} type="file" accept={CATALOG_IMAGE_TYPES.join(',')} disabled={busy} onChange={event => {
                   setFile(event.target.files?.[0] ?? null);
                   setError('');
                   setMessage('');
@@ -140,7 +124,7 @@ function ImageManager({ title, resource, load, save }: ImageManagerProps) {
             </form>
           )}
           {data.totalPages > 1 && (
-            <nav aria-label={`Páginas de ${plural} para imágenes`}>
+            <nav aria-label="Páginas de campus para imágenes">
               <button type="button" disabled={page === 0 || busy} onClick={() => setPage(value => value - 1)}>Anterior</button>
               <button type="button" disabled={page + 1 >= data.totalPages || busy} onClick={() => setPage(value => value + 1)}>Siguiente</button>
             </nav>
