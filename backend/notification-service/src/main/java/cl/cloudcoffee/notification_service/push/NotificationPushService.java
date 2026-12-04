@@ -52,6 +52,9 @@ public class NotificationPushService {
         if (!enabled || !isOrderPushEvent(event.eventType())) {
             return;
         }
+        if (!isImportantOrderPush(event)) {
+            return;
+        }
         UUID recipient = uuidValue(event.payload().get("clienteId"));
         if (recipient == null) {
             LOGGER.warn("Push omitido por ausencia de cliente autorizado: eventId={}, eventType={}",
@@ -171,11 +174,28 @@ public class NotificationPushService {
 
     private static boolean isOrderPushEvent(String eventType) {
         return switch (eventType) {
-            case "order.compra.creada.v1",
-                    "order.compra.estado-cambiado.v1",
-                    "order.pago.resultado.v1",
+            case "order.pago.resultado.v1",
                     "order.orden.estado-cambiado.v1",
                     "order.orden.entregada.v1" -> true;
+            default -> false;
+        };
+    }
+
+    // Solo avisos de alto valor: evita ruido por transiciones intermedias.
+    private static boolean isImportantOrderPush(CloudCoffeeEvent event) {
+        String estado = stringValue(event.payload().get("estado"));
+        return switch (event.eventType()) {
+            case "order.pago.resultado.v1" -> estado == null
+                    || "aprobado".equals(estado)
+                    || "rechazado".equals(estado)
+                    || "cancelado".equals(estado)
+                    || "vencido".equals(estado);
+            case "order.orden.estado-cambiado.v1" -> "listo_para_retiro".equals(estado)
+                    || "entregado".equals(estado)
+                    || "cancelado".equals(estado)
+                    || "no_retirado_pendiente_revision".equals(estado)
+                    || "no_retirado_final".equals(estado);
+            case "order.orden.entregada.v1" -> true;
             default -> false;
         };
     }
@@ -186,27 +206,57 @@ public class NotificationPushService {
         data.put("eventType", event.eventType());
         String purchaseId = stringValue(event.payload().get("compraId"));
         String orderId = stringValue(event.payload().get("ordenId"));
-        if (purchaseId != null) {
-            data.put("compraId", purchaseId);
-        }
-        if (orderId != null) {
-            data.put("ordenId", orderId);
-        }
-        data.put("url", orderId == null
-                ? "/(cliente)/mis-compras"
-                : "/(cliente)/orden/" + orderId);
+        String codigoOrden = stringValue(event.payload().get("codigoOrden"));
+        String cafeteriaNombre = stringValue(event.payload().get("cafeteriaNombre"));
+        String estado = stringValue(event.payload().get("estado"));
+        if (purchaseId != null) data.put("compraId", purchaseId);
+        if (orderId != null) data.put("ordenId", orderId);
+        if (codigoOrden != null) data.put("codigoOrden", codigoOrden);
+        if (cafeteriaNombre != null) data.put("cafeteriaNombre", cafeteriaNombre);
+        if (estado != null) data.put("estado", estado);
+        data.put("url", orderId == null ? "/(cliente)/mis-compras" : "/(cliente)/orden/" + orderId);
+
+        String pedidoLabel = codigoOrden != null ? "Pedido " + codigoOrden : "Tu pedido";
+        String lugar = cafeteriaNombre != null ? " en " + cafeteriaNombre : "";
 
         return switch (event.eventType()) {
-            case "order.compra.creada.v1" -> new DeliveryContent(
-                    "Compra recibida", "Tu compra está siendo procesada.", data);
-            case "order.compra.estado-cambiado.v1" -> new DeliveryContent(
-                    "Compra actualizada", "Estado: " + displayState(event.payload().get("estado")), data);
-            case "order.pago.resultado.v1" -> new DeliveryContent(
-                    "Pago actualizado", "Estado: " + displayState(event.payload().get("estado")), data);
+            case "order.pago.resultado.v1" -> {
+                String tituloPago = "aprobado".equals(estado) ? "Pago confirmado"
+                        : "rechazado".equals(estado) ? "Pago rechazado"
+                        : "vencido".equals(estado) ? "Pago vencido"
+                        : "cancelado".equals(estado) ? "Pago cancelado"
+                        : "Actualización de pago";
+                String detalle = "aprobado".equals(estado)
+                        ? "Tu pago fue aprobado" + lugar + "."
+                        : "Tu pago no pudo completarse. Revisa tu compra.";
+                yield new DeliveryContent(tituloPago, detalle, data);
+            }
             case "order.orden.entregada.v1" -> new DeliveryContent(
-                    "Retiro completado", "Tu pedido fue entregado.", data);
+                    "Pedido entregado",
+                    pedidoLabel + " fue entregado" + lugar + ".",
+                    data);
+            case "order.orden.estado-cambiado.v1" -> switch (estado == null ? "" : estado) {
+                case "listo_para_retiro" -> new DeliveryContent(
+                        "Pedido listo para retiro",
+                        pedidoLabel + " ya está listo para retiro" + lugar + ".",
+                        data);
+                case "cancelado" -> new DeliveryContent(
+                        "Pedido cancelado",
+                        pedidoLabel + " fue cancelado" + lugar + ".",
+                        data);
+                case "no_retirado_pendiente_revision", "no_retirado_final" -> new DeliveryContent(
+                        "Pedido no retirado",
+                        pedidoLabel + " fue marcado como no retirado" + lugar + ".",
+                        data);
+                default -> new DeliveryContent(
+                        "Actualización de pedido",
+                        pedidoLabel + ": " + displayState(estado) + lugar + ".",
+                        data);
+            };
             default -> new DeliveryContent(
-                    "Estado de retiro actualizado", "Estado: " + displayState(event.payload().get("estado")), data);
+                    "Actualización de pedido",
+                    pedidoLabel + ": " + displayState(estado) + ".",
+                    data);
         };
     }
 
@@ -218,10 +268,13 @@ public class NotificationPushService {
         return switch (state) {
             case "listo_para_retiro" -> "Listo para retirar";
             case "pendiente_pago" -> "Pendiente de pago";
-            case "pagado" -> "Pago confirmado";
+            case "pagado", "aprobado" -> "Pago confirmado";
+            case "rechazado" -> "Rechazado";
+            case "vencido" -> "Vencido";
             case "entregado" -> "Retiro completado";
             case "cancelado" -> "Cancelado";
-            default -> state;
+            case "no_retirado_pendiente_revision", "no_retirado_final" -> "No retirado";
+            default -> state.replace('_', ' ');
         };
     }
 

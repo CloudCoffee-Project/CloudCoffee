@@ -22,6 +22,7 @@ public class EventosRevision {
         var payload = new LinkedHashMap<String, Object>();
         payload.put("compraId", actual.compraId()); payload.put("ordenId", actual.ordenId());
         payload.put("clienteId", cliente); payload.put("cafeteriaId", actual.cafeteriaId());
+        payload.put("codigoOrden", actual.codigoOrden()); payload.put("cafeteriaNombre", actual.cafeteriaNombre());
         payload.put("estadoAnterior", anterior.estado()); payload.put("estado", actual.estado());
         payload.put("version", actual.version());
         guardar("order.orden.estado-cambiado.v1", payload, trace, ahora);
@@ -31,6 +32,7 @@ public class EventosRevision {
         var payload = new LinkedHashMap<String, Object>();
         payload.put("compraId", orden.compraId()); payload.put("ordenId", orden.ordenId());
         payload.put("clienteId", cliente); payload.put("cafeteriaId", orden.cafeteriaId());
+        payload.put("codigoOrden", orden.codigoOrden()); payload.put("cafeteriaNombre", orden.cafeteriaNombre());
         payload.put("entregadoAt", orden.entregadoAt()); payload.put("version", orden.version());
         guardar("order.orden.entregada.v1", payload, trace, ahora);
     }
