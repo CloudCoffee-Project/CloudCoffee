@@ -56,28 +56,17 @@ export interface UpdateProductInput {
   nombre?: string;
   descripcion?: string;
   imagenUrl?: string;
+  imagen?: File;
   version: number;
 }
 
 export type CategoryFieldErrors = Partial<Record<'nombre' | 'descripcion', string>>;
 export type ProductFieldErrors = Partial<
-  Record<'categoriaId' | 'nombre' | 'descripcion' | 'imagenUrl', string>
+  Record<'categoriaId' | 'nombre' | 'descripcion' | 'imagen', string>
 >;
 
 export function createCatalogIdempotencyKey(): string {
   return globalThis.crypto.randomUUID();
-}
-
-export function isValidHttpsImageUrl(rawValue: string): boolean {
-  const trimmed = rawValue.trim();
-  if (!trimmed) return true;
-  if (trimmed.length > 255) return false;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' && parsed.hostname.length > 0;
-  } catch {
-    return false;
-  }
 }
 
 export function validateCategoryForm(input: {
@@ -105,13 +94,11 @@ export function validateProductForm(input: {
   categoriaId: string;
   nombre: string;
   descripcion: string;
-  imagenUrl: string;
 }): ProductFieldErrors {
   const errors: ProductFieldErrors = {};
   const categoriaId = input.categoriaId.trim();
   const nombre = input.nombre.trim();
   const descripcion = input.descripcion.trim();
-  const imagenUrl = input.imagenUrl.trim();
 
   if (!categoriaId) {
     errors.categoriaId = 'Debes seleccionar una categoría activa.';
@@ -125,10 +112,6 @@ export function validateProductForm(input: {
 
   if (descripcion.length > 1000) {
     errors.descripcion = 'La descripción no puede superar los 1000 caracteres.';
-  }
-
-  if (imagenUrl && !isValidHttpsImageUrl(imagenUrl)) {
-    errors.imagenUrl = 'La imagen debe ser una URL HTTPS válida de hasta 255 caracteres.';
   }
 
   return errors;
@@ -398,16 +381,19 @@ export function updateAdminProduct(
     body.imagenUrl = imagenUrl;
   }
 
-  return request<ProductAdminItem>(
-    `/v1/catalog/admin/productos/${encodeURIComponent(productoId)}`,
-    {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-    },
-  );
+  const path = `/v1/catalog/admin/productos/${encodeURIComponent(productoId)}`;
+  if (input.imagen) {
+    const form = new FormData();
+    form.append('producto', new Blob([JSON.stringify(body)], { type: 'application/json' }), 'producto.json');
+    form.append('imagen', input.imagen);
+    return request<ProductAdminItem>(path, { method: 'PATCH', body: form });
+  }
+
+  return request<ProductAdminItem>(path, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
 
 export function deactivateAdminProduct(productoId: string): Promise<ProductAdminItem> {

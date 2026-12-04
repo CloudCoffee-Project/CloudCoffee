@@ -44,6 +44,11 @@ class OpenApiAccessTests extends JwtTestSupport {
         assertThat(api.path("paths").path("/catalog/admin/categorias").isObject()).isTrue();
         assertThat(api.path("paths").path("/catalog/admin/productos").isObject()).isTrue();
         assertThat(api.at("/paths/~1catalog~1admin~1productos/get/security/0/bearerAuth").isArray()).isTrue();
+        var productEdit = api.path("paths").path("/catalog/admin/productos/{productoId}").path("patch");
+        assertThat(productEdit.path("operationId").asText()).isEqualTo("editarProducto");
+        assertThat(productEdit.at("/requestBody/content/application~1json").isObject()).isTrue();
+        assertThat(productEdit.at("/requestBody/content/multipart~1form-data/schema/properties/imagen/format")
+                .asText()).isEqualTo("binary");
         assertThat(api.at("/paths/~1catalog~1admin~1productos/post/parameters").toString())
                 .contains("Idempotency-Key");
         assertThat(api.at("/components/schemas/CrearProductoRequest/properties/imagenUrl/format").asText())

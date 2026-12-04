@@ -218,7 +218,7 @@ export function AdminPanelPage({ panelRole, section }: AdminPanelPageProps) {
             panelRole === 'SUPER_ADMIN' && section === 'cafeterias' ? (
               <SuperAdminCafeteriasSection />
             ) : panelRole === 'SUPER_ADMIN' && section === 'catalogo' ? (
-              <SuperAdminCatalogSection userId={userId} />
+              <SuperAdminCatalogSection key={userId} />
             ) : panelRole === 'ADMIN_CAFETERIA' && section === 'cafeteria' && context.cafeteriaId ? (
               <AdminCafeteriaOperationalSection cafeteriaId={context.cafeteriaId} />
             ) : panelRole === 'ADMIN_CAFETERIA' && section === 'inventario' && context.cafeteriaId ? (

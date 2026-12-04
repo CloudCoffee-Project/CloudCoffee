@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { type SpringPage } from '../../services/cafeteriaAdmin';
 import {
   type CategoryAdminItem,
@@ -12,7 +12,6 @@ import {
   deactivateAdminProduct,
   extractCatalogFieldErrors,
   formatCatalogAdminError,
-  isValidHttpsImageUrl,
   listAdminCategories,
   listAdminProducts,
   reactivateAdminCategory,
@@ -25,11 +24,11 @@ import {
 } from '../../services/catalogAdmin';
 import { ApiRequestError } from '../../services/httpClient';
 import { ProductImage } from '../ProductImage';
-import { ProductImageManager } from '../ProductImageManager';
+import { CATALOG_IMAGE_TYPES, isUploadableCatalogImage } from '../../services/productImages';
 import { ErrorState } from '../common/ErrorState';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 
-type CatalogTab = 'productos' | 'categorias' | 'imagenes';
+type CatalogTab = 'productos' | 'categorias';
 
 type ProductsLoadState =
   | { status: 'loading' }
@@ -46,13 +45,9 @@ type CategoriesLoadState =
   | { status: 'success'; pageData: SpringPage<CategoryAdminItem> };
 
 const CATEGORY_FIELDS = ['nombre', 'descripcion'] as const;
-const PRODUCT_FIELDS = ['categoriaId', 'nombre', 'descripcion', 'imagenUrl'] as const;
+const PRODUCT_FIELDS = ['categoriaId', 'nombre', 'descripcion'] as const;
 
-interface SuperAdminCatalogSectionProps {
-  userId?: string | null;
-}
-
-export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionProps) {
+export function SuperAdminCatalogSection() {
   const [activeTab, setActiveTab] = useState<CatalogTab>('productos');
 
   // Filtros de productos (compartidos para poder saltar desde categoría en uso)
@@ -69,7 +64,6 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
   const [createProdCategoryId, setCreateProdCategoryId] = useState<string>('');
   const [createProdNombre, setCreateProdNombre] = useState<string>('');
   const [createProdDescripcion, setCreateProdDescripcion] = useState<string>('');
-  const [createProdImagenUrl, setCreateProdImagenUrl] = useState<string>('');
   const [createProdFieldErrors, setCreateProdFieldErrors] = useState<ProductFieldErrors>({});
   const [createProdIdempotencyKey, setCreateProdIdempotencyKey] = useState<string>(() =>
     createCatalogIdempotencyKey(),
@@ -79,7 +73,9 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
   const [editProdCategoryId, setEditProdCategoryId] = useState<string>('');
   const [editProdNombre, setEditProdNombre] = useState<string>('');
   const [editProdDescripcion, setEditProdDescripcion] = useState<string>('');
-  const [editProdImagenUrl, setEditProdImagenUrl] = useState<string>('');
+  const [editProdImage, setEditProdImage] = useState<File | null>(null);
+  const editProdImageInput = useRef<HTMLInputElement>(null);
+  const editProductHeading = useRef<HTMLHeadingElement>(null);
   const [editProdFieldErrors, setEditProdFieldErrors] = useState<ProductFieldErrors>({});
 
   const [confirmingProductDeactivation, setConfirmingProductDeactivation] =
@@ -113,6 +109,10 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
   const [feedbackMessage, setFeedbackMessage] = useState<string>('');
   const [formError, setFormError] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (editingProduct && activeTab === 'productos') editProductHeading.current?.focus();
+  }, [activeTab, editingProduct]);
 
   // Carga de productos y categorías de referencia
   useEffect(() => {
@@ -277,7 +277,6 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
       categoriaId: createProdCategoryId,
       nombre: createProdNombre,
       descripcion: createProdDescripcion,
-      imagenUrl: createProdImagenUrl,
     });
     setCreateProdFieldErrors(fieldErrors);
     if (Object.keys(fieldErrors).length > 0) {
@@ -291,13 +290,11 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
           categoriaId: createProdCategoryId,
           nombre: createProdNombre,
           descripcion: createProdDescripcion || undefined,
-          imagenUrl: createProdImagenUrl || undefined,
         },
         createProdIdempotencyKey,
       );
       setCreateProdNombre('');
       setCreateProdDescripcion('');
-      setCreateProdImagenUrl('');
       setCreateProdFieldErrors({});
       setCreateProdIdempotencyKey(createCatalogIdempotencyKey());
       setFeedbackMessage(`Producto "${created.nombre}" creado correctamente.`);
@@ -321,7 +318,8 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
     setEditProdCategoryId(product.categoriaId);
     setEditProdNombre(product.nombre);
     setEditProdDescripcion(product.descripcion ?? '');
-    setEditProdImagenUrl(product.imagenUrl ?? '');
+    setEditProdImage(null);
+    if (editProdImageInput.current) editProdImageInput.current.value = '';
     setEditProdFieldErrors({});
     setConfirmingProductDeactivation(null);
     setFormError('');
@@ -339,8 +337,10 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
       categoriaId: editProdCategoryId,
       nombre: editProdNombre,
       descripcion: editProdDescripcion,
-      imagenUrl: editProdImagenUrl,
     });
+    if (editProdImage && !isUploadableCatalogImage(editProdImage)) {
+      fieldErrors.imagen = 'Selecciona una imagen JPEG o PNG de hasta 5 MB.';
+    }
     setEditProdFieldErrors(fieldErrors);
     if (Object.keys(fieldErrors).length > 0) {
       return;
@@ -353,7 +353,7 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
           editProdCategoryId !== editingProduct.categoriaId ? editProdCategoryId : undefined,
         nombre: editProdNombre,
         descripcion: editProdDescripcion || undefined,
-        imagenUrl: editProdImagenUrl || undefined,
+        imagen: editProdImage ?? undefined,
         version: editingProduct.version,
       });
       setEditingProduct(null);
@@ -361,8 +361,12 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
       setFeedbackMessage(`Producto "${updated.nombre}" actualizado a la versión ${updated.version}.`);
       refreshProducts();
     } catch (error: unknown) {
-      setEditProdFieldErrors(extractCatalogFieldErrors(error, PRODUCT_FIELDS));
-      setFormError(formatCatalogAdminError(error));
+      if (error instanceof ApiRequestError && error.code === 'IMAGE_INVALID') {
+        setEditProdFieldErrors({ imagen: error.detail });
+      } else {
+        setEditProdFieldErrors(extractCatalogFieldErrors(error, PRODUCT_FIELDS));
+        setFormError(formatCatalogAdminError(error));
+      }
       if (error instanceof ApiRequestError && error.code === 'VERSION_CONFLICTO') {
         setEditingProduct(null);
         refreshProducts();
@@ -582,15 +586,6 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
         >
           Categorías
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'imagenes'}
-          className={`admin-subtab${activeTab === 'imagenes' ? ' active' : ''}`}
-          onClick={() => switchTab('imagenes')}
-        >
-          Imágenes de productos
-        </button>
       </div>
 
       {feedbackMessage && (
@@ -613,12 +608,6 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
             </div>
           )}
         </div>
-      )}
-
-      {activeTab === 'imagenes' && (
-        <section className="admin-panel-notice">
-          <ProductImageManager key={userId ?? 'catalog-images'} />
-        </section>
       )}
 
       {activeTab === 'productos' && (
@@ -653,7 +642,7 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
                   <h2 id="create-product-heading">Crear nuevo producto</h2>
                   <p>
                     Los productos del catálogo maestro quedan disponibles para que las cafeterías
-                    publiquen ofertas. La baja lógica los oculta de la venta pública sin borrar historial.
+                    publiquen ofertas. Puedes agregar una foto después, desde Editar.
                   </p>
                   {activeCategories.length === 0 && (
                     <p role="status" className="admin-inactive-effect">
@@ -722,32 +711,6 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
                       )}
                     </div>
 
-                    <div className="admin-form-field">
-                      <label>
-                        URL de imagen (HTTPS, opcional)
-                        <input
-                          type="url"
-                          maxLength={255}
-                          placeholder="https://cdn.cloudcoffee.cl/productos/cappuccino.jpg"
-                          value={createProdImagenUrl}
-                          disabled={isSubmitting}
-                          aria-invalid={Boolean(createProdFieldErrors.imagenUrl)}
-                          aria-describedby={
-                            createProdFieldErrors.imagenUrl ? 'create-prod-img-error' : undefined
-                          }
-                          onChange={(event) => {
-                            setCreateProdImagenUrl(event.target.value);
-                            setCreateProdFieldErrors((prev) => ({ ...prev, imagenUrl: undefined }));
-                          }}
-                        />
-                      </label>
-                      {createProdFieldErrors.imagenUrl && (
-                        <span id="create-prod-img-error" role="alert" className="admin-field-error">
-                          {createProdFieldErrors.imagenUrl}
-                        </span>
-                      )}
-                    </div>
-
                     <div className="admin-form-field admin-form-field-wide">
                       <label>
                         Descripción del producto (opcional)
@@ -774,16 +737,6 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
                       )}
                     </div>
 
-                    {createProdImagenUrl.trim() && isValidHttpsImageUrl(createProdImagenUrl) && (
-                      <div className="admin-image-preview-box">
-                        <ProductImage
-                          src={createProdImagenUrl.trim()}
-                          name={createProdNombre.trim() || 'Vista previa de imagen del producto'}
-                          className="admin-catalog-thumb"
-                        />
-                      </div>
-                    )}
-
                     <div className="admin-form-actions">
                       <button type="submit" className="btn-primary" disabled={isSubmitting}>
                         {isSubmitting ? 'Guardando…' : 'Crear producto'}
@@ -794,7 +747,9 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
 
                 {editingProduct && (
                   <section className="admin-panel-notice" aria-labelledby="edit-product-heading">
-                    <h2 id="edit-product-heading">Editar producto: {editingProduct.nombre}</h2>
+                    <h2 id="edit-product-heading" ref={editProductHeading} tabIndex={-1}>
+                      Editar producto: {editingProduct.nombre}
+                    </h2>
                     <form
                       className="admin-form-grid"
                       onSubmit={(event) => void handleEditProductSubmit(event)}
@@ -862,26 +817,34 @@ export function SuperAdminCatalogSection({ userId }: SuperAdminCatalogSectionPro
 
                       <div className="admin-form-field">
                         <label>
-                          URL de imagen al editar producto
+                          Foto del producto
                           <input
-                            type="url"
-                            maxLength={255}
-                            value={editProdImagenUrl}
+                            ref={editProdImageInput}
+                            type="file"
+                            accept={CATALOG_IMAGE_TYPES.join(',')}
                             disabled={isSubmitting}
-                            aria-invalid={Boolean(editProdFieldErrors.imagenUrl)}
-                            aria-describedby={
-                              editProdFieldErrors.imagenUrl ? 'edit-prod-img-error' : undefined
-                            }
+                            aria-invalid={Boolean(editProdFieldErrors.imagen)}
+                            aria-describedby={editProdFieldErrors.imagen
+                              ? 'edit-prod-img-help edit-prod-img-error'
+                              : 'edit-prod-img-help'}
                             onChange={(event) => {
-                              setEditProdImagenUrl(event.target.value);
-                              setEditProdFieldErrors((prev) => ({ ...prev, imagenUrl: undefined }));
+                              setEditProdImage(event.target.files?.[0] ?? null);
+                              setEditProdFieldErrors((prev) => ({ ...prev, imagen: undefined }));
                             }}
                           />
                         </label>
-                        {editProdFieldErrors.imagenUrl && (
+                        <small id="edit-prod-img-help">JPG o PNG, hasta 5 MB.</small>
+                        {editProdFieldErrors.imagen && (
                           <span id="edit-prod-img-error" role="alert" className="admin-field-error">
-                            {editProdFieldErrors.imagenUrl}
+                            {editProdFieldErrors.imagen}
                           </span>
+                        )}
+                        {editingProduct.imagenUrl && (
+                          <ProductImage
+                            src={editingProduct.imagenUrl}
+                            name={`Foto actual de ${editingProduct.nombre}`}
+                            className="admin-catalog-thumb"
+                          />
                         )}
                       </div>
 

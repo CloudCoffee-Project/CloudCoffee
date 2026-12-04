@@ -179,6 +179,11 @@ public class CatalogAdministrationService {
     }
 
     public ProductAdminResponse editarProducto(UUID id, EditarProductoRequest request, Authentication auth) {
+        return editarProducto(id, request, auth, null);
+    }
+
+    public ProductAdminResponse editarProducto(UUID id, EditarProductoRequest request, Authentication auth,
+            String uploadedImageUrl) {
         superAdmin(auth);
         Product product = products.findById(id).orElseThrow(() -> notFound("Producto no encontrado"));
         checkVersion(product.getVersion(), request.version());
@@ -196,7 +201,9 @@ public class CatalogAdministrationService {
             validateOptionalText(descripcion, 1000, "descripción");
             product.setDescription(descripcion);
         }
-        if (request.imagenUrl() != null) {
+        if (uploadedImageUrl != null) {
+            product.setImageUrl(uploadedImageUrl);
+        } else if (request.imagenUrl() != null) {
             validateImage(request.hasValidImageUri());
             product.setImageUrl(trim(request.imagenUrl()));
         }
